@@ -49,7 +49,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual([link["href"] for link in home.select('link[rel="stylesheet"]')],
                          ["/assets/foundation.css", "/assets/frame.css", "/assets/gallery-home.css"])
         self.assertFalse(home.select("canvas, dialog, iframe, form"))
-        self.assertFalse(home.select("script"))
+        self.assertFalse(home.select("script:not([type='application/ld+json'])"))  # structured data only; no JavaScript
         self.assertFalse(home.select("button, [data-motion-toggle]"))
         self.assertFalse(home.select("h1 a, h1 button"))
         self.assertEqual(len(home.select("main > section")), 2)
@@ -420,7 +420,7 @@ class JournalTests(unittest.TestCase):
         for path, soup in self.pages.items():
             with self.subTest(page=str(path)):
                 self.assertFalse(soup.select("script[src^='http']"))
-                self.assertFalse(soup.select("script:not([src]):not([type='application/json'])"))
+                self.assertFalse(soup.select("script:not([src]):not([type='application/json']):not([type='application/ld+json'])"))
                 for el in soup.find_all(True):
                     self.assertFalse(any(key.startswith("on") for key in el.attrs))
 

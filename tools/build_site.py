@@ -19,10 +19,12 @@ from journal_questions import render_margin, render_research, render_research_te
 from article_art import article_artwork
 from reading_guide import load_guides, render_guide, render_notes
 from series import load_series, render_context, render_part_navigation
+import dates as publication
+from seo import (DEFAULT_CARD, DOMAIN, article, breadcrumbs, collection, image_size, jsonld, person,
+                 profile_page, social_tags, website, write_share_card)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs"
-DOMAIN = "https://suffsyed.com"
 
 
 def esc(value):
@@ -48,22 +50,33 @@ def image(src, alt, lazy=True, sizes="(max-width: 700px) 90vw, 70vw"):
     return f'<img src="{src}" srcset="{", ".join(sources)}" sizes="{sizes}" width="{width}" height="{height}" alt="{esc(alt)}" {"loading=" + chr(34) + "lazy" + chr(34) if lazy else "fetchpriority=" + chr(34) + "high" + chr(34)} decoding="async">'
 
 
-def layout(title, description, body, path, current="", cover=None, kind="page", styles=(), scripts=()):
+def head_meta(title, description, path, kind, cover, meta):
+    """Open Graph/Twitter tags plus JSON-LD for one page; pages without art share the default card."""
+    meta = meta or {}
+    return social_tags(
+        title, description, path, kind, image=cover, image_alt=meta.get("image_alt", ""),
+        size=image_size(OUT, cover) if cover else None, section=meta.get("section"),
+        published=meta.get("published"), noindex=meta.get("noindex", False),
+    ) + jsonld(*meta.get("schema", ()))
+
+
+def layout(title, description, body, path, current="", cover=None, kind="page", styles=(), scripts=(), meta=None):
     links = primary_links(current)
     opening = render_cover() if kind == "home" else ""
     cover_script = '<script src="/assets/home-cover-init.js"></script>\n' if kind == "home" else ""
     playground_style = '<link rel="stylesheet" href="/assets/playground.css">' if kind == "home" else ""
-    og = f'<meta property="og:image" content="{DOMAIN}{cover}">' if cover else ""
-    page_assets = "".join(f'<link rel="stylesheet" href="/assets/{esc(name)}">' for name in styles)
-    page_assets += "".join(f'<script type="module" src="/assets/{esc(name)}"></script>' for name in scripts)
-    motion = kind == "archive"
+    social = head_meta(title, description, path, kind, cover, meta)
+    style_links = "".join(f'<link rel="stylesheet" href="/assets/{esc(name)}">' for name in styles)
+    script_tags = "".join(f'<script type="module" src="/assets/{esc(name)}"></script>' for name in scripts)
     if kind != "home":
-        page_assets += '<link rel="stylesheet" href="/assets/writing.css">'
+        # frame.css is linked directly: an @import inside writing.css serialized it behind a second render-blocking request.
+        style_links += '<link rel="stylesheet" href="/assets/frame.css"><link rel="stylesheet" href="/assets/writing.css">'
         if kind == "essay":
-            page_assets += '<link rel="stylesheet" href="/assets/reader-detail.css">'
-        if motion:
-            page_assets += '<script type="module" src="/assets/motion.js"></script>'
-        return layout_writing(title, description, body, path, current, cover, kind, page_assets)
+            style_links += '<link rel="stylesheet" href="/assets/reader-detail.css">'
+        if kind == "archive":
+            script_tags += '<script type="module" src="/assets/motion.js"></script>'
+        return layout_writing(title, description, body, path, current, kind, style_links + script_tags, social)
+    page_assets = style_links + script_tags
     mast = f'<header class="mast"><a class="signature" href="/" aria-label="Suff Syed, home">Suff Syed</a><nav aria-label="Main navigation">{links}</nav></header>'
     return f'''<!doctype html>
 <html lang="en" data-theme="light">
@@ -71,9 +84,7 @@ def layout(title, description, body, path, current="", cover=None, kind="page", 
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 {cover_script}<title>{esc(title)} — Suff Syed</title><meta name="description" content="{esc(description)}">
 <link rel="canonical" href="{DOMAIN}{path}">
-<meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(description)}">
-<meta property="og:type" content="{"article" if kind == "essay" else "website"}">{og}
-<meta name="twitter:card" content="summary_large_image">
+{social}
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/newsreader-roman.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/dm-mono-regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -94,19 +105,18 @@ def layout(title, description, body, path, current="", cover=None, kind="page", 
 </body></html>'''
 
 
-def layout_writing(title, description, body, path, current, cover, kind, page_assets):
-    og = f'<meta property="og:image" content="{DOMAIN}{cover}">' if cover else ""
+def layout_writing(title, description, body, path, current, kind, page_assets, social):
+    # Newsreader is deliberately not preloaded on essays: measured under applied slow-4G throttling, the
+    # large font competed with the hero image and moved LCP from about 2.6s to 3.3s.
     return f'''<!doctype html><html lang="en" data-theme="light"{' class="reader-page"' if kind == "essay" else ''}><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} — Suff Syed</title><meta name="description" content="{esc(description)}">
 <link rel="canonical" href="{DOMAIN}{path}">
-<meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(description)}">
-<meta property="og:type" content="{"article" if kind == "essay" else "website"}">{og}
-<meta name="twitter:card" content="summary_large_image">
+{social}
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/foundation/instrument-sans-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/dm-mono-regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/journal.css"><link rel="stylesheet" href="/assets/questions.css">
+<link rel="stylesheet" href="/assets/journal.css">
 <link rel="alternate" type="application/rss+xml" title="future(memo)" href="/futurememo/rss.xml">
 <script type="module" src="/assets/app.js"></script>{page_assets}
 </head><body id="top" class="{kind} writing-frame">
@@ -118,7 +128,16 @@ def layout_writing(title, description, body, path, current, cover, kind, page_as
 </body></html>'''
 
 
-def essay_page(row, rows, guide, series):
+def provenance_note(row, published):
+    label = esc(row["migrationLastmodLabel"])
+    if published:
+        source = esc(row["publicationDateSource"])
+        return (f"Published {published.strftime('%B')} {published.day}, {published.year} ({source}). "
+                f"The migration’s own date label, “{label}”, came from a sitemap fallback and is not a publication date.")
+    return f"The migration assigned the date label “{label}” using sitemap last-modified values or a fallback; it is not a confirmed publication date."
+
+
+def essay_page(row, rows, guide, series, published=None):
     lead, body = article_artwork(row, ROOT)
     with Image.open(OUT / lead.lstrip("/")) as cover_image:
         cover_width = cover_image.width
@@ -180,16 +199,19 @@ def essay_page(row, rows, guide, series):
 <div class="essay-end"><span class="label">End of essay {row["no"]:02d}</span><p>Keep the question open.</p><a class="text-link" href="/futurememo/">Return to the whole collection <span aria-hidden="true">↗</span></a></div>
 {render_part_navigation(series, row["slug"])}
 <section class="next-reading"><div><span class="label">Still in this preoccupation</span><h2>One thought leads<br>to another.</h2></div>{related}</section>
-<details class="provenance"><summary>A note on the archive</summary><p>The complete migrated text is preserved. The migration assigned the date label “{esc(row["migrationLastmodLabel"])}” using sitemap last-modified values or a fallback; it is not a confirmed publication date. <a href="/methods/">Text and measurement notes.</a></p></details>
+<details class="provenance"><summary>A note on the archive</summary><p>The complete migrated text is preserved. {provenance_note(row, published)} <a href="/methods/">Text and measurement notes.</a></p></details>
 <script id="essay-data" type="application/json">{safe_json({k: v for k, v in row.items() if k != "body"})}</script>'''
-    write(f"{row['url']}index.html", layout(row["title"], row["description"], content, row["url"], "writing", row["cover"], "essay"))
+    iso = published.isoformat() if published else None
+    meta = {"image_alt": row["coverAlt"], "section": row["theme"], "published": iso,
+            "schema": [article(row, published=iso), breadcrumbs(row["url"], [("Home", "/"), ("Future (Memo)", "/futurememo/"), (row["title"], row["url"])])]}
+    write(f"{row['url']}index.html", layout(row["title"], row["description"], content, row["url"], "writing", row["cover"], "essay", scripts=("reader.js",), meta=meta))
 
 
 def archive_page(rows, data):
     entries = ""
-    for row in rows:
+    for position, row in enumerate(rows):
         entries += f'''<li class="archive-entry" data-slug="{row["slug"]}" data-theme="{esc(row["theme"])}">
-<a class="archive-art" href="{row["url"]}" aria-label="Read {esc(row["title"])}">{image(row["cover"], row["coverAlt"], sizes="(max-width: 700px) calc(100vw - 48px), (max-width: 1100px) 41.5vw, (max-width: 1599px) 40.5vw, 690px")}</a>
+<a class="archive-art" href="{row["url"]}" aria-label="Read {esc(row["title"])}">{image(row["cover"], row["coverAlt"], lazy=position > 0, sizes="(max-width: 700px) calc(100vw - 48px), (max-width: 1100px) 41.5vw, (max-width: 1599px) 40.5vw, 690px")}</a>
 <div class="entry-copy"><div class="label">{esc(row["theme"])} <span>· {row["words"]:,} words</span></div><h2><a href="{row["url"]}">{esc(row["title"])}</a></h2><p>{esc(row["description"])}</p>
 <a class="entry-read text-link reading-action" href="{row["url"]}" aria-label="Read {esc(row["title"])}">Read essay <span aria-hidden="true">↗</span></a>
 <div class="entry-thread"><span class="label">A word to follow</span><a href="{row["url"]}?term={quote(row["terms"][0]["term"])}#reading-lens">{esc(row["terms"][0]["term"])} <small>{row["terms"][0]["count"]} occurrences ↗</small></a></div><div class="archive-matches"></div></div></li>'''
@@ -200,7 +222,10 @@ def archive_page(rows, data):
 <p class="archive-notes"><a href="/about-the-memo/">A note on the memo ↗</a></p>
 </details>
 <div class="archive-meta"><p id="archive-status" role="status">{len(rows)} essays · {sum(r["words"] for r in rows):,} words</p></div><ol id="archive-entries" class="archive-entries">{entries}</ol>'''
-    write("/futurememo/index.html", layout("Future (Memo)", "The complete collection of essays by Suff Syed.", body, "/futurememo/", "writing", kind="archive"))
+    summary = "The complete collection of essays by Suff Syed."
+    meta = {"schema": [collection("/futurememo/", "Future (Memo)", summary, rows),
+                       breadcrumbs("/futurememo/", [("Home", "/"), ("Future (Memo)", "/futurememo/")])]}
+    write("/futurememo/index.html", layout("Future (Memo)", summary, body, "/futurememo/", "writing", kind="archive", scripts=("archive.js",), meta=meta))
 
 
 def gallery_page(data):
@@ -220,13 +245,28 @@ def methods_page(rows):
 <h2 id="reading-plates">A passage beside its measures</h2><p>The home reading plate quotes one complete original prose passage from the selected essay, with its stable address. It is a mechanical entry point, not a generated summary or a claim about the essay’s central argument. The selector prefers paragraphs of 35–100 words containing at least three of the essay’s recurring eligible terms. It favors up to four distinct terms, then length nearest 65 words, then the earliest passage. If no paragraph qualifies, it considers other prose passages of at least 20 words. Tables, headings, captions and code blocks are excluded.</p><p>Up to four words come from the existing frequency-ranked essay vocabulary; numeric-only terms and words appearing fewer than twice are omitted. Highlighting preserves the original spelling and casing. “Here” counts only the quoted passage; the full count includes every measured passage. Section bars compare occurrences of the chosen word and show up to the three most frequent matching sections, with ties in reading order. Their links open the existing reading lens with the exact word and section, at the first matching source passage. The full-count link opens that word across the whole essay. These are recurrence measures, not importance scores. An optional detour uses the same lexical-neighbor model described below.</p>
 <h2 id="connections">Shared words, not shared beliefs</h2><p>Connections compare prose paragraphs, list items and quotations of at least 20 words from different essays. Tables, headings, captions and code remain counted and searchable, but are not suggested as prose neighbors. Four tables flattened by the previous migration have their original rows and columns restored without changing their text or passage IDs.</p><p>Common function words and “AI” are excluded. A candidate must share at least two eligible words. Shared words that occur in fewer passages receive more weight: squared log(1 + eligible passage count / passages containing the word), summed and divided by the geometric mean of the two vocabulary sizes. Ties use the essay slug and passage ID. At most three different essays are suggested.</p><p>The displayed words are the reasons for a connection. These are lexical neighbors, not semantic similarity scores, fact checks, influence claims, endorsements, or evidence of agreement. A match may be illuminating precisely because the arguments differ. Short passages and passages with no qualifying neighbors say so.</p>
 <h2>The illustrated collection</h2><p>The five preoccupations are editorial categories inherited from the original collection. Colored bands identify them. The engraving’s lobes follow the number of essays in a theme; its fine lines and decorative motion are expressive, not measurements. Each tally above the plate represents one hundred words, rounded up. Covers and photographs come from the existing site and can be opened without cropping.</p>
-<h2>Privacy, dates and unfinished work</h2><p>Reading and searching happen locally. Only optional reader marks are stored in this browser, with a visible reset. There is no analytics endpoint, live poll or tracking pixel. The research cycle is an authored demonstration, not a running agent system, and gathers no external evidence. The archive’s historical dates came from a sitemap’s last-modified field; unverified publication dates are not presented as publication dates or put into RSS pubDate fields.</p><p>The complete site is static HTML. Reading, section navigation, images and the complete essay list work without JavaScript. Search, theme filters and the optional reading lens require JavaScript; no API key or backend is required.</p></article>'''
+<h2>Privacy, dates and unfinished work</h2><p>Reading and searching happen locally. Only optional reader marks are stored in this browser, with a visible reset. There is no analytics endpoint, live poll or tracking pixel. The research cycle is an authored demonstration, not a running agent system, and gathers no external evidence. The archive’s historical dates came from a sitemap’s last-modified field and are never presented as publication dates. Only a publication date with a recorded source appears in RSS pubDate fields, article metadata or an essay’s note.</p><p>The complete site is static HTML. Reading, section navigation, images and the complete essay list work without JavaScript. Search, theme filters and the optional reading lens require JavaScript; no API key or backend is required.</p></article>'''
     write("/methods/index.html", layout("How to read the data", "Transparent notes on this collection's measurements, links and local interactions.", body, "/methods/"))
 
 
-def feeds(rows, pages):
-    items = "".join(f'<item><title>{esc(row["title"])}</title><link>{DOMAIN}{row["url"]}</link><guid isPermaLink="true">{DOMAIN}{row["url"]}</guid><description>{esc(row["description"])}</description></item>' for row in rows)
-    rss = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>future(memo)</title><link>{DOMAIN}/futurememo/</link><description>Essays by Suff Syed. Publication dates are unverified in the migrated archive.</description><atom:link href="{DOMAIN}/futurememo/rss.xml" rel="self" type="application/rss+xml"/>{items}</channel></rss>'
+def feeds(rows, pages, dated=None):
+    dated = dated or {}
+    ordered = rows
+    if rows and all(row["slug"] in dated for row in rows):
+        ordered = sorted(rows, key=lambda row: dated[row["slug"]], reverse=True)  # newest first, as readers expect
+    items = "".join(
+        f'<item><title>{esc(row["title"])}</title><link>{DOMAIN}{row["url"]}</link>'
+        f'<guid isPermaLink="true">{DOMAIN}{row["url"]}</guid>'
+        + (f'<pubDate>{publication.rfc822(dated[row["slug"]])}</pubDate>' if row["slug"] in dated else "")
+        + f'<category>{esc(row["theme"])}</category><description>{esc(row["description"])}</description></item>'
+        for row in ordered)
+    undated = [row for row in rows if row["slug"] not in dated]
+    note = " Publication dates are unverified in the migrated archive." if undated and not dated else ""
+    last_build = f"<lastBuildDate>{publication.rfc822(max(dated.values()))}</lastBuildDate>" if dated else ""
+    rss = (f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
+           f'<title>future(memo)</title><link>{DOMAIN}/futurememo/</link>'
+           f'<description>Essays by Suff Syed.{note}</description><language>en</language>{last_build}'
+           f'<atom:link href="{DOMAIN}/futurememo/rss.xml" rel="self" type="application/rss+xml"/>{items}</channel></rss>')
     write("/rss.xml", rss)
     write("/futurememo/rss.xml", rss)
     paths = ["/", "/futurememo/", "/lightworks/", "/research/", "/methods/"] + [row["url"] for row in rows] + [f'/{page["slug"]}/' for page in pages]
@@ -239,7 +279,7 @@ def journal_home_page(public_rows, data):
     """Preserved journal composition for a later port, not the public homepage."""
     perspective = '<details class="perspective-disclosure"><summary><span>Leave your perspective</span><small>Optional / This browser only</small></summary>' + render_margin() + '</details>'
     home = render_home(public_rows, data["themes"], data["gallery"]) + render_research_teaser() + perspective
-    return layout("Reading a mind at work", "An incomplete field guide to intelligence, creative work, and the things that make us human.", home, "/", cover=public_rows[11]["cover"], kind="home")
+    return layout("Reading a mind at work", "An incomplete field guide to intelligence, creative work, and the things that make us human.", home, "/", cover=public_rows[11]["cover"], kind="home", scripts=("home.js", "questions.js"))
 
 
 def main():
@@ -263,6 +303,7 @@ def main():
     for row in rows:
         row["coverAlt"] = cover_descriptions[row["slug"]]
     connect(rows)
+    dated = publication.validate(rows)
     # Asset originals are committed migration inputs; the build never fetches.
     (OUT / "assets/responsive").mkdir(parents=True, exist_ok=True)
     sources = {row["cover"] for row in rows} | {photo["src"] for photo in data["gallery"]}
@@ -282,6 +323,7 @@ def main():
             target = OUT / "assets" / source.relative_to(ROOT / "site")
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
+    write_share_card(OUT / rows[0]["cover"].lstrip("/"), OUT / DEFAULT_CARD.lstrip("/"))
     signature = ET.fromstring((ROOT / "site/suff-syed-signature.svg").read_text())
     write_grain(OUT / "assets/foundation")
     signature.set("color", "#FFFFFF")
@@ -289,7 +331,7 @@ def main():
     write("/assets/suff-syed-signature-reversed.svg", ET.tostring(signature, encoding="unicode") + "\n")
     for row in rows:
         if not args.preview_guide or row["slug"] == args.preview_guide:
-            essay_page(row, rows, guides[row["slug"]], series)
+            essay_page(row, rows, guides[row["slug"]], series, dated.get(row["slug"]))
     public_rows = [{**{key: value for key, value in row.items() if key not in {"body", "passages"}},
                     "readingPlate": reading_plate(row)} for row in rows]
     playground_photos = []
@@ -310,7 +352,7 @@ def main():
         "signature": {"src": "/assets/suff-syed-signature.svg", "viewBox": [0, 0, 350, 148]},
         "photos": playground_photos, "passages": playground_passages,
     }))
-    write("/index.html", render_foundation(rows, image, series))
+    write("/index.html", render_foundation(rows, image, series, cover_size=image_size(OUT, rows[0]["cover"])))
     archive_page(rows, data)
     gallery_page(data)
     for page in data["pages"]:
@@ -319,19 +361,21 @@ def main():
             content = content.replace('href="/futurememo/#theme-1"', 'href="/futurememo/?theme=Design"')
         if page["slug"] == "about-me":
             content = content.replace("45,308 words", f'{sum(row["words"] for row in rows):,} words')
-        write(f'/{page["slug"]}/index.html', layout(page["title"], page["description"], f'<div class="legacy-document">{content}</div>', f'/{page["slug"]}/', "about" if page["slug"] in {"about-me", "faqs"} else "writing"))
-    write("/research/index.html", layout("The unfinished", "An open notebook and an authored example of a research practice. No live agents.", render_research(public_rows), "/research/", "research"))
+        page_path = f'/{page["slug"]}/'
+        meta = {"schema": [person(), profile_page(page_path, page["description"])]} if page["slug"] == "about-me" else None
+        write(page_path + "index.html", layout(page["title"], page["description"], f'<div class="legacy-document">{content}</div>', page_path, "about" if page["slug"] in {"about-me", "faqs"} else "writing", meta=meta))
+    write("/research/index.html", layout("The unfinished", "An open notebook and an authored example of a research practice. No live agents.", render_research(public_rows), "/research/", "research", styles=("questions.css",), scripts=("questions.js",)))
     methods_page(rows)
     index = [{"slug": row["slug"], "title": row["title"], "theme": row["theme"], "url": row["url"], "passages": [{"id": p["id"], "text": p["text"], "kind": p["kind"], "label": p["label"]} for p in row["passages"]]} for row in rows]
     write("/assets/search-index.json", safe_json(index))
     not_found = '<header class="page-opening"><span class="label">404 / An unexpected turning</span><h1>A loose thread.</h1><div class="page-dek"><p>This address doesn’t lead to a page.<br>The collection is still here.</p><p><a href="/futurememo/">Find an essay in the complete index ↗</a><br><a href="/">Return to the opening collection ↗</a></p></div></header><section class="lost-links"><h2>Another way in.</h2>' + "".join(f'<p><a href="{row["url"]}">{esc(row["title"])}</a></p>' for row in rows[:5]) + '</section>'
-    write("/404.html", layout("Not found", "Find a path back into the writing.", not_found, "/404.html"))
+    write("/404.html", layout("Not found", "Find a path back into the writing.", not_found, "/404.html", meta={"noindex": True}))
     for src, dest in [("/home", "/"), ("/member-site-homepage-1", "/"), ("/futurememo/tag", "/futurememo/"), ("/futurememo/tag/June+2024+Edition", "/futurememo/"), *[(f"/store/p/{slug}", "/store/") for slug in ["buy-me-a-coffee", "chemex", "iced-coffee", "pour-over"]]]:
         body = f'<section class="page-opening"><span class="label">A change of address</span><h1>This way.</h1><p>This page has moved. <a href="{dest}">Continue to its new home ↗</a></p></section>'
-        page = layout("This page has moved", "A preserved route from the original site.", body, dest)
-        page = page.replace("</head>", f'<meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url={dest}"></head>')
+        page = layout("This page has moved", "A preserved route from the original site.", body, dest, meta={"noindex": True})
+        page = page.replace("</head>", f'<meta http-equiv="refresh" content="0;url={dest}"></head>')
         write(src + "/index.html", page)
-    feeds(rows, data["pages"])
+    feeds(rows, data["pages"], dated)
     if args.preview_guide:
         print(f"IN-PROGRESS READER PREVIEW ONLY: rendered {args.preview_guide}; other essay output left untouched; {len(guides)}/{len(rows)} companions available.")
     else:
