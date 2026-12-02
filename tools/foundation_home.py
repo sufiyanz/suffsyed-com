@@ -1,6 +1,7 @@
 """An art-led gallery entrance following the archive's ordered essay sequence."""
 from html import escape
 
+from seo import jsonld, person, social_tags, website
 from writing_frame import footer, header
 
 
@@ -8,7 +9,7 @@ IDENTITY = "Suff Syed is a Member of Technical Staff building across AI frontier
 DESCRIPTION = "Essays on intelligence, creative work, and what remains human."
 
 
-def render_foundation(rows, image, series):
+def render_foundation(rows, image, series, cover_size=None):
     if not rows:
         raise ValueError("The gallery entrance requires an archive lead.")
     lead = rows[0]
@@ -38,12 +39,8 @@ def render_foundation(rows, image, series):
 <title>Suff Syed</title>
 <meta name="description" content="{IDENTITY} {DESCRIPTION}">
 <link rel="canonical" href="https://suffsyed.com/">
-<meta property="og:title" content="Suff Syed">
-<meta property="og:description" content="{DESCRIPTION}">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://suffsyed.com/">
-<meta property="og:image" content="https://suffsyed.com{escape(lead["cover"])}">
-<meta name="twitter:card" content="summary_large_image">
+{social_tags("Suff Syed", DESCRIPTION, "/", "home", image=lead["cover"], image_alt=lead.get("coverAlt", ""), size=cover_size)}
+{jsonld(person(), website(DESCRIPTION))}
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="future(memo)" href="/futurememo/rss.xml">
 <link rel="preload" href="/assets/foundation/instrument-sans-regular.woff2" as="font" type="font/woff2" crossorigin>

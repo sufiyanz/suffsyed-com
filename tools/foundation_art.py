@@ -10,7 +10,14 @@ def write_grain(directory):
     rng = random.Random(1741)
     image = Image.new("RGBA", (160, 160))
     image.putdata([(20, 35, 22, rng.randrange(0, 16)) for _ in range(160 * 160)])
-    image.save(directory / "grain.png")
+    target = directory / "grain.png"
+    # PNG bytes depend on the platform's zlib; keep an existing file whose pixels already match
+    # so rebuilds on other machines do not produce a spurious binary diff.
+    if target.exists():
+        with Image.open(target) as existing:
+            if existing.mode == image.mode and existing.size == image.size and existing.tobytes() == image.tobytes():
+                return
+    image.save(target)
 
 
 def path(points, css_class=""):

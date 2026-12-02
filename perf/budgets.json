@@ -1,0 +1,11 @@
+{
+  "_comment": "Payload ceilings enforced by `python3 tools/perf.py --check perf/budgets.json` (and CI). About 10% above the committed baseline. Payload bytes and request counts are deterministic; Lighthouse timings are not, so they are not budgeted.",
+  "routes": {
+    "home": {"requests": 15, "transfer_bytes": 1120000, "script_bytes": 0},
+    "archive": {"requests": 19, "transfer_bytes": 750000, "script_bytes": 6000},
+    "essay-featured": {"requests": 17, "transfer_bytes": 620000, "script_bytes": 9000},
+    "essay-longest": {"requests": 17, "transfer_bytes": 660000, "script_bytes": 9000},
+    "about": {"requests": 13, "transfer_bytes": 265000, "script_bytes": 1500},
+    "lightworks": {"requests": 19, "transfer_bytes": 780000, "script_bytes": 1500}
+  }
+}

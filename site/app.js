@@ -1,8 +1,4 @@
-import "./home.js";
-import "./questions.js";
-import "./reader.js";
-import "./archive.js";
-
+// Page modules (reader.js, archive.js, questions.js, home.js) are linked by the pages that use them.
 document.body.classList.add("js");
 
 const dialog = document.getElementById("artwork-dialog");

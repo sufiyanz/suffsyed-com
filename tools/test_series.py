@@ -61,7 +61,7 @@ class SeriesTests(unittest.TestCase):
             self.assertEqual([link["rel"] for link in links],
                              [["prev" if other["number"] < part["number"] else "next"] for other in expected])
         self.assertEqual(members, 4)
-        self.assertTrue(all(row["publicationDate"] is None for row in self.rows))
+        self.assertTrue(all(row.get("publicationDate") is None or row.get("publicationDateSource") for row in self.rows))
 
     def test_invalid_definitions_fail_clearly(self):
         changes = [
