@@ -625,7 +625,7 @@ active markup and unsafe URL schemes fail the build. Keep citations as original
 links and footnote IDs/backlinks as authored HTML. There is no automatic claim
 rewriting or generated article text.
 
-Unverified publication dates remain `null`. `migrationLastmodLabel` describes
+Publication dates are recorded only when verified (all 20 now are, from the original Squarespace `publishOn`); an unverified one stays `null`. `migrationLastmodLabel` describes
 the historical sitemap field only. The site does not claim those are publication
 dates, and RSS omits `pubDate` rather than inventing one. A verified date is
 recorded with `publicationDate` (`YYYY-MM-DD`) **and** `publicationDateSource` in

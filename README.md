@@ -41,19 +41,21 @@ The build is offline and deterministic: same inputs, same `docs/`.
 
 ## Publication dates and RSS
 
-`publicationDate` is `null` for every essay until a date is verified. `migrationLastmod` values
-are sitemap leftovers and are never shown as publication dates.
+All 20 essays carry a verified `publicationDate` and `publicationDateSource` in
+`content/corpus.json`, taken from the original Squarespace blog (`publishOn`, shown in
+America/Los_Angeles time). `migrationLastmod` labels are sitemap leftovers (Squarespace's
+last-modified times) and are never shown as publication dates.
 
-Record verified dates (the source is required):
+Dates drive RSS `pubDate` (newest first), `article:published_time`, JSON-LD `datePublished`
+and the note at the bottom of each essay. A date without a source fails the build.
+
+To add or correct one (the source is required):
 
 ```sh
-python3 tools/set_publication_dates.py --source "Substack archive, checked 2026-12-01" \
+python3 tools/set_publication_dates.py --source "original Squarespace post date" \
   how-i-invented-claude-cowork-before-anthropic=2026-01-26
 python3 tools/build_site.py
 ```
-
-Dated essays get an RFC 822 `pubDate` in `rss.xml`, `article:published_time` and JSON-LD
-`datePublished`. Undated essays stay in the feed without a date.
 
 ## Metadata
 

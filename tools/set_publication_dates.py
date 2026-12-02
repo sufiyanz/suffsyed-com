@@ -1,7 +1,7 @@
 """Record verified publication dates in content/corpus.json.
 
-    python3 tools/set_publication_dates.py --source "Substack archive, checked 2026-12-01" \\
-        how-i-invented-claude-cowork-before-anthropic=2026-01-26 apple-buying-openai=2025-10-07
+    python3 tools/set_publication_dates.py --source "original Squarespace post date" \\
+        how-i-invented-claude-cowork-before-anthropic=2026-01-26 apple-buying-openai=2025-06-30
 
 Only dates you have actually confirmed belong here. Rebuild afterwards:
 python3 tools/build_site.py

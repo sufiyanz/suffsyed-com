@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import unittest
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import xml.etree.ElementTree as ET
@@ -134,7 +135,7 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(page.select_one(".featured-essay")["data-featured-slug"], slug)
             following = [a["href"] for a in page.select(".writing-list .exhibition-art")]
             self.assertEqual(following, [f"/futurememo/{part}/" for part in SERIES_SLUGS])
-        self.assertTrue(all(row["publicationDate"] is None for row in rows))
+        self.assertTrue(all(row.get("publicationDate") is None or row.get("publicationDateSource") for row in rows))
         with self.assertRaisesRegex(ValueError, "archive lead"):
             render_foundation([], lambda *args, **kwargs: "", series)
 
@@ -408,7 +409,11 @@ class JournalTests(unittest.TestCase):
         for name in ["rss.xml", "futurememo/rss.xml"]:
             xml = ET.parse(OUT / name)
             self.assertEqual(len(xml.findall(".//item")), 20)
-            self.assertEqual(len(xml.findall(".//pubDate")), 0)
+            dated = [row for row in DATA["essays"] if row.get("publicationDate")]
+            self.assertTrue(all(row.get("publicationDateSource") for row in dated))
+            stamps = [parsedate_to_datetime(node.text) for node in xml.findall(".//pubDate")]
+            self.assertEqual(len(stamps), len(dated))
+            self.assertEqual(stamps, sorted(stamps, reverse=True))
         xml = ET.parse(OUT / "sitemap.xml")
         self.assertEqual(len(xml.findall("{*}url")), 30)
         for route in ["home", "member-site-homepage-1", "futurememo/tag", "futurememo/tag/June+2024+Edition", "store/p/buy-me-a-coffee", "store/p/chemex", "store/p/iced-coffee", "store/p/pour-over"]:
