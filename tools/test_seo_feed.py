@@ -181,7 +181,8 @@ class LoadingPaths(unittest.TestCase):
     def test_pages_load_only_the_modules_they_use(self):
         essay = DOCS / "futurememo" / CORPUS["essays"][0]["slug"] / "index.html"
         self.assertEqual(self.modules(essay), ["/assets/app.js", "/assets/reader.js"])
-        self.assertEqual(self.modules(DOCS / "futurememo/index.html"), ["/assets/app.js", "/assets/archive.js", "/assets/motion.js"])
+        self.assertEqual(self.modules(DOCS / "index.html"), ["/assets/library.js"])
+        self.assertEqual(self.modules(DOCS / "futurememo/index.html"), ["/assets/app.js", "/assets/archive.js", "/assets/library.js"])
         self.assertEqual(self.modules(DOCS / "research/index.html"), ["/assets/app.js", "/assets/questions.js"])
         for quiet in ("about-me", "faqs", "methods", "lightworks", "store"):
             self.assertEqual(self.modules(DOCS / quiet / "index.html"), ["/assets/app.js"], quiet)
@@ -206,11 +207,11 @@ class LoadingPaths(unittest.TestCase):
         for path in (DOCS / "futurememo" / CORPUS["essays"][0]["slug"] / "index.html", DOCS / "futurememo/index.html"):
             self.assertFalse(head(path).select_one('link[href$="newsreader-roman.woff2"]'), path.name)
 
-    def test_archive_lead_image_is_eager_and_the_rest_lazy(self):
-        images = BeautifulSoup((DOCS / "futurememo/index.html").read_text(encoding="utf-8"), "html.parser").select("#archive-entries img")
-        self.assertEqual(images[0].get("fetchpriority"), "high")
-        self.assertIsNone(images[0].get("loading"))
-        self.assertTrue(all(image.get("loading") == "lazy" for image in images[1:]))
+    def test_note_print_is_eager_and_catalog_covers_are_lazy(self):
+        page = BeautifulSoup((DOCS / "futurememo/index.html").read_text(encoding="utf-8"), "html.parser")
+        self.assertIsNotNone(page.select_one(".note-cover img"))
+        self.assertIsNone(page.select_one(".note-cover img").get("loading"))
+        self.assertTrue(all(image.get("loading") == "lazy" for image in page.select("#archive-entries img")))
 
 
 if __name__ == "__main__":

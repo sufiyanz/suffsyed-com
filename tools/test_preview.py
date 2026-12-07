@@ -6,7 +6,7 @@ import unittest
 from functools import partial
 from http.server import ThreadingHTTPServer
 
-from private_fonts import FONT_FILES, PRIVATE, validate_private_fonts
+from private_fonts import ALTERA_FILES, PRIVATE, font_files, validate_private_fonts
 from serve import DOCS, PreviewHandler
 
 
@@ -43,6 +43,7 @@ class PreviewTests(unittest.TestCase):
             self.assertNotIn(b"/__private/", body)
             self.assertNotIn(b"private-evaluation", body)
         for route in ["/__private/type.css", "/__private/fonts/display-medium",
+                      "/__private/fonts/display-regular", "/__private/fonts/reading-regular",
                       "/.private-preview/fonts/PPKyoto-Medium.otf"]:
             self.assertEqual(self.request(port, route)[0], 404)
 
@@ -56,14 +57,18 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(headers["Cache-Control"], "no-store")
             self.assertIn(b'data-font-mode="private-evaluation"', body)
             self.assertIn(b"Web licensing required before publication", body)
-        for key, filename in FONT_FILES.items():
+        for key, filename in font_files(PRIVATE).items():
             status, headers, body = self.request(port, f"/__private/fonts/{key}")
             self.assertEqual(status, 200)
             self.assertEqual(headers["Cache-Control"], "no-store")
             self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
             self.assertEqual(hashlib.sha256(body).digest(),
                              hashlib.sha256((PRIVATE / filename).read_bytes()).digest())
-        for route in ["/__private/", "/__private/fonts/", "/__private/fonts/ui-regular"]:
+        css = self.request(port, "/__private/type.css")[2]
+        if font_files(PRIVATE) == ALTERA_FILES:
+            self.assertIn(b"Altera Sharpe", css)
+            self.assertNotIn(b"PP Kyoto", css)
+        for route in ["/__private/", "/__private/fonts/", "/__private/fonts/unknown"]:
             self.assertEqual(self.request(port, route)[0], 404)
         self.assertEqual(self.request(port, "/", {"Host": f"example.com:{port}"})[0], 403)
         self.assertEqual(self.request(port, "/__private/type.css", {"Sec-Fetch-Site": "cross-site"})[0], 403)

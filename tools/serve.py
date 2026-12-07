@@ -7,7 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from private_fonts import FONT_FILES, PRIVATE, validate_private_fonts
+from private_fonts import ALTERA_FILES, PRIVATE, font_files, validate_private_fonts
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 
@@ -15,6 +15,7 @@ DOCS = Path(__file__).resolve().parents[1] / "docs"
 class PreviewHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, private_fonts=None, **kwargs):
         self.private_fonts = private_fonts
+        self.font_files = font_files(private_fonts) if private_fonts else {}
         super().__init__(*args, **kwargs)
 
     def local_response(self, content, mime):
@@ -31,7 +32,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             source = re.sub(r'<link rel="preload"[^>]+as="font"[^>]*>\n?', "", source)
             source = source.replace('<html lang="en"', '<html lang="en" data-font-mode="private-evaluation"')
             source = source.replace("</head>", '<link rel="stylesheet" href="/__private/type.css"></head>')
-            source = source.replace("Independent writing · No tracking", "Private font evaluation · Web licensing required before publication")
+            source = source.replace("</body>", '<aside class="private-evaluation-notice">Private font evaluation · Web licensing required before publication</aside></body>')
         return source.encode()
 
     def send_head(self):
@@ -49,10 +50,11 @@ class PreviewHandler(SimpleHTTPRequestHandler):
                 self.send_error(403, "Private fonts cannot be embedded by another site.")
                 return None
             if route == "/__private/type.css":
-                return self.local_response(Path(__file__).with_name("preview_typography.css").read_bytes(), "text/css")
+                stylesheet = "preview_altera.css" if self.font_files == ALTERA_FILES else "preview_typography.css"
+                return self.local_response(Path(__file__).with_name(stylesheet).read_bytes(), "text/css")
             key = route.removeprefix("/__private/fonts/")
-            if key in FONT_FILES and route == f"/__private/fonts/{key}":
-                return self.local_response((self.private_fonts / FONT_FILES[key]).read_bytes(), "font/otf")
+            if key in self.font_files and route == f"/__private/fonts/{key}":
+                return self.local_response((self.private_fonts / self.font_files[key]).read_bytes(), "font/otf")
             self.send_error(404)
             return None
         if self.private_fonts:

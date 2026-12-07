@@ -105,6 +105,7 @@ function initializeArchive() {
   if ([...theme.options].some(option => option.value === params.get("theme"))) theme.value = params.get("theme");
   if (query.value || theme.value) {
     document.querySelector(".archive-discovery").open = true;
+    document.getElementById("catalog").scrollIntoView();
     apply();
   }
 }

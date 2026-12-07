@@ -1,0 +1,92 @@
+{
+  "version": 4,
+  "id": "qubit-interference",
+  "slug": "qubit-teams-the-future-built-by-two-people-using-ai",
+  "name": "Two inks on one water",
+  "diagram": "diagram.svg",
+  "diagramTitle": [
+    "Possibility and precision",
+    "in continuous influence"
+  ],
+  "diagramCaption": "Vision explores as Reality builds foundations; shared AI context carries their joint shift toward product.",
+  "sourceIds": [
+    "p-821e75dc32",
+    "p-0d56c72b95",
+    "p-e10987ea51-2",
+    "p-ac0e22fe39-2",
+    "p-416483f836",
+    "p-b3695749db",
+    "p-4a40cda04d",
+    "p-71b245e3cf",
+    "p-89d628f9cb",
+    "p-ffb01f56df",
+    "p-36c53991bf"
+  ],
+  "palette": {
+    "background": "#0A0F0D",
+    "ink": "#E8E2C7",
+    "muted": "#A3AE9C",
+    "rule": "#2B3A33",
+    "dock": "#111B19",
+    "diagramPaper": "#F8FBF7",
+    "pencil": "#BDB18D"
+  },
+  "layout": {
+    "desktop": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "paperScale": 0.9,
+      "cover": {
+        "x": 0,
+        "y": 0.115,
+        "scale": 1,
+        "angle": 1
+      },
+      "diagram": {
+        "x": -0.01,
+        "y": 0,
+        "scale": 1,
+        "angle": -1.2
+      },
+      "notes": {
+        "x": 0.012,
+        "y": -0.115,
+        "scale": 1,
+        "angle": -0.2
+      }
+    },
+    "mobile": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "paperScale": 0.9,
+      "cover": {
+        "x": 0,
+        "y": 0.115,
+        "scale": 1,
+        "angle": 1
+      },
+      "diagram": {
+        "x": -0.01,
+        "y": 0,
+        "scale": 1,
+        "angle": -1.2
+      },
+      "notes": {
+        "x": 0.012,
+        "y": -0.115,
+        "scale": 1,
+        "angle": -0.2
+      }
+    }
+  },
+  "kind": "suminagashi",
+  "program": "program.js",
+  "lighting": {
+    "direction": [
+      -0.38,
+      -0.54,
+      1.18
+    ],
+    "ambient": 0.8
+  }
+}

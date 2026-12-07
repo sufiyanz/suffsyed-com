@@ -6,37 +6,43 @@
   font-family: "DM Mono"; font-style: normal; font-weight: 400; font-display: swap;
   src: url("/assets/fonts/dm-mono-regular.woff2") format("woff2");
 }
+@font-face {
+  font-family: "Newsreader"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("/assets/fonts/newsreader-roman.woff2") format("woff2");
+}
 :root {
   color-scheme: light;
-  --site-ground: #e3e8d8;
-  --site-ink: #263c2d;
-  --site-muted: #53614e;
-  --site-paper: #f0f2e7;
-  --site-rule: #abb6a2;
-  --site-paper-edge: #c6cebc;
-  --site-shadow: #213b2c18;
-  --site-selection: #cedcab;
-  --site-light: #bdd18f;
-  --site-light-fade: #bdd18f00;
-  --site-warm: #e3d6b5;
-  --site-dark: #192e24;
-  --site-dark-text: #e7ecd9;
-  --site-dark-muted: #b8c6af;
+  --site-ground: #f3f0e7;
+  --site-ink: #292720;
+  --site-muted: #625e52;
+  --site-paper: #faf8f1;
+  --site-rule: #b6b0a1;
+  --site-paper-edge: #d7d1c3;
+  --site-shadow: #29272018;
+  --site-selection: #e8d584;
+  --site-light: #e9dda8;
+  --site-light-fade: #e9dda800;
+  --site-warm: #e9dda8;
+  --site-dark: #252620;
+  --site-dark-text: #f3edda;
+  --site-dark-muted: #c5c0af;
   --font-body: "Instrument Sans", "Helvetica Neue", sans-serif;
+  --font-editorial: "Newsreader", Georgia, serif;
+  --font-reading: "Newsreader", Georgia, serif;
   --font-technical: "DM Mono", monospace;
-  --grain: url("/assets/foundation/grain.png");
+  --grain: none;
   --nav-top: 0px;
   --nav-row-height: 48px;
   --nav-rows: 1;
   --nav-height: calc(var(--nav-row-height) * var(--nav-rows));
   --nav-clearance: 16px;
   --masthead-padding: 40px;
-  --page-gutter: 7vw;
+  --page-gutter: clamp(24px, 3vw, 56px);
   --page-left: max(var(--page-gutter), env(safe-area-inset-left, 0px));
   --page-right: max(var(--page-gutter), env(safe-area-inset-right, 0px));
   --masthead-height: calc(var(--masthead-padding) + env(safe-area-inset-top, 0px) + var(--nav-height));
   --opening-gap: 44px;
-  --site-wash: radial-gradient(ellipse 85vw 780px at 21vw 0, var(--site-light), var(--site-light-fade) 65%);
+  --site-wash: none;
   --reading-veil: color-mix(in srgb, var(--site-ground) 72%, transparent);
 }
 html { scroll-padding-top: var(--nav-clearance); scroll-behavior: auto; }
@@ -49,22 +55,33 @@ main a, main button, main input, main select, main summary, .site-footer a { scr
   background: none; color: var(--site-ink); border-radius: 0;
   font-family: var(--font-body);
 }
-.site-header a { display: inline-flex; align-items: center; min-height: var(--nav-row-height); min-width: 44px; text-decoration: none; }
+.site-header::after {
+  content: ""; position: absolute; inset: auto var(--page-right) 0 var(--page-left);
+  height: 1px; background: var(--site-rule);
+}
+.site-header a {
+  display: inline-flex; align-items: center; min-height: var(--nav-row-height); min-width: 44px;
+  text-decoration: none; text-decoration-thickness: 1px; text-underline-offset: .4em;
+}
 .site-header a:hover { text-decoration: underline; color: inherit; }
 .site-header .site-autograph { width: 104px; flex: 0 0 104px; }
 .site-header .signature-ink { display: block; width: 100%; }
 .site-header .site-signature { display: block; width: 100%; height: auto; }
-.site-header nav { display: flex; gap: 36px; font: 400 13px/1.4 var(--font-technical); }
+.site-header nav { display: flex; gap: 36px; margin-left: auto; font: 400 13px/1.4 var(--font-body); }
 .site-header [aria-current] { text-decoration: underline; }
 .site-header a:focus-visible, .site-footer a:focus-visible,
 .site-footer summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .site-footer {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 44px; padding: 40px 32px 24px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 44px;
+  padding: 56px var(--page-right) 32px var(--page-left);
   background: var(--site-dark); color: var(--site-dark-text); font-family: var(--font-body);
 }
 .footer-note { margin: 0; max-width: 36ch; color: var(--site-dark-muted); font-size: 14px; line-height: 1.5; }
 .site-footer nav { display: flex; justify-content: space-between; gap: 16px; }
-.site-footer nav a { min-height: 44px; display: flex; align-items: start; font: 400 13px/1.5 var(--font-technical); text-transform: uppercase; text-decoration: none; }
+.site-footer nav a {
+  min-height: 44px; display: flex; align-items: start; gap: .4em; font: 400 13px/1.5 var(--font-technical);
+  text-transform: uppercase; text-decoration: none; text-decoration-thickness: 1px; text-underline-offset: .3em;
+}
 .site-footer nav a:hover { text-decoration: underline; color: inherit; }
 .site-footer > nav a { font: 400 16px/1.5 var(--font-body); text-transform: none; }
 .text-link {
@@ -76,8 +93,11 @@ main a, main button, main input, main select, main summary, .site-footer a { scr
 .text-link.reading-action { font-size: 18px; gap: 16px; border-bottom: 0; }
 .reading-action > [aria-hidden] {
   display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px;
-  background: var(--site-ink); color: var(--site-paper); font-size: 22px;
+  border: 1px solid var(--site-ink); background: transparent; color: var(--site-ink); font-size: 22px;
+  transition: background-color 160ms ease, color 160ms ease;
 }
+.reading-action:is(:hover, :focus-visible) > [aria-hidden] { background: var(--site-ink); color: var(--site-paper); }
+.reading-action:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
 .chapter-heading {
   display: flex; justify-content: space-between; align-items: end; gap: 32px;
   max-width: 1480px; padding-inline: 32px; margin-inline: auto; text-align: left;
@@ -90,7 +110,7 @@ main a, main button, main input, main select, main summary, .site-footer a { scr
 .section-deck { font: 400 18px/1.5 var(--font-body); color: var(--site-muted); max-width: 42ch; margin: 20px 0 0; }
 .section-actions { display: flex; flex-direction: column; align-items: end; gap: 12px; flex-shrink: 0; }
 .chapter-heading .text-link { margin-top: 0; }
-.footer-signature { display: block; width: min(100%, 680px); align-self: end; }
+.footer-signature { display: block; width: min(100%, 320px); align-self: end; }
 .footer-signature img { display: block; width: 100%; height: auto; }
 .footer-colophon { margin: 0; align-self: end; justify-self: end; color: var(--site-dark-muted); font: 12px/1.5 var(--font-technical); text-transform: uppercase; }
 .footer-more { grid-column: 1/-1; border-top: 1px solid var(--site-muted); padding-top: 12px; }
@@ -105,19 +125,16 @@ main a, main button, main input, main select, main summary, .site-footer a { scr
 @media (max-width: 1050px) {
   .site-footer nav { flex-wrap: wrap; justify-content: end; column-gap: 24px; }
 }
-@media (max-width: 1100px) {
-  :root { --page-gutter: 6vw; }
-}
 @media (max-width: 700px) {
   :root { --nav-rows: 2; --masthead-padding: 24px; --page-gutter: 24px; --opening-gap: 32px; }
   .site-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
   .site-header .site-autograph { width: 88px; justify-self: start; }
-  .site-header nav { gap: 4px; justify-content: space-between; font-size: 12px; }
+  .site-header nav { gap: 4px; justify-content: space-between; font-size: 12px; margin-left: 0; }
   .site-header nav a { white-space: nowrap; }
   .chapter-heading { flex-direction: column; align-items: start; padding-inline: 24px; gap: 24px; }
   .section-actions { align-items: start; }
-  .site-footer { display: flex; flex-direction: column; padding: 16px 24px 40px; gap: 32px; }
-  .footer-signature { order: -1; width: 100%; margin: 8px 0 0; }
+  .site-footer { display: flex; flex-direction: column; padding-block: 32px 40px; gap: 32px; }
+  .footer-signature { order: -1; width: min(100%, 240px); align-self: start; margin: 8px 0 0; }
   .footer-note { max-width: 27ch; }
   .site-footer nav { display: block; }
   .site-footer nav a { align-items: center; }
@@ -126,8 +143,13 @@ main a, main button, main input, main select, main summary, .site-footer a { scr
 }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   [data-motion-track] { transform: none !important; }
+  .reading-action > [aria-hidden] { transition: none; }
 }
 @media (forced-colors: active) {
+  .reading-action > [aria-hidden],
+  .reading-action:is(:hover, :focus-visible) > [aria-hidden] {
+    background: ButtonFace; color: ButtonText; border: 1px solid ButtonText;
+  }
   .signature-ink { display: block; background: CanvasText; mask: url("/assets/suff-syed-signature.svg") center / contain no-repeat;
     -webkit-mask: url("/assets/suff-syed-signature.svg") center / contain no-repeat; forced-color-adjust: none; }
   .signature-ink img { visibility: hidden; }

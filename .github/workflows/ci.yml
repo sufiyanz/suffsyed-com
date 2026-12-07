@@ -48,6 +48,7 @@ jobs:
           python tools/test_site.py
           python tools/test_seo_feed.py
           python tools/test_series.py
+          python tools/test_showcase.py
           python tools/test_reading_guides.py
           python tools/test_preview.py
           python tools/test_article_art.py --static-only

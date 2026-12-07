@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="720" viewBox="0 0 840 720">
+  <title>The new materials of experience design</title>
+  <desc>A conceptual section through five materials beneath the visible interface: tool orchestration, retrieval, prompts and policy, context, and training data. Their arrangement is a spatial metaphor, not a runtime sequence. Five paradigm inversions appear below.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="m1 1 5 3-5 3" fill="none" stroke="#445f74" stroke-width="1.2"/>
+    </marker>
+  </defs>
+  <rect width="840" height="720" fill="#f5f7f8"/>
+  <g font-family="Arial, sans-serif" fill="#243744">
+    <text x="42" y="39" font-size="10" letter-spacing="2">FIELD SECTION / EXPERIENCE DESIGN</text>
+    <text x="42" y="80" font-family="Georgia, serif" font-size="29">The new pixels are invisible.</text>
+    <text x="42" y="105" font-size="12" fill="#52616b">Visible form above. Consequential design choices beneath.</text>
+  </g>
+  <path d="M42 123h756" stroke="#b8c4cc"/>
+  <path d="m66 187 189-54 175 52-196 62Z" fill="#edf1f3" stroke="#9baab4"/>
+  <path d="m66 187 168 60 196-62v5l-196 60-168-60Z" fill="#bccbd3" stroke="#9baab4"/>
+  <g fill="none" stroke="#a4b3bd">
+    <path d="m99 185 154-42 145 44-163 48Zm20-1 42 14 68-18-42-13Zm120 13 32 10 69-21-33-10Z"/>
+    <path d="m123 208 48 15 55-15m45-51 83 25"/>
+  </g>
+  <path d="m92 258 143 49 168-53v29l-168 55-143-51Z" fill="#c6d4de" stroke="#8c9fab"/>
+  <path d="m92 307 143 51 168-55v32l-168 57-143-53Z" fill="#a6bdce" stroke="#8c9fab"/>
+  <path d="m92 355 143 53 168-57v18l-168 60-143-54Z" fill="#829bb1" stroke="#718d9f"/>
+  <path d="m92 401 143 54 168-60v19l-168 62-143-56Z" fill="#5f7b94" stroke="#486b83"/>
+  <path d="m92 446 143 56 168-62v18l-168 66-143-59Z" fill="#3d586e" stroke="#345167"/>
+  <g fill="none" stroke="#f1f5f7" stroke-width="1">
+    <path d="m106 270 130 46 151-49M106 458l128 50 152-59"/>
+    <path d="m106 319 130 47 151-50M106 367l128 47 152-51"/>
+  </g>
+  <g stroke="#445f74" fill="none" stroke-width="1">
+    <path d="M434 180h29m-29 0-6-4m6 4-6 4"/>
+    <path d="m404 276 49-33h24m-73 33-6-4m6 4-6 4"/>
+    <path d="m404 316 48-4h25m-73 4-6-4m6 4-6 4"/>
+    <path d="m404 360 48 21h25m-73-21-6-4m6 4-6 4"/>
+    <path d="m404 407 48 43h25m-73-43-6-4m6 4-6 4"/>
+    <path d="m404 451 48 68h25m-73-68-6-4m6 4-6 4"/>
+    <path d="M47 256v239" marker-end="url(#arrow)"/>
+  </g>
+  <g font-family="Arial, sans-serif" fill="#243744">
+    <text x="477" y="174" font-size="13" font-weight="bold">VISIBLE INTERFACE</text>
+    <text x="477" y="192" font-size="12" fill="#52616b">Screens, icons, layouts, interaction patterns.</text>
+    <text x="490" y="237" font-size="14" font-weight="bold">Tool orchestration</text>
+    <text x="490" y="256" font-size="12" fill="#52616b">Permission to act; ambiguity and conflicts.</text>
+    <text x="490" y="306" font-size="14" font-weight="bold">Retrieval</text>
+    <text x="490" y="325" font-size="12" fill="#52616b">Which sources are trusted and surfaced?</text>
+    <text x="490" y="375" font-size="14" font-weight="bold">System prompts &amp; policy</text>
+    <text x="490" y="394" font-size="12" fill="#52616b">Tone, refusals, boundaries, challenge.</text>
+    <text x="490" y="444" font-size="14" font-weight="bold">Context architecture</text>
+    <text x="490" y="463" font-size="12" fill="#52616b">Continuity balanced with privacy and consent.</text>
+    <text x="490" y="513" font-size="14" font-weight="bold">Training data</text>
+    <text x="490" y="532" font-size="12" fill="#52616b">Whose perspectives are included or excluded?</text>
+    <text x="34" y="485" font-size="9" letter-spacing="1.7" transform="rotate(-90 34 485)">DESIGN MOVES BENEATH THE SURFACE</text>
+  </g>
+  <path d="M42 555h756" stroke="#b8c4cc"/>
+  <g font-family="Arial, sans-serif" fill="#243744">
+    <text x="42" y="579" font-size="10" letter-spacing="1.5">FIVE PARADIGM INVERSIONS</text>
+    <g font-size="12">
+      <text x="42" y="606">Navigation</text><text x="166" y="606">Negotiation</text>
+      <text x="42" y="629">Creation</text><text x="166" y="629">Generation</text>
+      <text x="42" y="652">Visible failure</text><text x="166" y="652">Invisible failure</text>
+      <text x="426" y="606">Delight</text><text x="564" y="606">Alignment</text>
+      <text x="426" y="629">Universal creativity</text><text x="564" y="629">Exclusive creativity</text>
+    </g>
+    <text x="42" y="689" font-size="10" fill="#52616b">Conceptual layers, not a runtime pipeline. Labels paraphrase the essay; depth is not a measured quantity.</text>
+  </g>
+  <g stroke="#445f74" fill="none" marker-end="url(#arrow)">
+    <path d="M138 602h17"/><path d="M138 625h17"/><path d="M138 648h17"/>
+    <path d="M539 602h14"/><path d="M539 625h14"/>
+  </g>
+</svg>

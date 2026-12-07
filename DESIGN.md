@@ -11,7 +11,446 @@ Python builds plain HTML, CSS, SVG and small JavaScript modules. GitHub Pages
 serves `main` / `docs`; there is no application server, tracking, model API or
 runtime dependency on Squarespace.
 
-## Sage observatory / writing gallery
+## Current direction: constant papers, an environment per essay
+
+The three research papers remain the constant foreground; only the environment
+beneath them changes. Each environment is its own place in its own medium and
+expresses its essay rather than diagramming it. The two approved environments
+stay as they are; the other three are rebuilt only from references the author
+supplies. None claims to be a real product, transcript, model or measurement.
+
+- **Flow / five live sessions** (Cowork, `terminal`, approved): five tabs, each
+  its own Claude Code session in its own PTY. The terminal on the left stays the
+  source of truth; Flow's cards on the right translate the same stream a beat
+  later. Phones keep the active tab strip and the live prompt line.
+- **Two inks on one water** (Qubit Teams, `suminagashi`, approved): a full-bleed
+  WebGL2 marbling tray. Vision (sage) and Reality (vermilion) brushes alternate
+  on the same water and press their rings into one another; a kept pair is
+  joined by a shared form, the rest are combed out into fans. The shader walks
+  each pixel back through every later touch, so threads stay a pixel fine and
+  bead as they thin. Lifting a resting sheet pulls a print of the ink beneath it.
+- **The selection chain** (AI Slop, `network`): a large neural network drawn as
+  a printed construction diagram, after the author's PP Altera type-specimen
+  posters: cyan stock, black ink, a ballpoint-blue pen and one vermilion core.
+  Every token is one pick from 50,257. A front sweeps the layers, near rivals
+  fall away at the top-p cut and the unsaid tail is turned away. Drafts stay on
+  the page, struck or kept; each miss travels back around the papers to the
+  person, who changes two inputs, until one line is worth keeping.
+- **The substrate, traced live** (Surface/Substrate, `trace`) and **Studio of
+  one** (Future Designers, `ledger`) are the earlier typographic environments,
+  kept as placeholders until their references arrive.
+
+The papers rest as one tidy dossier rather than a wide fan: the cover in front,
+clipped, with the diagram and notes showing only their index-tab headers (`02 /
+DIAGRAM`, `03 / NOTES`) above it. That form is constant; its place is part of
+each environment's manifest `layout`, chosen for what the environment means.
+Beside a process that reads left to right (the terminal, the trace and the
+ledger) the dossier rests on the right as its artifact (`anchorX` .76), and the
+terminal drops Flow's column so only the sessions remain. Inside the network it
+rests at the centre (`anchorX` .5), in the hidden layers between the inputs and
+the decision; the chain keeps its wide composition because `plan()` still
+reserves a sheet's width either side of the stack. In the suminagashi it rests
+at the centre too, between the two inks, so Vision and Reality keep open water
+on both sides. Phones centre the dossier everywhere. Its size is constant too:
+the three sheets are sized together, and the whole dossier grows until one edge
+meets the room (the window's sides, 60px below the top of the environment so the
+notes clear the terminal's tab rule, and 12px above the toolbar), up to 560px
+times `paperScale`. The room's height is what binds at common window shapes, so
+every essay deals sheets of the same size: a cover about 450px wide at
+1440×1000. Without the script
+the sheets keep a fixed fan that stays inside the window, and the clip follows
+the cover's width (`--paper-width`). A released sheet's resting
+point is clamped to the visible window (`keep()`), so a thrown sheet always
+stays reachable; a held sheet no longer scrolls the page at its edge, because
+scrolling now changes essays. A considered alternative, one focused sheet with
+the others reduced to a stack of tabs, was set aside because it hides the
+diagram and passage behind a mode.
+
+The home masthead stays fixed at the top of the window: the introduction on the
+left, the signature at the centre, and Future (Memo) and About (Me) on the
+right. It wears the room's colours, changing with each essay over .9s, and
+returns to the page's ground once the reader scrolls past the study (.25s); a
+reload restored past the study paints it there at once, without the fade.
+Phones keep a 96px band with the links either side of the signature and the
+introduction below. Every other page keeps its natural-flow masthead.
+
+The showcase arrives in layers. On load the room comes first: the environment
+appears alone, and 650ms later the three sheets are dealt onto it from below,
+notes, diagram, then the clipped cover, each laid down with a little bend.
+Scrolling then moves through the essays rather than past them. The study grows
+one segment of about 70svh per essay while the stage stays pinned at the top of
+the window, beneath the fixed masthead. Crossing into a segment triggers
+a transition rather than scrubbing one: the top sheet leaves first and all three
+are swept off the way the page is travelling while the room dims, the next
+environment and palette arrive alone, and 300ms later the sheets are dealt back
+from the side the reader is heading towards (below going forward, above going
+back). The conductor (`data-paper-phase`: `away`, `wait`, `in`, `rest`, `out`)
+always moves one step towards the latest requested essay, so a fling across
+several segments is one transition to where the reader stops. The count, ← and
+→ jump to segment anchors, so scroll position and essay always agree, and an
+`?essay=` deep link lands on its segment. Back and reload return the reader to
+their own place, kept in session storage under the history entry (or, without
+the Navigation API, its address): before the script runs the study is one
+screen, so the browser's own restoration would clamp it, and Safari can return
+without history state. A window resized since opens the essay's segment
+instead. Reduced motion swaps essays with no flights. Below 610px of viewport
+height there are no segments; the stage is one ordinary screen and only the
+count and arrows change essays. A notice (the flat preview, or an environment
+that could not load) rests just above the toolbar and travels with it; on the
+archive, whose study still carries the introduction, it takes the
+introduction's place while it shows. Shadows, the clip and the flat
+fallback move by transform alone, so dealing and sweeping register no layout
+shift. Sheets being swept or dealt pass over the toolbar rather than under its
+type; at rest they never meet it, and a visible keyboard focus keeps the
+toolbar on top.
+
+The toolbar is only **1 of 5** and **Read the essay**. The count is the next
+button: it advances to the next essay, and its arrow appears on hover or focus.
+With focus on the page or the toolbar, ← and → change essays; Escape gathers
+the papers from there or from a focused sheet, whose arrows still move it.
+Previous, reset and browse controls are gone.
+
+`site/live-environment.js` is the shared engine. It runs two kinds of program on
+a seeded, pausable virtual clock. Composed programs (`terminal`, `trace`,
+`ledger`) build DOM through `textContent` and advance generator threads on
+`setTimeout`. Painted programs (`suminagashi` on WebGL2, `network` on a 2D
+canvas) own one full-bleed `canvas.live-canvas` and draw through
+`stage.frame(fn)` on `requestAnimationFrame`. `stage.size()` caps the pixel ratio
+at 1.5 and `stage.geometry()` reports where the papers rest, so painted marks can
+work around them; both painted programs lower their resolution on slow frames,
+and lifting a sheet sends a `lift` signal. Hidden tabs, `pagehide`, print and
+scrolling the stage away pause every program (`data-live-paused`). Each
+version-4 manifest names one of those five kinds and a `program.js`: a
+dependency-free default export of at most 32 KB. Imports, `fetch`, `eval`,
+`new Function` and `innerHTML` fail the build.
+
+Reduced motion renders a deterministic snapshot (seed 7) that runs to the first
+moment a program marks as telling with `rest()`, then stops: nothing types,
+blinks or fades, and painted programs repaint only on resize
+(`data-live-reduced`). Forced colors, a program that fails to load or start, and,
+for the suminagashi, a browser without WebGL2 leave the static numbered
+key-concept list instead (`data-environment-renderer="static"`). Print omits the
+decorative layer, never the papers. The layer is absolutely positioned,
+`aria-hidden`, non-interactive and cannot intercept paper dragging; source-linked
+concepts stay in the keyboard-accessible notes panel, and native paper fallbacks
+remain available without JavaScript or WebGL. Papers, original art, diagrams,
+passages, the signature and lighting are unchanged.
+
+Home and archive preload the engine and Cowork's program; the others load when
+their essay is selected. `test_showcase.py` validates the manifests and program
+safety, and `test_site.py` checks the decorative home markup and exact preloads.
+`test_gallery_entrance.py` checks, for every essay, that the environment is
+composed or painted, advances and visibly moves while the resting papers draw
+nothing, pauses offscreen and resumes, and holds one unmoving reduced-motion
+frame. It checks the layered arrival (room first, sheets dealt after), that
+segments sweep and deal by scroll direction, and that a fling is one
+transition. It also covers print, forced colors, no JavaScript, an unavailable
+module, the no-WebGL path (only the suminagashi falls back), an unavailable
+program and asset recovery.
+
+## Rejected direction: immersive essay worlds
+
+Five full-bleed WebGL2 3D worlds on a shared kit, `site/world.js`: a glass-terminal
+night studio, a polar sea, a Florentine forge, entangled Bloch spheres and a
+pearl atrium. They fell short of the site's quality bar and were removed with the
+kit; the Cowork terminal and the Qubit suminagashi were restored unchanged.
+
+## Previous direction: constant papers, live typographic environments
+
+The three research papers remained the constant foreground; only the environment
+underneath changed. Each curated essay had quiet software running beneath
+its papers, in the typographic language of the first Cowork terminal: DM Mono, a
+ruled 10px header, sparse columns and a block cursor. Each environment acts out
+its essay's own argument with that essay's extracted key concepts. None claims
+to be a real product, transcript or measurement.
+
+- **Flow / five live sessions** (Cowork, `terminal`): five tabs, each its own
+  Claude Code session in its own PTY. The terminal on the left stays the source
+  of truth; Flow's cards on the right translate the same stream a beat later.
+- **The substrate, traced live** (Surface/Substrate, `trace`): one request, two
+  views. A trace of context, prompt, retrieval, tools and policy runs on the
+  left; the polished chat surface on the right is only its last sliver.
+- **Studio of one** (Future Designers, `ledger`): one designer walks the brand,
+  product and intelligence paths without a handoff. The terminal is the work;
+  the ledger records what shipped, how it was once done and how it is done now.
+- **Vision and reality, in parallel** (Qubit Teams, `pair`): two people share one
+  context. Vision casts a wide net while Reality raises the baseline; on a
+  breakthrough both switch stance together.
+- **The calibration log** (AI Slop, `calibration`): the model drafts and a person
+  decides what good looks like. Each take is marked up and answered with a
+  critique, then the prompt is tuned again.
+
+`site/live-environment.js` is the small shared engine. `mountLive(host, program,
+options)` runs a program's generator threads on a seeded virtual clock driven by
+`setTimeout`, not a frame loop. Typing has a person's uneven rhythm; model output
+streams a few words at a time. Virtual time advances only while the page and the
+environment are visible. Hidden tabs, `pagehide`, print and scrolling the stage
+out of view pause it (`data-live-paused`), and a returning reader never meets a
+burst of catch-up.
+
+Each version-4 manifest names a `kind` and a `program.js`. A program is a
+dependency-free default export of at most 32 KB that builds DOM through
+`textContent`; imports, `fetch`, `eval`, `new Function` and `innerHTML` fail the
+build. It receives the essay title and concept labels, plus a stage with seeded
+randomness, element/typing/streaming helpers and `rest()`. Kind skins live in
+`site/library.css`. The host measures the margins the resting papers leave and
+opens a column only where there is room; phones keep the active tab and the live
+prompt line.
+
+Reduced motion renders a deterministic snapshot (seed 7) that runs to the first
+moment a program marks as telling with `rest()`, then stops: nothing types or
+blinks (`data-live-reduced`). Forced colors, or a program that fails to load or
+start, leave the static numbered key-concept list instead. Print and forced
+colors omit the decorative layer, never the papers. The layer is absolutely
+positioned, `aria-hidden`, non-interactive and cannot intercept paper dragging;
+source-linked concepts remain in the keyboard-accessible notes panel, and native
+paper fallbacks remain available without JavaScript or WebGL. The stage keeps the
+previous pass's omissions: no topline, environment or theme labels, sheet
+selector or visible gesture help.
+
+The rejected optical/material renderers, shaders and WebP backplates are removed
+from the site. Home and archive preload only the engine and the first essay's
+program; the others load when their essay is selected. Papers, original art,
+diagrams, passages, the signature, paper layouts and lighting are unchanged.
+The payload budgets in `perf/budgets.json` were re-baselined for the engine plus
+one program.
+
+`test_showcase.py` validates the version-4 manifests and program safety, and
+`test_site.py` checks the decorative home markup and exact preloads.
+`test_gallery_entrance.py` checks every essay's live kind, reduced snapshots,
+liveness, offscreen pause/resume, print, forced colors, program-unavailable and
+asset-recovery fallbacks, and that no retired asset loads.
+
+## Previous direction: constant papers, a static Cowork terminal
+
+The visual metaphor now starts with the essay's argument. All five curated essays
+have bounded key-concept summaries linked to original passage IDs in version 2
+of `content/showcase.json`. These are editorial extractions, not replacement
+essay text. Source hashes and every referenced passage are checked at build time.
+
+The three research papers are the constant foreground. Only the environment
+underneath changes. Cowork's backdrop is a native terminal composition:
+monospace output, restrained prompts, six extracted concepts, and the shared PTY
+with two presentations described in the essay. It does not replace the papers,
+create a sidebar reading mode or add a view switch. Its original paper layout,
+paper colors, pencil marks, lighting and interactions are retained. The title,
+artwork and signature are unchanged.
+
+The visible stage omits the extra publication/count/index topline, environment
+and theme labels, sheet-selector menu and gesture instructions. The paper field
+keeps its position. Sheets still select directly by pointer or keyboard focus;
+Tab moves between them, and the existing lift/move/reset keys remain. A semantic
+heading and keyboard guidance are retained for assistive technology. The main
+site navigation and lower reading/essay-navigation controls are unchanged.
+
+The terminal uses a version-3 environment manifest with `kind: "terminal"` and
+no scene or material-renderer URLs. No rejected optical backplate or shader is
+loaded for Cowork. The background is absolutely positioned, non-interactive
+and outside the accessibility tree; complete source-linked concepts remain in
+the existing keyboard-accessible notes panel. Nothing executes shell commands
+or simulates live agent activity. The terminal runs no animation loop and cannot
+intercept paper dragging. Native paper fallbacks remain available without
+JavaScript or WebGL. Print and forced colors omit the decorative environment,
+not the papers.
+
+The other four environments are intentionally unchanged in this focused pass.
+Their existing material implementation is recorded below, not an approved
+replacement direction for those essays. Current acceptance adds concept/source
+validation, continuously visible papers, source navigation, independent
+background geometry and responsive terminal composition to the existing paper
+interaction suite.
+
+## Previous direction: five authored material environments
+
+The five-essay showcase is an explicit editorial selection in
+`content/showcase.json`: Cowork, Surface/Substrate, Future Designers, Qubit
+Teams and AI Slop. The rationale is sustained argument, original experience,
+useful frameworks and breadth, not an inferred popularity ranking. The complete
+twenty-essay archive, authored series and reader remain available.
+
+Each selected essay has three independent flexible sheets: the unchanged
+original cover illustration and title with restrained pencil marks; a bespoke
+conceptual diagram with verified source anchors; and a complete original
+passage chosen by the existing reading-plate selector. No quotations or draft
+annotations are invented. Diagrams are editorial interpretations, not newly
+measured data or literal quantum experiments.
+
+The rejected illustrated-prop environments were replaced with original
+procedural materials: **The last interface**, an optical boundary and continuous
+field; **The hidden architecture**, thin porcelain above separated structure;
+**Degrees of freedom**, an expansive mineral/bronze horizon; **The Interval**,
+paired petrol/champagne optical surfaces; and **The quiet edit**, grazing light
+over archival stock and ink. Each has a separately composed phone view, its own
+paper arrangement, light, palette, source-grounded diagram and interaction
+response. The signature's exact vector geometry remains the shared identity.
+
+`tools/showcase.py` validates exact curation/schema, source hashes and anchors,
+bounded layouts, color contrast, self-contained diagram SVGs, material still
+dimensions and local renderer exports. A missing or stale environment fails
+the build rather than silently replacing an essay or dropping a world.
+The version-2 manifest's `material.js` exports
+`createEnvironment(canvas) -> {draw(state), dispose()}`. It has no DOM ownership,
+frame loop, clock or remote dependency. The host supplies viewport/DPR, mobile
+camera, bounded focus/attention and reduced-motion state.
+
+Environment modules and images load on demand with revision-guarded selection.
+The old essay remains intact until required assets are ready; failed loads are
+reported visibly. A short, reduced-motion-aware paper reveal avoids mixing
+old and new content. Core modules and the first material are preloaded to avoid
+an extra import waterfall. Background rendering is capped at 1.25 DPR and
+approximately 24 interaction-driven updates per second, independently of the
+paper under the pointer. It stops when settled or out of view. Static backplates
+remain the progressive fallback; lost/restored contexts and page lifecycle
+events are handled without removing reading access.
+
+Scene lighting also supplies paper normals, the direction of the soft cast
+shadows and the clip glint. Paper fronts retain their own readable inks rather
+than inheriting a dark environment's light UI text. Palettes keep navigation and
+controls legible, and source links hidden for visual calm reveal a proper
+keyboard evidence panel on focus. The material renderers are authored optical
+and surface approximations, not claims of calibrated physical simulation.
+
+The original Altera files still live only in the ignored local evaluation
+directory. Public output uses the licensed fallback fonts; no private font
+binary, texture or path is published. No deployment settings, DNS or CNAME
+changes are made.
+
+Current acceptance uses `test_showcase.py`, `test_gallery_entrance.py`,
+`test_archive.py`, the static source/metadata/series suites and the ordinary
+payload budgets. Visual review compares all five actual paper compositions at
+desktop and phone sizes, not just standalone backplates.
+
+## Previous direction: loose research sheets
+
+This pass concentrates on the paper object, not a complete set of essay worlds.
+The book bindings, colored covers, shelf and oversized floating book titles have
+been removed. The first surface is a neutral desk with one loose, slightly
+turned research sheet. A metal clip sits on its top-left margin. The sheet
+prints the selected essay's original title and description beside an original
+stippled geometric grid. The diagram is decorative, not a visualization of
+measurements or claims from the essay. All twenty essays remain selectable,
+with their original reading URLs. Unique per-essay backgrounds are deferred.
+
+`tools/library.py` renders the native paper, accessible text, reading links and
+the small local note dataset. `site/note-grid.svg` is an original vector print.
+`site/library.js` draws a high-resolution paper texture using the currently
+loaded local fonts, and manages pointer capture, selection, keyboard controls
+and the floating document-space layer. No font or rendered texture is uploaded.
+`site/paper.js` contains a 513-vertex sheet mesh and a small native WebGL renderer:
+structural, diagonal and soft bending constraints keep the paper coherent while
+a grabbed vertex lifts. A damped carrier and inertial release let the print
+move, curl, drift and settle rather than snapping back to its original position.
+The clip follows the deformed top edge; the soft shadow responds to its height.
+
+Pointer manipulation is confined to the sheet; normal page scrolling remains
+native elsewhere. The sheet lives in document coordinates, so it can be carried
+down the page, including edge scrolling while held. Releasing pointer capture,
+pointer cancellation, window blur and document visibility changes finish the
+gesture. Arrow keys move a focused sheet; Enter/Space lift and release; Escape
+and the persistent Return action restore it to the desk. The frame loop stops
+after settling and on page hide. Reduced motion uses direct positioning without
+inertia. Forced colors use the native paper instead of the canvas.
+
+The original HTML remains the no-JavaScript/module-failure reading path.
+WebGL unavailability or context loss is explicitly reported with a draggable
+flat-paper fallback; restoration rebuilds the renderer. Equivalent current-note
+headings and description text remain available to assistive technology outside
+the canvas. Print uses the native sheet. The original signature, essay bodies,
+illustrations in the catalog, series order, search and reading tools are retained.
+The Altera preview remains private and loopback-only; public output uses the
+licensed fallback fonts described below.
+
+`test_gallery_entrance.py` now checks the research-sheet prototype on home and
+archive at eight widths, all real note data, mesh strain/deformation/settling,
+dragging and release, carrying, reset, keyboard controls, history, reduced motion,
+print, and native/module/WebGL fallbacks. `test_archive.py` retains the complete
+search and growth tests. These supersede the earlier shelf/gallery acceptance
+contracts recorded below.
+
+## Previous direction: the reading room
+
+The homepage and archive now open on an immersive, full-viewport essay library
+rather than an image-and-text gallery. A charcoal stage, large Altera/Newsreader
+headline and seven visible dimensional editions give the original illustrations
+a physical presence. Each edition is an original CSS composition using existing
+artwork at its native ratio, with a paper-colored frame, real title and author.
+No Stripe code, cover artwork, fonts or models are reused.
+
+`tools/library.py` renders the complete collection as ordinary reading links.
+`site/library.js` progressively arranges the links into a perspective shelf.
+The active essay drives the full headline, category, measured reading time and
+reading link. Neighboring covers select an essay; the active cover opens it.
+Buttons, Left/Right/Home/End keys and horizontal touch gestures all share one
+selection path. Native vertical scrolling and modifier-click links remain
+untouched. `?essay=<slug>` restores a known selection across reloads and Back.
+There is no autoplay, scroll interception, WebGL, animation loop, storage or
+remote runtime API. Reduced motion disables transitions. Without JavaScript
+(including module-load failure), the complete shelf remains horizontally
+scrollable with native links. Print exposes every edition.
+
+The shared signature is the existing reversed SVG over the dark entrance.
+The homepage's four-part series is a typographic feature with ruled, illustrated
+chapter rows, not another card grid. All original excerpts and authored series
+order remain. The archive follows the shelf with an ivory index: small uncropped
+thumbnails, full titles, descriptions, reading actions and word-thread links.
+The existing passage search, theme filter, reset, compact mode and source links
+are unchanged. Linked searches arrive directly at the index.
+
+320px responsive derivatives avoid serving full-size covers to book-sized
+surfaces; 640/960px and originals remain available. Home and archive load only
+the shelf controller they use; the retired archive arrival animation no longer
+loads. Public output uses the licensed fallback fonts. The private Altera
+evaluation and its loopback/license boundaries described below remain intact.
+
+Current acceptance: `test_gallery_entrance.py` exercises both reading rooms at
+eight widths, every essay, click/keyboard/touch selection, history, full-ratio
+art, reduced motion, print and native/module-failure fallbacks. `test_archive.py`
+retains full search/error/growth coverage with the new index geometry;
+`test_navigation.py` covers the unchanged natural-flow mastheads and reader.
+
+## Previous direction: editorial publication
+
+The new direction combines Stripe Press's publication-led hierarchy with the
+Altera reference's expressive type contrast, without copying either site's
+assets or interfaces. Original essay text, cover art, photographs, canonical
+routes, four-part series order, reading tools, and both signature SVGs remain.
+
+The opening is a large `future(memo)` masthead, followed by the existing
+description and role credit, then the archive-lead featured essay. Fine rules,
+compact measured reading-time labels and an even two-column collection replace
+the staggered sage gallery. The palette is warm ivory, near-black and a muted
+ochre series field. Mobile stacks the same content; artwork is never cropped,
+tinted, or given an artificial book cover. The homepage still has no JavaScript.
+Shared navigation remains natural-scroll, and the footer uses a smaller closing
+signature. Article titles use the display serif while the reading measure,
+passage anchors and responsive guide/notes controls are preserved.
+
+The public build uses existing licensed Newsreader for display/reading,
+Instrument Sans for interface text, and DM Mono for metadata. A private,
+loopback-only evaluation uses Altera Sharpe Regular for display, Altera Sans
+Regular/Extrabold for the interface and collection heading, and Altera Text
+Regular/Extrabold for reading. Original italic emphasis retains Newsreader;
+there are no supplied Altera italics or variable axes. These are static,
+unmodified OTFs, not a simulated variable font.
+
+`tools/private_fonts.py --altera <folder>` validates the supplied license hash
+and imports only the five selected faces into ignored `.private-preview/fonts`.
+`tools/serve.py --private-fonts` injects `tools/preview_altera.css` in memory,
+rejects non-loopback Host headers and cross-site font embedding, serves private
+responses with `no-store`, and labels the preview. Neither private fonts nor
+evaluation CSS enter `docs/`. Public deployment with Altera requires a web
+license; the free-personal-use EULA explicitly excludes public websites.
+The existing Kyoto evaluation profile remains available through `--kyoto`.
+
+`test_gallery_entrance.py` covers the new masthead, original feature/series
+content, seven responsive widths, alignment, focus, reduced motion and no-JS
+reading links. Pass `--private-fonts` for the Altera preview. `test_preview.py`
+covers public/private isolation and the selected font profile.
+
+## Previous direction: sage observatory / writing gallery
+
+The following notes record the prior composition. The editorial direction above
+supersedes its palette, typography, homepage masthead and staggered layout.
 
 The approved sage observatory now opens with a direct Gallery entrance:
 an integrated autograph masthead, introduction and exact role credit on the
@@ -42,6 +481,12 @@ autograph masthead, footer, material/spacing tokens, display section headings an
 readable action styles. Primary reading actions use a forest square arrow;
 secondary actions have a clear baseline rule. Both have 44px-plus targets, without
 restyling authored inline links or source citations.
+The homepage series and shared footer follow the masthead's responsive gutters.
+Balanced display headings and roomier line spacing keep the existing staggered
+gallery readable; the role credit is secondary, and a fine rule anchors the featured
+essay caption. Reading arrows respond to hover and keyboard focus with a short color
+transition, disabled for reduced motion and forced colors. Artwork, authored copy,
+navigation, and the JavaScript-free homepage remain unchanged.
 `site/writing.css` carries the gallery field and typography through all public
 pages; `.sheet` is transparent rather than a separate white slab. Newsreader
 remains the long-reading face, and internal essay headings retain their scale. Support-page
@@ -164,7 +609,8 @@ a sampled frame budget (p95 below 50ms in headless WebKit; no site JS frame loop
 Headless visibility is explicitly emulated; offscreen suspension uses real scroll.
 It saves desktop/phone compositions, motion frames and machine-readable evidence.
 `tools/test_navigation.py --url http://127.0.0.1:8774 --output /absolute/path`
-checks the two exact destinations, active states, natural masthead/touch bounds,
+checks the two exact destinations, active states, masthead (fixed on the home
+page, natural elsewhere)/touch bounds,
 sticky reading tools, native source focus and Back at seven widths.
 Use `--home-only` for a homepage-only navigation change.
 `tools/test_foundation.py --motion-only --output /absolute/path` isolates actual

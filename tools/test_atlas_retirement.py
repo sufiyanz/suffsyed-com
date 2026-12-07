@@ -116,7 +116,8 @@ def browser_checks(args):
         for width in (390, 1028):
             page.set_viewport_size({"width": width, "height": 844 if width == 390 else 1000})
             page.goto(args.url, wait_until="networkidle")
-            assert page.locator(".ideas, .idea-field, [data-motion-scene], script").count() == 0
+            assert page.locator(".ideas, .idea-field, [data-motion-scene]").count() == 0
+            assert page.locator("script[src]").evaluate_all("es=>es.map(e=>e.getAttribute('src'))") == ["/assets/library.js"]
             assert page.locator("main > section").count() == 2
             assert page.locator(".writing-list > li").count() == 4
             assert page.locator("main").evaluate("e=>e.nextElementSibling.classList.contains('site-footer')")

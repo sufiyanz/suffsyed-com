@@ -1,0 +1,92 @@
+{
+  "version": 4,
+  "id": "agent-workbench",
+  "slug": "how-i-invented-claude-cowork-before-anthropic",
+  "name": "Flow / five live sessions",
+  "diagram": "diagram.svg",
+  "diagramTitle": [
+    "One terminal.",
+    "Two presentations."
+  ],
+  "diagramCaption": "Flow shares terminal input and output across two views; the broader argument shifts leverage to models and vision.",
+  "sourceIds": [
+    "p-c4f3701f73",
+    "p-e23db6f1f0",
+    "p-256de1a8ac",
+    "p-21d2b15ace",
+    "p-799041631a",
+    "p-ffee6667f4",
+    "h-473dbbe401",
+    "h-83dcbd53ce",
+    "h-2c49cdcbef",
+    "p-b07689bf77",
+    "p-affc5b4a26"
+  ],
+  "palette": {
+    "background": "#0C1116",
+    "ink": "#DCE5E8",
+    "muted": "#9CABB3",
+    "rule": "#33424B",
+    "dock": "#10181E",
+    "diagramPaper": "#F2ECDA",
+    "pencil": "#A88D5D"
+  },
+  "layout": {
+    "desktop": {
+      "anchorX": 0.76,
+      "anchorY": 0.5,
+      "paperScale": 0.9,
+      "cover": {
+        "x": 0,
+        "y": 0.115,
+        "scale": 1,
+        "angle": 1
+      },
+      "diagram": {
+        "x": -0.01,
+        "y": 0,
+        "scale": 1,
+        "angle": -1.2
+      },
+      "notes": {
+        "x": 0.012,
+        "y": -0.115,
+        "scale": 1,
+        "angle": -0.2
+      }
+    },
+    "mobile": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "paperScale": 0.9,
+      "cover": {
+        "x": 0,
+        "y": 0.115,
+        "scale": 1,
+        "angle": 1
+      },
+      "diagram": {
+        "x": -0.01,
+        "y": 0,
+        "scale": 1,
+        "angle": -1.2
+      },
+      "notes": {
+        "x": 0.012,
+        "y": -0.115,
+        "scale": 1,
+        "angle": -0.2
+      }
+    }
+  },
+  "kind": "terminal",
+  "program": "program.js",
+  "lighting": {
+    "direction": [
+      0.72,
+      -0.35,
+      0.9
+    ],
+    "ambient": 0.78
+  }
+}

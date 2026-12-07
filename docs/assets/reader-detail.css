@@ -11,7 +11,7 @@
 .essay .essay-head { max-width: 640px; padding: 24px 0 0; text-align: center; }
 .essay .essay-kicker { justify-content: center; gap: 6px 16px; font-size: 11px; }
 .essay .essay-kicker > span:last-child { flex-basis: 100%; }
-.essay .essay-head h1 { max-width: none; margin: 24px 0 16px; font: 400 44px/1.08 var(--font-body); letter-spacing: -.035em; }
+.essay .essay-head h1 { max-width: none; margin: 24px 0 16px; font: 400 clamp(40px, 4.5vw, 60px)/1.06 var(--font-editorial); letter-spacing: -.025em; }
 .essay .head-foot { justify-content: center; flex-wrap: wrap; gap: 8px 24px; margin-top: 12px; font-size: 14px; }
 .essay .head-foot span { margin: 0; flex-basis: auto; }
 .essay .essay-artwork { width: min(100%, 640px, var(--art-width), calc(390px * var(--art-ratio))); margin: 28px auto 72px; }

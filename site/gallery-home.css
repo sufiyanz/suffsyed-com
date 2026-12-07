@@ -1,52 +1,127 @@
+/* Home keeps its masthead in view: the introduction on the left, the signature at the centre and the way on at the
+   right. Over the study it wears the room's own colours, so masthead and room read as one surface; once the study
+   has passed beneath it, it takes the page's. The pinned stage starts beneath the masthead, so nothing has to scroll
+   away before the first essay. */
 .gallery-home {
-  --gallery-left: var(--page-left);
-  --gallery-right: var(--page-right);
-  --gallery-header-height: var(--masthead-height);
-  --gallery-wash: var(--site-wash);
+  --masthead-padding: 16px;
+  --masthead-height: calc(2 * var(--masthead-padding) + env(safe-area-inset-top, 0px) + var(--nav-row-height));
+  --stage-gap: 24px; --stage-foot: 20px;
+  scroll-padding-top: calc(var(--masthead-height) + 16px);
 }
-.gallery-home .gallery-cover {
-  background-color: var(--site-ground);
-  background-image: var(--grain), var(--gallery-wash);
+html.gallery-home .gallery-masthead {
+  position: fixed; z-index: 40; height: var(--masthead-height);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 32px;
+  padding-bottom: var(--masthead-padding);
+  background-color: var(--environment-background, var(--site-ground));
+  transition: background-color .9s cubic-bezier(.4, 0, .2, 1), color .9s cubic-bezier(.4, 0, .2, 1);
 }
-.gallery-home .gallery-cover {
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr;
-  min-height: 100svh; padding: calc(var(--gallery-header-height) + 44px) var(--gallery-right) 56px var(--gallery-left);
-  gap: 44px; align-items: center;
-  background-repeat: repeat, no-repeat;
+html.gallery-home .gallery-masthead .note-introduction {
+  justify-self: start; width: auto; max-width: 32ch; margin: 0;
+  font: 400 13px/1.4 var(--font-body); letter-spacing: 0; text-wrap: balance;
+  color: var(--environment-muted, var(--site-muted)); transition: color .9s cubic-bezier(.4, 0, .2, 1);
 }
-.cover-introduction { max-width: 1050px; }
-.gallery-cover .cover-description {
-  width: auto; margin: 0; font-size: clamp(38px, 3.6vw, 52px);
-  line-height: 1.08; letter-spacing: -.045em;
+html.gallery-home .gallery-masthead .site-autograph { justify-self: center; }
+html.gallery-home .gallery-masthead nav { justify-self: end; margin-left: 0; }
+html.gallery-home .gallery-masthead[data-past-study] { background-color: var(--site-ground); color: var(--site-ink); }
+html.gallery-home .gallery-masthead[data-past-study]::after { background: var(--site-rule); }
+html.gallery-home .gallery-masthead[data-past-study] .note-introduction { color: var(--site-muted); }
+/* Crossing the study's edge is quicker than the room's own change of colour. */
+html.gallery-home .gallery-masthead[data-turning],
+html.gallery-home .gallery-masthead[data-turning]::after,
+html.gallery-home .gallery-masthead[data-turning] .note-introduction { transition-duration: .25s; }
+html.gallery-home .gallery-masthead[data-turning="instant"],
+html.gallery-home .gallery-masthead[data-turning="instant"]::after,
+html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction { transition: none; }
+.gallery-home .skip { z-index: 50; }
+.gallery-home .note-stage { padding: calc(var(--masthead-height) + var(--stage-gap)) 0 var(--stage-foot); }
+.gallery-home .note-field { height: max(320px, calc(100svh - var(--masthead-height) - var(--stage-gap) - 56px - var(--stage-foot))); }
+.gallery-home .live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"]) { top: calc(-1 * var(--stage-gap)); }
+@media (min-height: 610px) {
+  .gallery-home .note-study[data-paper-segments] { height: calc(100svh + var(--study-segments) * 70svh); }
+  .gallery-home [data-paper-segments] .note-stage { top: 0; height: 100svh; }
 }
-.gallery-cover .cover-role { max-width: none; margin: 20px 0 0; padding: 0; font-size: 15px; line-height: 1.5; }
-.featured-essay {
-  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr);
-  gap: 80px; align-items: end;
-}
-.featured-art { display: block; width: 100%; max-width: 672px; }
-.featured-art img { width: 100%; height: auto; }
-.featured-essay figcaption { max-width: 330px; padding-bottom: 4px; }
-.featured-essay h2 { font-size: 32px; line-height: 1.12; letter-spacing: -.025em; margin: 16px 0 20px; }
-.featured-essay h2 a { text-decoration: none; }
-.featured-essay h2 a:hover { text-decoration: underline; }
-.featured-essay .text-link { min-height: 48px; }
-@media (max-width: 1100px) {
-  .featured-essay { gap: 48px; }
-  .featured-essay h2 { font-size: 28px; }
-}
+/* Phones: the two ways on flank the signature, and the introduction runs beneath them. */
 @media (max-width: 700px) {
-  .gallery-home .gallery-cover { min-height: 0; padding-block: calc(var(--gallery-header-height) + 32px) 40px; gap: 32px; }
-  .gallery-cover .cover-description { font-size: clamp(28px, 8.7vw, 34px); line-height: 1.06; }
-  .gallery-cover .cover-role { margin-top: 24px; font-size: 14px; }
-  .featured-essay { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .featured-essay figcaption { max-width: none; }
-  .featured-essay h2 { font-size: 27px; margin: 12px 0; }
+  .gallery-home {
+    --masthead-padding: 6px;
+    --masthead-height: calc(96px + env(safe-area-inset-top, 0px));
+    --stage-gap: 16px; --stage-foot: 16px;
+  }
+  html.gallery-home .gallery-masthead {
+    grid-template-rows: var(--nav-row-height) minmax(0, 1fr); column-gap: 12px; row-gap: 0; padding-bottom: 12px;
+  }
+  html.gallery-home .gallery-masthead nav {
+    grid-column: 1 / -1; grid-row: 1; justify-self: stretch; display: flex; justify-content: space-between;
+  }
+  html.gallery-home .gallery-masthead .site-autograph { grid-column: 2; grid-row: 1; position: relative; z-index: 1; width: 80px; }
+  html.gallery-home .gallery-masthead .note-introduction {
+    grid-column: 1 / -1; grid-row: 2; align-self: start; max-width: 44ch; font-size: 11px; line-height: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.gallery-home .gallery-masthead, html.gallery-home .gallery-masthead .note-introduction { transition: none; }
 }
 @media (forced-colors: active) {
-  .gallery-home .gallery-masthead, .gallery-home .gallery-cover { background-image: none; }
+  html.gallery-home .gallery-masthead { background: Canvas; color: CanvasText; }
+  html.gallery-home .gallery-masthead .note-introduction { color: CanvasText; }
+}
+.gallery-home .writing {
+  display: grid; grid-template-columns: .9fr 1.1fr; gap: 64px;
+  padding: 80px var(--page-right) 80px var(--page-left);
+  background: #e8dfbd; color: var(--site-ink);
+}
+.gallery-home .chapter-heading {
+  display: flex; flex-direction: column; align-items: start; justify-content: start;
+  max-width: none; margin: 0; padding: 0; gap: 36px;
+}
+.gallery-home .chapter-heading h2 {
+  max-width: 10ch; font-size: clamp(48px, 6.5vw, 100px); line-height: .96;
+  letter-spacing: -.045em; text-wrap: balance;
+}
+.gallery-home .section-context { font: 400 11px/1.5 var(--font-technical); text-transform: uppercase; margin-bottom: 36px; }
+.gallery-home .section-deck { max-width: 30ch; margin-top: 28px; font-size: 18px; line-height: 1.5; }
+.gallery-home .section-actions { align-items: start; gap: 8px; }
+.gallery-home .writing-list { display: block; max-width: none; padding: 0; margin: 0; list-style: none; }
+.gallery-home .writing-plane {
+  display: grid; grid-template-columns: minmax(0, 1fr) 144px; align-items: start; gap: 24px;
+  padding-block: 28px; margin: 0; border-top: 1px solid #a69d81;
+}
+.gallery-home .writing-plane:last-child { border-bottom: 1px solid #a69d81; }
+.gallery-home .exhibition-art { grid-column: 2; grid-row: 1; }
+.gallery-home .essay-copy { grid-column: 1; grid-row: 1; min-width: 0; padding: 0; }
+.essay-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; font: 400 11px/1.5 var(--font-technical); color: var(--site-muted); }
+.exhibition-label { font: inherit; color: inherit; }
+.gallery-home .writing-list h3 {
+  max-width: none; margin-top: 12px; font: 400 clamp(24px, 2.2vw, 34px)/1.08 var(--font-editorial);
+  letter-spacing: -.02em; text-wrap: balance;
+}
+.gallery-home .writing-list h3 a { text-decoration: none; }
+.gallery-home .writing-list h3 a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+.gallery-home .writing-list p { max-width: 44ch; font-size: 14px; line-height: 1.6; margin-top: 16px; }
+.gallery-home .writing-list .text-link { margin-top: 12px; }
+.library-colophon {
+  display: flex; align-items: center; justify-content: space-between; gap: 32px;
+  padding: 36px var(--page-right) 36px var(--page-left); background: var(--site-ground);
+}
+.library-colophon .cover-role { max-width: 54ch; padding: 0; font: 400 16px/1.5 var(--font-body); }
+@media (max-width: 1050px) {
+  .gallery-home .writing { gap: 36px; grid-template-columns: .8fr 1.2fr; }
+  .gallery-home .writing-plane { grid-template-columns: minmax(0, 1fr) 112px; gap: 20px; }
+}
+@media (max-width: 700px) {
+  .gallery-home .writing { display: block; padding-block: 48px; }
+  .gallery-home .chapter-heading { margin-bottom: 40px; gap: 24px; }
+  .gallery-home .chapter-heading h2 { font-size: clamp(48px, 14vw, 72px); }
+  .gallery-home .section-context { margin-bottom: 24px; }
+  .gallery-home .writing-plane { grid-template-columns: minmax(0, 1fr) 88px; gap: 16px; }
+  .gallery-home .writing-list h3 { font-size: 25px; }
+  .library-colophon { display: block; padding-block: 28px; }
+  .library-colophon .text-link { margin-top: 16px; }
+}
+@media (forced-colors: active) {
+  .gallery-home .writing, .library-colophon { background: Canvas; color: CanvasText; }
 }
 @media print {
-  .gallery-home .gallery-cover { min-height: 0; padding: 0; background-image: none; }
-  .featured-essay { break-inside: avoid; }
+  .gallery-home .writing { display: block; background: none; padding: 32px 0; }
+  .gallery-home .writing-plane { break-inside: avoid; }
 }

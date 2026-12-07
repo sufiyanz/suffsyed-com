@@ -77,9 +77,11 @@ def main():
                     assert link.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)") >= 16
                 assert page.locator('.site-footer a[href="/lightworks/"]').count() == 0
                 assert page.locator(".site-header .site-signature").count() == 1
-                assert page.locator(".site-header").evaluate("e=>getComputedStyle(e).backgroundColor") == "rgba(0, 0, 0, 0)"
-                first_title = page.locator("main h1").first.bounding_box()
-                assert first_title["y"] >= box["y"] + box["height"]
+                background = page.locator(".site-header").evaluate("e=>getComputedStyle(e).backgroundColor")
+                # The home masthead stays over the stage, so it carries each room's opaque ground.
+                assert background.startswith("rgb(") if route == "/" else background == "rgba(0, 0, 0, 0)", (route, background)
+                opening = page.locator(".note-field") if page.locator("[data-paper-study]").count() else page.locator("main h1").first
+                assert opening.bounding_box()["y"] >= box["y"] + box["height"]
                 collisions = page.locator("[data-motion-scene]").evaluate_all("""es=>es.filter(e=>{
                   const r=e.getBoundingClientRect(),h=document.querySelector('.site-header').getBoundingClientRect();
                   return r.left<h.right && r.right>h.left && r.top<h.bottom && r.bottom>h.top;
@@ -91,8 +93,9 @@ def main():
                 if route != ARTICLE:
                     page.evaluate("scrollTo(0, 240)")
                     moved = header_bounds(page)
-                    assert abs(moved["y"] + page.evaluate("scrollY")) < 1
-                    assert page.locator(".site-header").evaluate("e=>getComputedStyle(e).position") == "absolute"
+                    fixed = route == "/"
+                    assert abs(moved["y"] + (0 if fixed else page.evaluate("scrollY"))) < 1
+                    assert page.locator(".site-header").evaluate("e=>getComputedStyle(e).position") == ("fixed" if fixed else "absolute")
                     continue
                 body_position(page, .5)
                 moved = header_bounds(page)

@@ -12,7 +12,9 @@ from PIL import Image
 
 from corpus import connect, measure, reading_plate
 from foundation_home import render_foundation
-from foundation_art import orbit, write_grain
+from library import preload_papers, render_library
+from showcase import environment_attributes, load_showcase
+from foundation_art import write_grain
 from writing_frame import footer as writing_footer, header as writing_header, primary_links
 from journal_home import render_cover, render_home
 from journal_questions import render_margin, render_research, render_research_teaser
@@ -45,7 +47,7 @@ def image(src, alt, lazy=True, sizes="(max-width: 700px) 90vw, 70vw"):
     with Image.open(OUT / src.lstrip("/")) as im:
         width, height = im.size
     stem = Path(src).stem
-    sources = [f"/assets/responsive/{stem}-{size}.webp {size}w" for size in (640, 960) if width > size]
+    sources = [f"/assets/responsive/{stem}-{size}.webp {size}w" for size in (320, 640, 960) if width > size]
     sources.append(f"{src} {width}w")
     return f'<img src="{src}" srcset="{", ".join(sources)}" sizes="{sizes}" width="{width}" height="{height}" alt="{esc(alt)}" {"loading=" + chr(34) + "lazy" + chr(34) if lazy else "fetchpriority=" + chr(34) + "high" + chr(34)} decoding="async">'
 
@@ -60,7 +62,7 @@ def head_meta(title, description, path, kind, cover, meta):
     ) + jsonld(*meta.get("schema", ()))
 
 
-def layout(title, description, body, path, current="", cover=None, kind="page", styles=(), scripts=(), meta=None):
+def layout(title, description, body, path, current="", cover=None, kind="page", styles=(), scripts=(), meta=None, environment=None):
     links = primary_links(current)
     opening = render_cover() if kind == "home" else ""
     cover_script = '<script src="/assets/home-cover-init.js"></script>\n' if kind == "home" else ""
@@ -74,8 +76,10 @@ def layout(title, description, body, path, current="", cover=None, kind="page", 
         if kind == "essay":
             style_links += '<link rel="stylesheet" href="/assets/reader-detail.css">'
         if kind == "archive":
-            script_tags += '<script type="module" src="/assets/motion.js"></script>'
-        return layout_writing(title, description, body, path, current, kind, style_links + script_tags, social)
+            style_links += '<link rel="stylesheet" href="/assets/library.css">'
+            style_links += preload_papers(environment)
+            script_tags += '<script type="module" src="/assets/library.js"></script>'
+        return layout_writing(title, description, body, path, current, kind, style_links + script_tags, social, environment)
     page_assets = style_links + script_tags
     mast = f'<header class="mast"><a class="signature" href="/" aria-label="Suff Syed, home">Suff Syed</a><nav aria-label="Main navigation">{links}</nav></header>'
     return f'''<!doctype html>
@@ -105,10 +109,10 @@ def layout(title, description, body, path, current="", cover=None, kind="page", 
 </body></html>'''
 
 
-def layout_writing(title, description, body, path, current, kind, page_assets, social):
+def layout_writing(title, description, body, path, current, kind, page_assets, social, environment=None):
     # Newsreader is deliberately not preloaded on essays: measured under applied slow-4G throttling, the
     # large font competed with the hero image and moved LCP from about 2.6s to 3.3s.
-    return f'''<!doctype html><html lang="en" data-theme="light"{' class="reader-page"' if kind == "essay" else ''}><head>
+    return f'''<!doctype html><html lang="en" data-theme="light"{' class="reader-page"' if kind == "essay" else ''}{environment_attributes(environment) if environment else ''}><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} — Suff Syed</title><meta name="description" content="{esc(description)}">
 <link rel="canonical" href="{DOMAIN}{path}">
@@ -208,24 +212,27 @@ def essay_page(row, rows, guide, series, published=None):
 
 
 def archive_page(rows, data):
+    featured = load_showcase(rows, ROOT)
     entries = ""
-    for position, row in enumerate(rows):
+    for row in rows:
         entries += f'''<li class="archive-entry" data-slug="{row["slug"]}" data-theme="{esc(row["theme"])}">
-<a class="archive-art" href="{row["url"]}" aria-label="Read {esc(row["title"])}">{image(row["cover"], row["coverAlt"], lazy=position > 0, sizes="(max-width: 700px) calc(100vw - 48px), (max-width: 1100px) 41.5vw, (max-width: 1599px) 40.5vw, 690px")}</a>
+<a class="archive-art" href="{row["url"]}" aria-label="Read {esc(row["title"])}">{image(row["cover"], row["coverAlt"], sizes="(max-width: 700px) 72px, 144px")}</a>
 <div class="entry-copy"><div class="label">{esc(row["theme"])} <span>· {row["words"]:,} words</span></div><h2><a href="{row["url"]}">{esc(row["title"])}</a></h2><p>{esc(row["description"])}</p>
 <a class="entry-read text-link reading-action" href="{row["url"]}" aria-label="Read {esc(row["title"])}">Read essay <span aria-hidden="true">↗</span></a>
 <div class="entry-thread"><span class="label">A word to follow</span><a href="{row["url"]}?term={quote(row["terms"][0]["term"])}#reading-lens">{esc(row["terms"][0]["term"])} <small>{row["terms"][0]["count"]} occurrences ↗</small></a></div><div class="archive-matches"></div></div></li>'''
-    body = f'''<header class="page-opening"><div class="arrival-field motion-field" data-motion-scene>{orbit("archive-arrival")}</div><span class="label archive-brand">Future (Memo)</span><h1>Following the<br>same restlessness.</h1><div class="page-dek"><p>Intelligence, creative work, and what remains human.</p></div></header>
+    body = render_library(featured, image, "Essays on intelligence, creative work, and what remains human.")
+    body += f'''<section class="archive-catalog" id="catalog" aria-labelledby="catalog-title">
+<header class="catalog-heading"><div><span class="label archive-brand">Future (Memo)</span><h2 id="catalog-title">The index.</h2></div><p>Find a question.<br>Follow it somewhere.</p></header>
 <details class="archive-discovery"><summary>Search &amp; explore the collection</summary>
 <section class="archive-tools enhanced" aria-label="Explore the writing"><form id="archive-search"><label for="archive-query">Search every written passage</label><div class="search-line"><input id="archive-query" type="search" placeholder="A word, a phrase, a question…" maxlength="180"><button type="submit">Search</button></div><p class="micro">Case-insensitive phrase search across the full text. No network search, no generated summaries.</p></form><div><label for="archive-theme">A preoccupation</label><select id="archive-theme"><option value="">All themes</option>{"".join(f'<option>{esc(t["name"])}</option>' for t in data["themes"])}</select><div class="archive-view"><button id="archive-list-toggle" type="button" aria-pressed="false" class="plain">Compact reading list</button><button id="archive-reset" type="button" class="plain">Reset</button></div></div></section>
 <p class="archive-native-note">Search and filters need JavaScript. All essays remain available below.</p>
 <p class="archive-notes"><a href="/about-the-memo/">A note on the memo ↗</a></p>
 </details>
-<div class="archive-meta"><p id="archive-status" role="status">{len(rows)} essays · {sum(r["words"] for r in rows):,} words</p></div><ol id="archive-entries" class="archive-entries">{entries}</ol>'''
+<div class="archive-meta"><p id="archive-status" role="status">{len(rows)} essays · {sum(r["words"] for r in rows):,} words</p></div><ol id="archive-entries" class="archive-entries">{entries}</ol></section>'''
     summary = "The complete collection of essays by Suff Syed."
     meta = {"schema": [collection("/futurememo/", "Future (Memo)", summary, rows),
                        breadcrumbs("/futurememo/", [("Home", "/"), ("Future (Memo)", "/futurememo/")])]}
-    write("/futurememo/index.html", layout("Future (Memo)", summary, body, "/futurememo/", "writing", kind="archive", scripts=("archive.js",), meta=meta))
+    write("/futurememo/index.html", layout("Future (Memo)", summary, body, "/futurememo/", "writing", kind="archive", scripts=("archive.js",), meta=meta, environment=featured[0]["environment"]))
 
 
 def gallery_page(data):
@@ -310,14 +317,18 @@ def main():
     sources.update(article_artwork(row, ROOT)[0] for row in rows)
     for src in sorted(sources):
         with Image.open(OUT / src.lstrip("/")) as im:
-            for width in [640, 960]:
+            for width in [320, 640, 960]:
                 if im.width > width:
                     target = OUT / "assets/responsive" / f"{Path(src).stem}-{width}.webp"
                     resized = im.resize((width, round(im.height * width / im.width)), Image.Resampling.LANCZOS)
                     resized.save(target, "WEBP", quality=82, method=6)
-    retired_assets = {"atlas.css", "atlas.js", "atlas-map.js"}
+    retired_assets = {"atlas.css", "atlas.js", "atlas-map.js", "note-grid.svg", "note-orbits.svg", "desk-doodles.svg"}
     for name in retired_assets:
         (OUT / "assets" / name).unlink(missing_ok=True)
+    # Environments are replaced wholesale; drop built files whose source was retired.
+    for built in sorted((OUT / "assets/environments").rglob("*"), reverse=True):
+        if not (ROOT / "site/environments" / built.relative_to(OUT / "assets/environments")).exists():
+            built.rmdir() if built.is_dir() else built.unlink()
     for source in sorted((ROOT / "site").rglob("*")):
         if source.is_file() and source.relative_to(ROOT / "site").as_posix() not in retired_assets:
             target = OUT / "assets" / source.relative_to(ROOT / "site")

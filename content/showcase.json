@@ -1,0 +1,71 @@
+{
+  "version": 2,
+  "essays": [
+    {
+      "slug": "how-i-invented-claude-cowork-before-anthropic",
+      "environment": "agent-workbench",
+      "sourceSha256": "cfdf647ab99e508e53ff2afbea445b4c9122476c57f1fcdc1711ea2949799c62",
+      "reason": "A first-person systems experiment that develops into a larger argument about models, outcomes and agency.",
+      "concepts": [
+        {"label": "Access, not capability", "summary": "The terminal is a barrier for many people; Flow translates the interaction without concealing the underlying system.", "sourceIds": ["p-0032ec2747", "p-799041631a"]},
+        {"label": "One source. Two views.", "summary": "The terminal and conversational cards share the same PTY input and output. Presentation changes; agent behavior does not.", "sourceIds": ["p-e23db6f1f0", "p-256de1a8ac", "p-21d2b15ace"]},
+        {"label": "Individual and institutional capability converge", "summary": "The experiment matters as evidence of narrowing capability gaps, not as a contest about shipping faster.", "sourceIds": ["p-d5784e3e11", "p-fe9a293213", "p-c4f3701f73"]},
+        {"label": "Models, not tools", "summary": "As models become more capable, specialized applications become less central to getting work done.", "sourceIds": ["p-b9fa71c5cc", "p-7125b2e9df"]},
+        {"label": "Outcomes, not artifacts", "summary": "When individuals can execute end to end, the emphasis shifts from coordination documents to the outcomes they achieve.", "sourceIds": ["p-43e84a4b61", "p-ecc822d656"]},
+        {"label": "Vision, not execution", "summary": "Abundant execution makes direction, taste and choosing worthwhile problems the scarce capabilities.", "sourceIds": ["p-affc5b4a26", "p-d330cdd913"]}
+      ]
+    },
+    {
+      "slug": "designers-have-to-move-from-the-surface-to-the-substrate",
+      "environment": "substrate-excavation",
+      "sourceSha256": "f10577fd4a31c384faf2b54e3c9b31e025c2ddbe43f90363f88610111d3cb61b",
+      "reason": "A sustained central thesis, developed through five paradigm inversions and concrete layers of intelligent systems.",
+      "concepts": [
+        {"label": "The consequential design is beneath the interface", "summary": "Model behavior, reasoning and constraints increasingly determine the experience, beyond what is visible on screen.", "sourceIds": ["p-f9ec0e6d00", "p-001d8e1f33"]},
+        {"label": "Navigation becomes negotiation", "summary": "People express intent and boundaries; the system interprets and acts instead of only presenting paths to navigate.", "sourceIds": ["p-d6da614e87", "p-2ce39d04dd"]},
+        {"label": "Creation becomes review of generation", "summary": "Design must support reviewing, approving and overriding outputs people did not create themselves.", "sourceIds": ["p-f1acda9186"]},
+        {"label": "Alignment matters more than surface delight", "summary": "Probabilistic failures can be invisible, and an appealing interface can mask a system pursuing the wrong goals.", "sourceIds": ["p-99185f9855", "p-135dc52250"]},
+        {"label": "The new design materials are technical", "summary": "Data, context, prompts and policy, retrieval, and agent orchestration are human-experience decisions.", "sourceIds": ["p-001d8e1f33", "p-160a4a43f1", "p-0f0bb548f1", "p-6b7fac1b24", "p-babf16e1a8-2"]}
+      ]
+    },
+    {
+      "slug": "how-future-designers-will-win-in-the-age-of-ai",
+      "environment": "sovereignty-atlas",
+      "sourceSha256": "cfc74e625bfaf69771eb2856a57401aa87c6985e0072a980bc547c7465b2cb3b",
+      "reason": "The most developed practical synthesis: three distinct paths to sovereignty, with explicit tradeoffs and responsibilities.",
+      "concepts": [
+        {"label": "Ownership, autonomy and responsibility", "summary": "Sovereignty means deciding what to make, acting without constant permission, and owning the consequences.", "sourceIds": ["p-9942f1521b", "p-54dcb13ff0", "p-1a861fb104"]},
+        {"label": "Brand sovereignty", "summary": "A distinctive creative voice can direct and distribute work at a scale that previously required a studio.", "sourceIds": ["p-acfc84a6ba", "p-6d72d7d580"]},
+        {"label": "Product sovereignty", "summary": "The opportunity is to reinvent workflows and create categories, not simply ship existing features faster.", "sourceIds": ["p-9306ad6429", "p-739f7af827", "p-2f3e7114ae"]},
+        {"label": "Intelligence sovereignty", "summary": "Technical credibility lets designers contribute to model behavior and infrastructure decisions alongside specialists.", "sourceIds": ["p-e56dd269b6", "p-633354775f"]},
+        {"label": "Paths, not job titles", "summary": "These are ways to create value and agency, not another set of roles or an org-chart hierarchy.", "sourceIds": ["p-846db3fe73", "p-7a14c05d5a"]}
+      ]
+    },
+    {
+      "slug": "qubit-teams-the-future-built-by-two-people-using-ai",
+      "environment": "qubit-interference",
+      "sourceSha256": "cec27415ada18986c463103b15310d20016756716065bbede7ea426ab6f049fa",
+      "reason": "A distinctive organizational model that connects vision, precision and the changing role of human collaboration.",
+      "concepts": [
+        {"label": "Vision and reality operate simultaneously", "summary": "Imagining and building evolve together rather than moving through a fixed sequence of handoffs.", "sourceIds": ["p-821e75dc32"]},
+        {"label": "Complementary modes of judgment", "summary": "Vision explores possibilities; Reality creates systems that can endure. Both remain present as the work changes.", "sourceIds": ["p-e10987ea51-2", "p-ac0e22fe39-2", "p-416483f836"]},
+        {"label": "Shared context replaces handoff overhead", "summary": "When an experiment shows signal, the pair changes stance together because the system already carries the context.", "sourceIds": ["p-71b245e3cf", "p-36c53991bf"]},
+        {"label": "Reusable foundations preserve speed and standards", "summary": "Architecture and guardrails are built into experimentation instead of being added after a prototype succeeds.", "sourceIds": ["p-4a40cda04d", "p-332334373a"]},
+        {"label": "Human judgment remains the scarce contribution", "summary": "AI absorbs execution churn; people still decide what to amplify, what to cut and when to override automation.", "sourceIds": ["p-b3695749db", "p-9742077490", "p-2ebf57fc22"]}
+      ]
+    },
+    {
+      "slug": "ai-doesnt-create-slop-humans-do",
+      "environment": "judgment-proofroom",
+      "sourceSha256": "2cc2bf14f31aa327e5d3545dca48718491ae5a62e33c335f93cc4f26b518bfc2",
+      "reason": "A strong human counterpoint about taste, calibration and responsibility, balancing the showcase's systems and strategy essays.",
+      "concepts": [
+        {"label": "Quality starts with human intent and inputs", "summary": "The essay locates slop in how people direct and use AI, rather than treating it as an inevitable property of the model.", "sourceIds": ["p-59062abda9", "p-867ff8349b"]},
+        {"label": "Taste gives the work direction", "summary": "Depth requires a point of view, a sense of what good feels like, and the willingness to reject merely coherent output.", "sourceIds": ["p-0363e2d2aa", "p-d847ccce67"]},
+        {"label": "Calibration is the craft", "summary": "Good work emerges through repeated constraints, critique and refinement, not one clever prompt.", "sourceIds": ["p-fa8dbe4bb8", "p-5eee5d6af4", "p-f7293a80ee"]},
+        {"label": "Incentives shape the flood", "summary": "Systems that reward engagement and volume over insight make disposable output more likely to spread.", "sourceIds": ["p-aaecf1acb1"]},
+        {"label": "Stewardship, not blame", "summary": "People remain responsible for what they ask the tool to produce and what they choose to publish.", "sourceIds": ["p-64ff4f90bd", "p-f826c334f5", "p-9b21841ddc"]}
+      ]
+    }
+  ]
+}

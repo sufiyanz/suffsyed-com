@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="720" viewBox="0 0 840 720">
+  <title>Degrees of freedom: three forms of sovereignty</title>
+  <desc>Brand means individual creative direction. Product means category-defining companies built from workflow insight. Intelligence means the technical credibility to contribute alongside experts. All require ownership, autonomy and responsibility; the paths overlap and are not job titles.</desc>
+  <path fill="#F2EDE3" d="M0 0h840v720H0z"/>
+  <g fill="#313B35">
+    <text x="58" y="70" font-family="sans-serif" font-size="10" letter-spacing="2.5">A RETURN TO SOVEREIGNTY</text>
+    <text x="58" y="121" font-family="serif" font-size="37" letter-spacing="-.8">The right to shape what follows.</text>
+  </g>
+  <path d="M58 149h724M58 480h724M58 617h724" fill="none" stroke="#AAA796" stroke-width=".7"/>
+  <g fill="#62665B" font-family="sans-serif" font-size="10" letter-spacing="1.8">
+    <text x="58" y="187">01 / CREATIVE VOICE</text>
+    <text x="307" y="187">02 / CATEGORY BUILDING</text>
+    <text x="556" y="187">03 / UNDERLYING RULES</text>
+  </g>
+  <g font-family="serif" fill="#313B35" font-size="30" letter-spacing="-.6">
+    <text x="58" y="233">Brand</text>
+    <text x="307" y="233">Product</text>
+    <text x="556" y="233">Intelligence</text>
+  </g>
+  <g fill="none" stroke="#AAA796" stroke-width=".7">
+    <path d="M283 180v262M532 180v262"/>
+  </g>
+  <g font-family="serif" fill="#313B35" font-size="21">
+    <text x="58" y="287">Create.</text><text x="58" y="315">Direct.</text><text x="58" y="343">Distribute.</text>
+    <text x="307" y="287">See the workflow.</text><text x="307" y="315">Reinvent the category.</text><text x="307" y="343">Build the company.</text>
+    <text x="556" y="287">Learn the substrate.</text><text x="556" y="315">Earn credibility.</text><text x="556" y="343">Shape behavior.</text>
+  </g>
+  <g font-family="sans-serif" fill="#555F54" font-size="12">
+    <text x="58" y="389">Scale an individual's direction,</text>
+    <text x="58" y="409">not the studio's coordination.</text>
+    <text x="307" y="389">Own a category, not simply</text>
+    <text x="307" y="409">a feature or its interface.</text>
+    <text x="556" y="389">Contribute alongside experts.</text>
+    <text x="556" y="409">Do not replace their expertise.</text>
+  </g>
+  <g fill="none" stroke="#8A8B7B" stroke-width=".8">
+    <path d="M167 438v22h249m254-22v22H416v20M416 438v22"/>
+    <circle cx="416" cy="480" r="3" fill="#F2EDE3"/>
+  </g>
+  <text x="58" y="516" font-family="sans-serif" font-size="10" letter-spacing="2" fill="#62665B">THE SHARED COMMITMENT</text>
+  <text x="58" y="556" font-family="serif" font-size="26" letter-spacing="-.3" fill="#313B35">Ownership. Autonomy. Responsibility.</text>
+  <text x="58" y="586" font-family="sans-serif" font-size="13" fill="#555F54">Create value without permission. Take responsibility for the outcomes.</text>
+  <text x="58" y="651" font-family="sans-serif" font-size="12" fill="#555F54">These paths can overlap. They are not job titles, a ladder, or a forecast.</text>
+  <text x="58" y="674" font-family="sans-serif" font-size="11" fill="#62665B">A conceptual reading of the essay, not a prescription for daily practice.</text>
+</svg>

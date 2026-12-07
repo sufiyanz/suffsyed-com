@@ -1,0 +1,87 @@
+{
+  "version": 4,
+  "id": "sovereignty-atlas",
+  "slug": "how-future-designers-will-win-in-the-age-of-ai",
+  "name": "Studio of one",
+  "diagram": "diagram.svg",
+  "diagramTitle": [
+    "Degrees of freedom.",
+    "Not new job titles."
+  ],
+  "diagramCaption": "Three forms of sovereignty, held together by ownership, autonomy and responsibility.",
+  "sourceIds": [
+    "h-6e33e94f12",
+    "p-6d72d7d580",
+    "p-739f7af827",
+    "p-e56dd269b6",
+    "p-633354775f",
+    "p-aec15afa9b"
+  ],
+  "palette": {
+    "background": "#D9D2C2",
+    "ink": "#2C302D",
+    "muted": "#454A40",
+    "rule": "#A7A393",
+    "dock": "#E4DECF",
+    "diagramPaper": "#F2EDE3",
+    "pencil": "#746C5B"
+  },
+  "layout": {
+    "desktop": {
+      "anchorX": 0.76,
+      "anchorY": 0.5,
+      "paperScale": 0.9,
+      "cover": {
+        "x": 0,
+        "y": 0.115,
+        "scale": 1,
+        "angle": 1
+      },
+      "diagram": {
+        "x": -0.01,
+        "y": 0,
+        "scale": 1,
+        "angle": -1.2
+      },
+      "notes": {
+        "x": 0.012,
+        "y": -0.115,
+        "scale": 1,
+        "angle": -0.2
+      }
+    },
+    "mobile": {
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "paperScale": 0.9,
+      "cover": {
+        "x": 0,
+        "y": 0.115,
+        "scale": 1,
+        "angle": 1
+      },
+      "diagram": {
+        "x": -0.01,
+        "y": 0,
+        "scale": 1,
+        "angle": -1.2
+      },
+      "notes": {
+        "x": 0.012,
+        "y": -0.115,
+        "scale": 1,
+        "angle": -0.2
+      }
+    }
+  },
+  "kind": "ledger",
+  "program": "program.js",
+  "lighting": {
+    "direction": [
+      -0.55,
+      -0.8,
+      0.65
+    ],
+    "ambient": 0.76
+  }
+}

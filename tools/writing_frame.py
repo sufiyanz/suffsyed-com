@@ -1,4 +1,5 @@
 """Shared writing-first navigation and the approved closing autograph."""
+from html import escape
 
 
 PRIMARY_NAV = (
@@ -14,9 +15,10 @@ def primary_links(current=""):
     )
 
 
-def header(current="", home=False):
+def header(current="", home=False, introduction=None):
+    lead = f'<p class="cover-description note-introduction">{escape(introduction)}</p>\n' if introduction else ""
     return f'''<header class="site-header{' gallery-masthead' if home else ''}">
-<a class="site-autograph" href="/" aria-label="Suff Syed, home"><span class="signature-ink">
+{lead}<a class="site-autograph" href="/" aria-label="Suff Syed, home"><span class="signature-ink">
 <img class="site-signature{' cover-signature' if home else ''}" src="/assets/suff-syed-signature.svg" width="350" height="148" alt="" fetchpriority="high">
 </span></a>
 <nav aria-label="Main navigation">{primary_links(current)}</nav></header>'''

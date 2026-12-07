@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="720" viewBox="0 0 840 720">
+  <title>Flow: one terminal, two presentations</title>
+  <desc>A conceptual system diagram shows project grounding, one PTY session per agent, and raw terminal and friendly cards sharing input and output. Below, three essay arguments shift emphasis to models, outcomes and vision.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0v20" stroke="#857553" stroke-opacity=".07" fill="none"/></pattern>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="m0 0 7 3.5L0 7Z" fill="#625f48"/></marker>
+  </defs>
+  <path d="M0 0h840v720H0Z" fill="#f2ecda"/>
+  <path d="M26 26h788v668H26Z" fill="url(#grid)"/>
+  <g font-family="sans-serif" fill="#28372e">
+    <text x="48" y="49" font-size="10" letter-spacing="2.5">BUILDER'S FIELD DIAGRAM / FLOW</text>
+    <text x="792" y="49" font-size="10" text-anchor="end" letter-spacing="1.5">01</text>
+    <path d="M48 64h744" stroke="#92927b"/>
+    <text x="48" y="107" font-family="serif" font-size="33">One terminal. Two presentations.</text>
+    <text x="48" y="135" font-size="13" fill="#606450">Translation, not concealment: the agent's behavior stays unchanged.</text>
+    <g stroke="#788069" fill="none" stroke-width="1.5">
+      <rect x="48" y="164" width="160" height="214" rx="3"/>
+      <rect x="250" y="164" width="240" height="56" rx="3"/>
+      <rect x="250" y="264" width="240" height="114" rx="3"/>
+      <rect x="570" y="164" width="222" height="87" rx="3"/>
+      <rect x="570" y="291" width="222" height="87" rx="3"/>
+    </g>
+    <path d="M48 199h160M250 300h240M570 198h222M570 325h222" stroke="#92927b"/>
+    <text x="63" y="186" font-size="11" letter-spacing="1">PROJECT GROUNDING</text>
+    <text x="63" y="232" font-size="14">Plan visualization</text>
+    <text x="63" y="263" font-size="14">Task tracking</text>
+    <text x="63" y="294" font-size="14">File structure</text>
+    <text x="63" y="341" font-size="11" fill="#606450">Spatial orientation</text>
+    <text x="63" y="359" font-size="11" fill="#606450">for the builder</text>
+    <path d="M208 322h42" stroke="#625f48" stroke-dasharray="3 4"/>
+    <text x="266" y="185" font-size="10" letter-spacing="1.6">TABS / PARALLEL AGENTS</text>
+    <g fill="#e0e3cd" stroke="#8d967e"><rect x="266" y="198" width="62" height="14" rx="2"/><rect x="335" y="198" width="62" height="14" rx="2"/><rect x="404" y="198" width="70" height="14" rx="2"/></g>
+    <path d="M370 223v36" stroke="#625f48" marker-end="url(#arrow)"/>
+    <text x="266" y="288" font-size="12" letter-spacing="1.2">CLAUDE CODE / PTY SESSION</text>
+    <text x="266" y="325" font-size="14">Shared output buffer</text>
+    <text x="266" y="348" font-size="14">Shared input</text>
+    <text x="266" y="367" font-size="10" fill="#606450">ONE SESSION PER AGENT</text>
+    <text x="586" y="187" font-size="12" letter-spacing="1.2">RAW TERMINAL</text>
+    <text x="586" y="224" font-family="monospace" font-size="13">&gt; visible source of truth</text>
+    <text x="586" y="314" font-size="12" letter-spacing="1.2">FRIENDLY CARDS</text>
+    <text x="586" y="346" font-size="13">Thinking / files / responses</text>
+    <text x="586" y="365" font-size="13">Interactive prompts</text>
+    <path d="M495 315h33V207h37M528 315v19h37" stroke="#625f48" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+    <path d="M528 207h37" stroke="#625f48" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path d="M570 240h-25v114h-50" stroke="#625f48" stroke-width="1.3" stroke-dasharray="3 3" fill="none" marker-end="url(#arrow)"/>
+    <path d="M570 367h-25v-13" stroke="#625f48" stroke-width="1.3" stroke-dasharray="3 3" fill="none"/>
+    <text x="420" y="414" text-anchor="middle" font-family="serif" font-size="19" font-style="italic">The interface is a lens, not the leverage.</text>
+    <path d="M48 437h744" stroke="#92927b"/>
+    <text x="48" y="466" font-size="10" letter-spacing="2">THE EXPERIMENT OPENS THREE BUILDER QUESTIONS</text>
+    <g font-size="14">
+      <text x="48" y="507" fill="#606450">Tools</text>
+      <text x="48" y="555" fill="#606450">Artifacts</text>
+      <text x="48" y="603" fill="#606450">Execution</text>
+      <text x="264" y="507" font-weight="bold">Models</text>
+      <text x="264" y="555" font-weight="bold">Outcomes</text>
+      <text x="264" y="603" font-weight="bold">Vision</text>
+      <text x="407" y="507">What survives the specialized tool?</text>
+      <text x="407" y="555">What becomes the unit of work?</text>
+      <text x="407" y="603">What is worth building, and why?</text>
+    </g>
+    <g stroke="#625f48" marker-end="url(#arrow)">
+      <path d="M151 502h89"/><path d="M151 550h89"/><path d="M151 598h89"/>
+    </g>
+    <path d="M378 485v128" stroke="#92927b"/>
+    <path d="M48 637h744" stroke="#92927b"/>
+    <text x="48" y="660" font-size="11" fill="#606450">A conceptual reading of the essay, not a product-performance comparison.</text>
+    <text x="48" y="681" font-size="11" fill="#606450">Execution still depends on access to compute; convergence is not a speed contest.</text>
+  </g>
+</svg>

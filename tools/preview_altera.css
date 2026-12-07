@@ -1,0 +1,19 @@
+/* Local purchase evaluation only. Never included in the distributable site. */
+@font-face { font-family: "Altera Sharpe"; src: url("/__private/fonts/display-regular") format("opentype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Altera Sans"; src: url("/__private/fonts/ui-regular") format("opentype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Altera Sans"; src: url("/__private/fonts/ui-strong") format("opentype"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Altera Text"; src: url("/__private/fonts/reading-regular") format("opentype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Altera Text"; src: url("/__private/fonts/reading-strong") format("opentype"); font-weight: 800; font-style: normal; font-display: swap; }
+:root {
+  --font-body: "Altera Sans", "Helvetica Neue", sans-serif;
+  --font-editorial: "Altera Sharpe", Georgia, serif;
+  --font-reading: "Altera Text", Georgia, serif;
+}
+.gallery-home .chapter-heading h2 { font-weight: 800; letter-spacing: -.035em; }
+.note-paper--diagram .study-heading { font-weight: 800; }
+.essay .essay-body :is(h1, h2, h3, h4) { font-weight: 800; }
+.essay .essay-body :is(em, i) { font-family: "Newsreader", Georgia, serif; }
+.private-evaluation-notice {
+  padding: 10px 24px; background: #252620; color: #c5c0af;
+  font: 11px/1.5 "Altera Sans", sans-serif; text-align: center;
+}

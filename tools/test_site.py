@@ -39,33 +39,75 @@ class JournalTests(unittest.TestCase):
                         "readingPlate": reading_plate(row)} for row in rows]
         cls.journal_home = BeautifulSoup(journal_home_page(public_rows, DATA), "html.parser")
 
-    def test_foundation_identity_and_writing_gallery(self):
+    def test_research_note_identity_and_original_collection(self):
         home = self.pages[OUT / "index.html"]
-        self.assertEqual(home.h1.get_text(strip=True), DESCRIPTION)
+        self.assertEqual(home.h1.get_text(strip=True), "future(memo)")
         self.assertEqual(len(home.select("h1")), 1)
         self.assertEqual(home.select_one(".cover-role").get_text(), IDENTITY)
         self.assertEqual(home.select_one(".cover-description").get_text(), DESCRIPTION)
         self.assertEqual([a["href"] for a in home.select(".site-header nav a")],
                          ["/futurememo/", "/about-me/"])
         self.assertEqual([link["href"] for link in home.select('link[rel="stylesheet"]')],
-                         ["/assets/foundation.css", "/assets/frame.css", "/assets/gallery-home.css"])
-        self.assertFalse(home.select("canvas, dialog, iframe, form"))
-        self.assertFalse(home.select("script:not([type='application/ld+json'])"))  # structured data only; no JavaScript
-        self.assertFalse(home.select("button, [data-motion-toggle]"))
+                         ["/assets/foundation.css", "/assets/frame.css", "/assets/library.css", "/assets/gallery-home.css"])
+        self.assertEqual(len(home.select("canvas[data-paper-canvas][hidden]")), 1)
+        self.assertFalse(home.select("dialog, iframe, form"))
+        self.assertEqual([s["src"] for s in home.select("script[src]")], ["/assets/library.js"])
+        self.assertFalse(home.select("[data-motion-toggle]"))
+        self.assertEqual(len(home.select("[data-note-next][hidden]")), 1)
+        self.assertFalse(home.select("[data-note-previous], [data-note-reset]"))
+        self.assertEqual(home.select_one("[data-note-position]").get_text(), f"1 of {len(json.loads(home.select_one('#research-notes').string))}")
         self.assertFalse(home.select("h1 a, h1 button"))
         self.assertEqual(len(home.select("main > section")), 2)
         self.assertFalse(home.select("svg.line-study, .ideas"))
         self.assertFalse(home.select(".hero-geometry, .hero-field, .editorial-plane, .site-name"))
         self.assertEqual(len(home.select(".gallery-masthead .cover-signature")), 1)
-        self.assertFalse(home.select(".gallery-cover .cover-signature"))
+        self.assertFalse(home.select(".note-study .cover-signature"))
         lead = DATA["essays"][0]
-        feature = home.select_one(".featured-essay")
-        self.assertEqual(feature["data-featured-slug"], lead["slug"])
-        self.assertEqual(feature.h2.get_text(), lead["title"])
-        self.assertEqual(feature.img["src"], lead["cover"])
-        self.assertEqual(feature.select_one(".exhibition-label").get_text(), "Featured essay")
-        self.assertEqual(feature.a["href"], f'/futurememo/{lead["slug"]}/')
-        self.assertEqual(feature.img["alt"], json.loads((ROOT / "content/cover-descriptions.json").read_text())[lead["slug"]])
+        self.assertEqual(home.select_one("[data-note-title]").get_text(), lead["title"])
+        self.assertEqual(home.select_one("[data-note-description]").get_text(), lead["description"])
+        self.assertEqual(home.select_one("[data-note-read]")["href"], f'/futurememo/{lead["slug"]}/')
+        notes = json.loads(home.select_one("#research-notes").string)
+        self.assertEqual(len(home.select("[data-paper-native]")), 3)
+        self.assertEqual(home.select_one(".note-cover img")["src"], lead["cover"])
+        self.assertEqual(home.select_one("[data-paper-quote]").get_text(), notes[0]["passage"]["text"])
+        curated = json.loads((ROOT / "content/showcase.json").read_text())["essays"]
+        self.assertEqual([note["slug"] for note in notes], [item["slug"] for item in curated])
+        self.assertEqual(len(notes), 5)
+        corpus = {row["slug"]: row for row in DATA["essays"]}
+        for note in notes:
+            row = corpus[note["slug"]]
+            self.assertEqual(note["slug"], row["slug"])
+            self.assertEqual(note["title"], row["title"])
+            self.assertEqual(note["description"], row["description"])
+            self.assertEqual(note["url"], f'/futurememo/{row["slug"]}/')
+            self.assertEqual(note["cover"], row["cover"])
+            essay = self.pages[OUT / "futurememo" / row["slug"] / "index.html"]
+            original = json.loads(essay.select_one("#essay-data").string)
+            source = next(p for p in original["passages"] if p["id"] == note["passage"]["id"])
+            self.assertEqual(note["passage"]["text"], source["text"])
+            self.assertEqual(note["passage"]["words"], source["words"])
+            self.assertEqual(note["passage"]["url"], note["url"] + "#" + source["id"])
+            counts = {term["term"]: term["count"] for term in original["terms"]}
+            for term in note["terms"]:
+                self.assertEqual(term["count"], counts[term["term"]])
+            self.assertEqual(note["environment"]["version"], 4)
+            self.assertNotIn("scene", note["environment"])
+            self.assertNotIn("renderer", note["environment"])
+            self.assertTrue((OUT / note["environment"]["program"].lstrip("/")).is_file())
+            for concept in note["concepts"]:
+                self.assertTrue(all(essay.find(id=identifier) is not None for identifier in concept["sourceIds"]))
+        live = home.select("[data-live-environment]")
+        self.assertEqual(len(live), 1)
+        self.assertEqual(live[0]["aria-hidden"], "true")
+        self.assertEqual(live[0]["data-live-kind"], notes[0]["environment"]["kind"])
+        self.assertFalse(live[0].select("a, button, input, select, textarea, [tabindex]"))
+        self.assertEqual([item.get_text() for item in live[0].select("[data-live-concepts] li")],
+                         [f"{index:02d}{concept['label']}" for index, concept in enumerate(notes[0]["concepts"], 1)])
+        self.assertEqual([link["href"] for link in home.select('link[rel="modulepreload"]')],
+                         ["/assets/paper.js", "/assets/paper-prints.js", "/assets/live-environment.js",
+                          notes[0]["environment"]["program"]])
+        self.assertFalse(home.select('[src*="material.js"], [href*="material.js"], [src*="scene."], [href*="scene."]'))
+        self.assertFalse(home.select(".shelf-book, .book-spine, .book-face"))
         for svg in home.select("svg.line-study"):
             self.assertEqual(svg["aria-hidden"], "true")
             self.assertEqual(svg["focusable"], "false")
@@ -122,17 +164,19 @@ class JournalTests(unittest.TestCase):
         ids = [node["id"] for node in repeated.select("[id]")]
         self.assertEqual(len(ids), len(set(ids)))
 
-    def test_gallery_feature_follows_archive_order_without_dates(self):
+    def test_featured_curation_is_independent_of_archive_order_and_dates(self):
         rows = []
         for source in DATA["essays"]:
             page = self.pages[OUT / "futurememo" / source["slug"] / "index.html"]
-            rows.append({**source, "url": f'/futurememo/{source["slug"]}/',
+            rows.append({**source, **json.loads(page.select_one("#essay-data").string), "url": f'/futurememo/{source["slug"]}/',
                          "coverAlt": page.select_one(".essay-artwork img")["alt"]})
         series = load_series(rows, ROOT)
         for slug in (rows[0]["slug"], SERIES_SLUGS[0], SERIES_SLUGS[1]):
             ordered = sorted(rows, key=lambda row: row["slug"] != slug)
             page = BeautifulSoup(render_foundation(ordered, lambda src, alt, **kw: "<img>", series), "html.parser")
-            self.assertEqual(page.select_one(".featured-essay")["data-featured-slug"], slug)
+            expected = json.loads((ROOT / "content/showcase.json").read_text())["essays"][0]["slug"]
+            self.assertEqual(json.loads(page.select_one("#research-notes").string)[0]["slug"], expected)
+            self.assertEqual(page.select_one("[data-note-read]")["href"], f"/futurememo/{expected}/")
             following = [a["href"] for a in page.select(".writing-list .exhibition-art")]
             self.assertEqual(following, [f"/futurememo/{part}/" for part in SERIES_SLUGS])
         self.assertTrue(all(row.get("publicationDate") is None or row.get("publicationDateSource") for row in rows))

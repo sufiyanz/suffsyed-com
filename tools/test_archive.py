@@ -126,9 +126,11 @@ def browser_checks(args):
                         assert abs(box["copy"]["x"] - box["row"]["x"]) < 1
                         assert abs(box["copy"]["w"] - box["row"]["w"]) < 1
                     elif width <= 700:
-                        assert abs(box["art"]["w"] - (width - 48)) < 1
-                        assert box["copy"]["y"] >= box["art"]["y"] + box["art"]["h"] + 23
+                        assert abs(box["art"]["w"] - 72) < 1
+                        assert abs(box["art"]["y"] - box["copy"]["y"]) < 1
+                        assert box["copy"]["x"] >= box["art"]["x"] + box["art"]["w"] + 19
                     else:
+                        assert abs(box["art"]["w"] - 144) < 1
                         assert abs(box["art"]["y"] - box["copy"]["y"]) < 1
                         assert box["copy"]["x"] >= box["art"]["x"] + box["art"]["w"] + 31
                 report["layouts"].append({"width": width, "compact": compact, "first": boxes[0]})
