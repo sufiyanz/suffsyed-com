@@ -149,20 +149,16 @@
   --live-cursor: #43708f; --live-add: #3f7a5a; --live-del: #a4574a; --live-add-bg: #3f7a5a14;
   --live-del-bg: #a4574a14; --live-card: #2437440a; --live-card-line: #2437442e; --live-on-bright: #e8edf0;
 }
-.live-environment[data-live-kind="ledger"] {
-  --live-text: #5c5b51; --live-head: #55564c; --live-dim: #7f7b6e; --live-bright: #2c2f2b;
-  --live-sign: #7a6a4c; --live-say: #484a42; --live-accent: #8b6428; --live-line: #bdb5a3;
-  --live-cursor: #8b6428; --live-add: #4f7552; --live-del: #9a5040; --live-add-bg: #4f755214;
-  --live-del-bg: #9a504014; --live-card: #2c302d0a; --live-card-line: #2c302d2e; --live-on-bright: #d9d2c2;
-}
 /* Suminagashi: two inks floating on one water, edge to edge beneath the papers. */
 .live-environment[data-live-kind="suminagashi"] { --live-text: #8d9a88; --live-dim: #5f6d5c; }
 /* Network: a printed construction drawing of a model choosing, edge to edge on its stock. */
 .live-environment[data-live-kind="network"] { --live-text: #1e4f5a; --live-dim: #2f6470; }
-.live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"]) {
+/* Typewriter: a studio of one, a machine on the desk feeding the papers up through its platen. */
+.live-environment[data-live-kind="typewriter"] { --live-text: #55564c; --live-dim: #7f7b6e; }
+.live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"], [data-live-kind="typewriter"]) {
   inset: -66px calc(-1 * var(--page-right)) 0 calc(-1 * var(--page-left));
 }
-.live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"]) .live-fallback { right: var(--page-right); }
+.live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"], [data-live-kind="typewriter"]) .live-fallback { right: var(--page-right); }
 .live-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 /* Trace: everything decided beneath one chat message. */
 .trace-block { margin-top: 3px; animation: live-in .24s ease-out; }
@@ -190,28 +186,6 @@
 .surface-wait i:nth-child(3) { animation-delay: .32s; }
 .flow-caret { display: inline-block; width: 1px; height: 1.15em; margin-right: 1px; vertical-align: -.22em; background: var(--live-bright); animation: live-blink 1.1s steps(1) infinite; }
 .typing .flow-caret { animation: none; }
-/* Ledger: one designer on three paths, with nothing waiting on a handoff. */
-.ledger-grid { display: grid; grid-template-columns: repeat(10, 14px); grid-auto-rows: 10px; gap: 3px; margin: 6px 0 4px 4ch; }
-.ledger-grid i { position: relative; border-radius: 1px; background: var(--live-line); animation: live-in .2s ease-out; transition: opacity .4s; }
-.ledger-grid [data-tone="1"] { background: var(--live-card-line); }
-.ledger-grid [data-tone="2"] { background: var(--live-dim); }
-.ledger-grid [data-tone="3"] { background: var(--live-text); }
-.ledger-grid i::after { content: ""; position: absolute; left: var(--x); top: var(--y); width: 3px; height: 3px; border-radius: 50%; background: var(--live-accent); }
-.ledger-grid .cut { opacity: .14; }
-.ledger-grid .kept { outline: 1px solid var(--live-accent); outline-offset: 1px; }
-.ledger { display: flex; flex-direction: column; gap: 14px; font: 400 12px/1.5 var(--font-body); }
-.ledger-row { padding-top: 9px; border-top: 1px solid var(--live-line); animation: live-in .3s ease-out; }
-.ledger-row header { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; margin-bottom: 4px; color: var(--live-head); font: 400 10px/1.6 var(--font-technical); }
-.ledger-row header i { color: var(--live-accent); }
-.ledger-row header small { color: var(--live-dim); }
-.ledger-row p { margin: 0 0 6px; color: var(--live-bright); }
-.ledger-once, .ledger-now { display: grid; grid-template-columns: 5ch minmax(0, 1fr); font: 400 10px/1.7 var(--font-technical); animation: live-in .24s ease-out; }
-.ledger-once i, .ledger-now i { color: var(--live-dim); }
-.ledger-once span { justify-self: start; color: var(--live-text); background: linear-gradient(currentColor, currentColor) 0 55% / 0 1px no-repeat; transition: background-size .6s ease-out, color .6s; }
-.ledger-once .struck { color: var(--live-dim); background-size: 100% 1px; }
-.ledger-now i { color: var(--live-accent); }
-.ledger-now span { color: var(--live-bright); }
-.ledger-foot { flex: none; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--live-line); color: var(--live-dim); font-size: 10px; }
 .key-concepts { padding-left: 0; list-style: none; }
 .key-concepts a { gap: 12px; }
 .key-concepts p { margin-bottom: 12px; }
@@ -314,7 +288,7 @@ html[data-essay-environment] .site-header .signature-ink img { visibility: hidde
   .live-environment { inset: 16px 0 4px; font-size: 10px; }
   .live-head { gap: 12px; font-size: 9px; }
   .tty-tab:not([data-active]), .live-head > :last-child, .live-log, .live-right, .tty-status, .live-fallback { display: none; }
-  .live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"]) { inset: -58px calc(-1 * var(--page-right)) -20px calc(-1 * var(--page-left)); }
+  .live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"], [data-live-kind="typewriter"]) { inset: -58px calc(-1 * var(--page-right)) -20px calc(-1 * var(--page-left)); }
   .live-left { right: 0; bottom: 20px; width: auto; }
   .note-field { --paper-width: min(300px, 70vw); height: max(280px, calc(100svh - 330px)); }
   .note-paper { left: 50%; padding: 20px; gap: 12px; }

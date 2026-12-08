@@ -1,8 +1,8 @@
 {
-  "_comment": "Payload ceilings enforced by tools/perf.py and CI. Historical transfer limits remain. Home/archive include three paper sheets, the live-environment engine and the first essay's live program; measured 23/26 requests and about 28.4/31.5 KiB of scripts, including the scroll-segment conductor and the fixed home masthead, with roughly 5% headroom here. Other essays' programs load only when selected. Timings are informational, not budgeted.",
+  "_comment": "Payload ceilings enforced by tools/perf.py and CI. Historical transfer limits remain. Home/archive include three paper sheets, the live-environment engine and the first essay's live program; measured 23/26 requests and about 30.3/33.4 KiB of scripts, including the scroll-segment conductor, its typewriter feed and the fixed home masthead, with roughly 5% headroom here. Other essays' programs load only when selected. Timings are informational, not budgeted.",
   "routes": {
-    "home": {"requests": 26, "transfer_bytes": 1120000, "script_bytes": 30500},
-    "archive": {"requests": 29, "transfer_bytes": 750000, "script_bytes": 34000},
+    "home": {"requests": 26, "transfer_bytes": 1120000, "script_bytes": 32500},
+    "archive": {"requests": 29, "transfer_bytes": 750000, "script_bytes": 36000},
     "essay-featured": {"requests": 17, "transfer_bytes": 620000, "script_bytes": 9000},
     "essay-longest": {"requests": 17, "transfer_bytes": 660000, "script_bytes": 9000},
     "about": {"requests": 13, "transfer_bytes": 265000, "script_bytes": 1500},

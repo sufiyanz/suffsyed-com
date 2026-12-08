@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "id": "sovereignty-atlas",
+  "id": "typewriter-studio",
   "slug": "how-future-designers-will-win-in-the-age-of-ai",
   "name": "Studio of one",
   "diagram": "diagram.svg",
@@ -18,11 +18,11 @@
     "p-aec15afa9b"
   ],
   "palette": {
-    "background": "#D9D2C2",
+    "background": "#DFD8C8",
     "ink": "#2C302D",
     "muted": "#454A40",
     "rule": "#A7A393",
-    "dock": "#E4DECF",
+    "dock": "#E6DFD1",
     "diagramPaper": "#F2EDE3",
     "pencil": "#746C5B"
   },
@@ -74,7 +74,7 @@
       }
     }
   },
-  "kind": "ledger",
+  "kind": "typewriter",
   "program": "program.js",
   "lighting": {
     "direction": [

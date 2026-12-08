@@ -151,6 +151,8 @@ export function mountLive(host, program, {reduced = false, seed = reduced ? 7 : 
   return {
     pause, resume,
     signal(name, detail) { if (!disposed) emit(name, detail); },
+    // An environment that hands the papers in names the point, in host pixels, where a sheet leaves it.
+    source() { return disposed ? null : timing.source?.() ?? null; },
     dispose() {
       if (disposed) return;
       disposed = true; live = false; clearTimeout(timer); cancelAnimationFrame(raf);

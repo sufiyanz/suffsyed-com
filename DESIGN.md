@@ -36,17 +36,25 @@ supplies. None claims to be a real product, transcript, model or measurement.
   fall away at the top-p cut and the unsaid tail is turned away. Drafts stay on
   the page, struck or kept; each miss travels back around the papers to the
   person, who changes two inputs, until one line is worth keeping.
-- **The substrate, traced live** (Surface/Substrate, `trace`) and **Studio of
-  one** (Future Designers, `ledger`) are the earlier typographic environments,
-  kept as placeholders until their references arrive.
+- **Studio of one** (Future Designers, `typewriter`): a clean, retro portable
+  typewriter in matte charcoal at the foot of a warm desk, raymarched in one
+  WebGL2 pass. It feeds the essay's three sheets up out of its platen, keys
+  rattling and the platen turning, then types a letter in the essay's own words,
+  key by key: each page opens in red from the two-colour ribbon, typebars swing
+  up to strike, the carriage escapes a step at a time and the return lever
+  throws it back a line. On short windows the machine shrinks, so a sheet
+  standing clear of the bail never rises out of the stage.
+- **The substrate, traced live** (Surface/Substrate, `trace`) is the earlier
+  typographic environment, kept as a placeholder until its reference arrives.
 
 The papers rest as one tidy dossier rather than a wide fan: the cover in front,
 clipped, with the diagram and notes showing only their index-tab headers (`02 /
 DIAGRAM`, `03 / NOTES`) above it. That form is constant; its place is part of
 each environment's manifest `layout`, chosen for what the environment means.
 Beside a process that reads left to right (the terminal, the trace and the
-ledger) the dossier rests on the right as its artifact (`anchorX` .76), and the
-terminal drops Flow's column so only the sessions remain. Inside the network it
+typewriter, which stands at the lower left) the dossier rests on the right as
+its artifact (`anchorX` .76), and the terminal drops Flow's column so only the
+sessions remain. Inside the network it
 rests at the centre (`anchorX` .5), in the hidden layers between the inputs and
 the decision; the chain keeps its wide composition because `plan()` still
 reserves a sheet's width either side of the stack. In the suminagashi it rests
@@ -76,7 +84,20 @@ introduction below. Every other page keeps its natural-flow masthead.
 
 The showcase arrives in layers. On load the room comes first: the environment
 appears alone, and 650ms later the three sheets are dealt onto it from below,
-notes, diagram, then the clipped cover, each laid down with a little bend.
+notes, diagram, then the clipped cover, each laid down with a little bend. An
+environment with a slot hands its sheets in instead. The typewriter feeds them
+up out of its platen in the same order, 700ms apart, while its keys rattle and
+the platen turns: each rises out of the bail, unseen below it, then lifts away
+in an arc that never passes beneath the masthead and is laid down on the
+dossier; once the last has risen, the machine begins to type. Sheets in hand
+draw above those at rest, in the order they were handed in where the dossier
+covers the slot (as on phones) and otherwise in depth order, so one lifting
+away passes in front of the next. A sheet still rising when the reader moves on
+sinks back into the machine; under reduced motion the sheets simply rest.
+Nothing is dealt to a page out of sight: a room opened in a background tab holds
+its sheets until it is first seen, waits 650ms as on arrival, then deals them.
+Flights keep the rooms' clock, which stands still while the page is hidden, so a
+sheet caught in the air resumes where it was, in step with its room.
 Scrolling then moves through the essays rather than past them. The study grows
 one segment of about 70svh per essay while the stage stays pinned at the top of
 the window, beneath the fixed masthead. Crossing into a segment triggers
@@ -111,30 +132,36 @@ the papers from there or from a focused sheet, whose arrows still move it.
 Previous, reset and browse controls are gone.
 
 `site/live-environment.js` is the shared engine. It runs two kinds of program on
-a seeded, pausable virtual clock. Composed programs (`terminal`, `trace`,
-`ledger`) build DOM through `textContent` and advance generator threads on
-`setTimeout`. Painted programs (`suminagashi` on WebGL2, `network` on a 2D
+a seeded, pausable virtual clock. Composed programs (`terminal`, `trace`) build
+DOM through `textContent` and advance generator threads on `setTimeout`.
+Painted programs (`suminagashi` and `typewriter` on WebGL2, `network` on a 2D
 canvas) own one full-bleed `canvas.live-canvas` and draw through
 `stage.frame(fn)` on `requestAnimationFrame`. `stage.size()` caps the pixel ratio
 at 1.5 and `stage.geometry()` reports where the papers rest, so painted marks can
-work around them; both painted programs lower their resolution on slow frames,
-and lifting a sheet sends a `lift` signal. Hidden tabs, `pagehide`, print and
-scrolling the stage away pause every program (`data-live-paused`). Each
-version-4 manifest names one of those five kinds and a `program.js`: a
-dependency-free default export of at most 32 KB. Imports, `fetch`, `eval`,
-`new Function` and `innerHTML` fail the build.
+work around them; every painted program lowers its resolution on slow frames,
+and lifting a sheet sends a `lift` signal. A program that hands the sheets in
+returns its slot from `source()` (`{x, y, width}` in host pixels: the line the
+sheets leave through, and a sheet's width seen there) or `null` while it is
+busy. The conductor then holds the sheets inside the slot, sends `deal` with
+`{feeds: [{delay, rise, ratio}]}` so the program can turn its platen as each
+rises, and the paper renderer discards each sheet below the line (`uClip`) and
+draws sheets in hand in a depth band above the dossier (`uLayer`). Hidden tabs,
+`pagehide`, print and scrolling the stage away pause every program
+(`data-live-paused`). Each version-4 manifest names one of those five kinds and
+a `program.js`: a dependency-free default export of at most 32 KB. Imports,
+`fetch`, `eval`, `new Function` and `innerHTML` fail the build.
 
 Reduced motion renders a deterministic snapshot (seed 7) that runs to the first
 moment a program marks as telling with `rest()`, then stops: nothing types,
 blinks or fades, and painted programs repaint only on resize
 (`data-live-reduced`). Forced colors, a program that fails to load or start, and,
-for the suminagashi, a browser without WebGL2 leave the static numbered
-key-concept list instead (`data-environment-renderer="static"`). Print omits the
-decorative layer, never the papers. The layer is absolutely positioned,
-`aria-hidden`, non-interactive and cannot intercept paper dragging; source-linked
-concepts stay in the keyboard-accessible notes panel, and native paper fallbacks
-remain available without JavaScript or WebGL. Papers, original art, diagrams,
-passages, the signature and lighting are unchanged.
+for the suminagashi and the typewriter, a browser without WebGL2 leave the
+static numbered key-concept list instead (`data-environment-renderer="static"`).
+Print omits the decorative layer, never the papers. The layer is absolutely
+positioned, `aria-hidden`, non-interactive and cannot intercept paper dragging;
+source-linked concepts stay in the keyboard-accessible notes panel, and native
+paper fallbacks remain available without JavaScript or WebGL. Papers, original
+art, diagrams, passages, the signature and lighting are unchanged.
 
 Home and archive preload the engine and Cowork's program; the others load when
 their essay is selected. `test_showcase.py` validates the manifests and program
@@ -145,8 +172,8 @@ nothing, pauses offscreen and resumes, and holds one unmoving reduced-motion
 frame. It checks the layered arrival (room first, sheets dealt after), that
 segments sweep and deal by scroll direction, and that a fling is one
 transition. It also covers print, forced colors, no JavaScript, an unavailable
-module, the no-WebGL path (only the suminagashi falls back), an unavailable
-program and asset recovery.
+module, the no-WebGL path (the suminagashi and the typewriter fall back), an
+unavailable program and asset recovery.
 
 ## Rejected direction: immersive essay worlds
 

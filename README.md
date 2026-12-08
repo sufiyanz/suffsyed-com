@@ -30,11 +30,13 @@ Each featured essay has three loose sheets: an original-art cover with pencil
 marks and clip, an essay-specific source-linked diagram, and an unabridged
 passage. They rest as one clipped dossier, the diagram and passage showing
 their index tabs above the cover: on the right beside the terminal, trace and
-ledger, and at the centre of the network and the suminagashi (each manifest's
-`layout`). Drag any sheet to lift and bend it; release to let it drift, always
-within the window. Arrow keys move a focused sheet; Escape restores the dossier.
-Pick up an exposed sheet or Tab to it to bring it forward. The showcase arrives
-in layers: the environment first, then the three sheets dealt onto it.
+typewriter, and at the centre of the network and the suminagashi (each
+manifest's `layout`). Drag any sheet to lift and bend it; release to let it
+drift, always within the window. Arrow keys move a focused sheet; Escape
+restores the dossier. Pick up an exposed sheet or Tab to it to bring it
+forward. The showcase arrives in layers: the environment first, then the three
+sheets dealt onto it, or, for the typewriter, fed up out of its platen one at a
+time; a page opened in the background holds them until it is seen.
 Scrolling moves through the five essays in pinned segments; each crossing
 sweeps the sheets off the way the page travels, changes the room and deals the
 next essay's sheets (instantly under reduced motion; below 610px of viewport
@@ -48,11 +50,13 @@ available to assistive technology.
 not traffic or word count alone, and records their key concepts against original
 passage IDs. Beneath the papers, each essay has its own live environment: five
 Claude Code sessions beside Flow's cards (Cowork); Vision and Reality marbling
-one water in suminagashi (Qubit Teams); and a large neural network, drawn as a
+one water in suminagashi (Qubit Teams); a large neural network, drawn as a
 printed construction diagram, turning away nearly every token and draft until a
-person reshapes the inputs and one line is kept (AI Slop). Surface/Substrate and
-Future Designers keep their earlier typographic placeholders until references
-arrive. These are illustrations, not recordings: nothing executes commands,
+person reshapes the inputs and one line is kept (AI Slop); and a clean, retro
+typewriter that feeds the essay's sheets up out of its platen, keys rattling,
+then types a letter from the essay key by key (Future Designers).
+Surface/Substrate keeps its earlier typographic placeholder until its reference
+arrives. These are illustrations, not recordings: nothing executes commands,
 contacts a model or makes a network request. There is
 no alternate view: the same original-art cover, diagram and passage stay visible,
 with their existing interactions. Concept source links are also
@@ -60,17 +64,19 @@ available in the keyboard-accessible notes panel. Lighting direction drives the
 sheets' shading, shadows and clip highlight.
 
 Each `site/environments/<id>/` holds a version-4 `environment.json` naming its
-kind (`terminal`, `trace`, `ledger`, `suminagashi` or `network`), the
+kind (`terminal`, `trace`, `typewriter`, `suminagashi` or `network`), the
 source-linked `diagram.svg` and a `program.js`. The shared engine,
 `site/live-environment.js`, mounts a program on a seeded, pausable clock: composed
 programs build DOM on a `setTimeout` clock, and painted programs draw one
-full-bleed canvas (WebGL2 or 2D) on animation frames, aware of where the papers
-rest. A program must be a self-contained default export under 32 KB, with no
+canvas (WebGL2 or 2D) on animation frames, aware of where the papers rest. A
+program may name a `source()`, the slot its environment hands sheets out of;
+the papers are then fed up through it instead of dealt in. A program must be a
+self-contained default export under 32 KB, with no
 imports, `fetch`, `eval`, `new Function` or `innerHTML`; the build rejects
 anything else. Everything stops while the tab is hidden or the stage is scrolled
 away. Reduced motion shows one still, deterministic moment; under forced colors,
-when a program fails to load, or without WebGL2 for the suminagashi, the
-numbered key concepts show instead; print omits the layer.
+when a program fails to load, or without WebGL2 for the suminagashi or the
+typewriter, the numbered key concepts show instead; print omits the layer.
 
 All twenty essays remain in the archive, with complete passage search, filters
 and compact mode. The

@@ -7,7 +7,7 @@ from html import escape
 
 from reading_guide import read_json
 
-KINDS = ("terminal", "trace", "ledger", "suminagashi", "network")
+KINDS = ("terminal", "trace", "typewriter", "suminagashi", "network")
 PALETTE = ("background", "ink", "muted", "rule", "dock", "diagramPaper", "pencil")
 COLOR_PROPERTIES = {
     "background": "--environment-background", "ink": "--environment-ink",

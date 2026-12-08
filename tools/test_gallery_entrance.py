@@ -566,12 +566,47 @@ def main():
         assert failed.locator("[data-live-environment]").get_attribute("data-live-kind") == kinds[1]
         evidence["assetRecovery"] = True
         failure.close()
+        # Out of sight the desk keeps the rooms' clock. A link opened in the background holds its sheets until the
+        # reader looks, then deals them once the room has been seen; sheets hidden mid-flight resume where they were.
+        hide = "Object.defineProperty(document, 'hidden', {configurable: true, value: true})"
+        show = "delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); Math.round(performance.now())"
+        now_phase = "document.querySelector('[data-paper-study]')?.dataset.paperPhase"
+        link = args.url + "/?essay=" + rows[kinds.index("typewriter")]["slug"]
+        unseen = browser.new_context(viewport={"width": 1440, "height": 1000})
+        unseen.add_init_script(PHASES)
+        background = unseen.new_page()
+        background.on("pageerror", lambda error: errors.append(str(error)))
+        background.add_init_script(hide)
+        background.goto(link, wait_until="networkidle")
+        background.wait_for_selector("[data-paper-ready]")
+        background.wait_for_timeout(1500)
+        steps = phases(background)
+        assert [step["phase"] for step in steps] == ["away", "wait"] and steps[1]["environment"] == curated[kinds.index("typewriter")]["environment"], steps
+        shown = background.evaluate(show)
+        ready(background)
+        steps = phases(background)
+        assert [step["phase"] for step in steps] == ["in", "rest"] and steps[0]["t"] - shown >= 600, steps
+        background.close()
+        flying = unseen.new_page()
+        flying.on("pageerror", lambda error: errors.append(str(error)))
+        flying.goto(link)
+        flying.wait_for_function(f"{now_phase} === 'in'")
+        flying.wait_for_timeout(300)
+        flying.evaluate(hide + "; document.dispatchEvent(new Event('visibilitychange'))")
+        flying.wait_for_timeout(3000)
+        assert flying.evaluate(now_phase) == "in"
+        flying.evaluate(show)
+        flying.wait_for_timeout(400)
+        assert flying.evaluate(now_phase) == "in"
+        ready(flying)
+        evidence["outOfSight"] = True
+        unseen.close()
         browser.close()
     assert not errors, errors
     evidence.update(drag=True, inertia=True, edgeStaysPut=True, reset=True, keyboard=True,
                     deepLinks=True, back=True, reducedMotion=True, print=True, errors=errors)
     (args.output / "acceptance.json").write_text(json.dumps(evidence, indent=2) + "\n")
-    print("PASS: constant papers above five live essay environments (composed and painted), introduced in scroll segments (room first, sheets dealt after; swept and dealt by scroll direction; a fling is one transition); eight widths, every environment advancing and visibly moving beside quiet papers, held and resumed, offscreen pause, still reduced environments, independent paper interaction, source links, keyboard, history, deep links, native/WebGL/program fallbacks and print.")
+    print("PASS: constant papers above five live essay environments (composed and painted), introduced in scroll segments (room first, sheets dealt after; swept and dealt by scroll direction; a fling is one transition); eight widths, every environment advancing and visibly moving beside quiet papers, held and resumed, offscreen pause, sheets held out of sight, still reduced environments, independent paper interaction, source links, keyboard, history, deep links, native/WebGL/program fallbacks and print.")
 
 
 if __name__ == "__main__":

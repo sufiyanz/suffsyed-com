@@ -30,7 +30,7 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(len(before), 20)
         self.assertEqual(len({row["environment"]["id"] for row in self.selected}), 5)
         self.assertEqual([row["environment"]["kind"] for row in self.selected],
-                         ["terminal", "trace", "ledger", "suminagashi", "network"])
+                         ["terminal", "trace", "typewriter", "suminagashi", "network"])
         self.assertEqual(self.selected[0]["slug"], "how-i-invented-claude-cowork-before-anthropic")
         self.assertEqual(len({row["environment"]["diagram"] for row in self.selected}), 5)
         self.assertEqual(len({row["environment"]["program"] for row in self.selected}), 5)
