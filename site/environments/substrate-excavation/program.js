@@ -147,10 +147,9 @@ void main() {
   }
 }`;
 
-const FRAGMENT = `${HEAD}uniform vec4 uR[3], uG[3];
-uniform sampler2D uA, uB, uU, uD;
+const FRAGMENT = `${HEAD}uniform sampler2D uA, uB, uU, uD;
 out vec4 o;
-const vec3 DEEP = vec3(.002, .014, .05), PAPER = vec3(.8671, .8513, .7742);
+const vec3 DEEP = vec3(.002, .014, .05);
 const vec4 WAVES[4] = vec4[4](vec4(3.1, 1.2, .6, 0), vec4(-1.6, 3, .75, 1.7), vec4(.9, -3.6, .5, 4), vec4(3.8, 2.6, .9, 2.6)),
   SNOW[3] = vec4[3](vec4(34, .5, 28, 6), vec4(60, .8, 14, 9), vec4(110, 1.4, 6, 14));
 float T, px;
@@ -168,23 +167,13 @@ float caustic(vec3 x) {
   H *= min(d, 6.) * .25;
   return mix(1. / max(abs((1. - H.x) * (1. - H.y) - H.z * H.z), .45), 1., smoothstep(6., 16., d));
 }
-// The waterline: a slow swell, rings where a page left the sea, held straight where one rises.
-float wob(float x, float pierce) {
-  float w = 1.4 * sin(.013 * x + .7 * T) + .7 * sin(.029 * x - 1.13 * T + 1.) + .4 * sin(.061 * x + 1.9 * T);
-  for (int i = 0; i < 3; i++) {
-    vec4 R = uR[i];
-    float a = T - R.z, d = max(abs(x - R.x) - R.y, 0.) - 65. * a;
-    if (R.w > 0. && a > 0.) w += 2.2 * R.w * exp(-.8 * a) * sin(.25 * d) * exp(-d * d / 1600.);
-  }
-  float e = abs(x - uM.y) - uM.z;
-  return w * mix(1., smoothstep(0., 30., e), uM.w) - 2.5 * pierce * exp(-e * e / 9.);
-}
+// The waterline: a slow swell.
+float wob(float x) { return 1.4 * sin(.013 * x + .7 * T) + .7 * sin(.029 * x - 1.13 * T + 1.) + .4 * sin(.061 * x + 1.9 * T); }
 void main() {
   T = uV.w; px = uV.x;
   ivec2 ip = ivec2(gl_FragCoord.xy);
   vec2 p = vec2(gl_FragCoord.x * px, uV.z - gl_FragCoord.y * uV.y);
-  float cx = uC.x, cy = uC.y, f = uC.z, wl = cy + uM.x, pierce = max(max(uG[0].w, uG[1].w), uG[2].w),
-    yl = wl + wob(p.x, pierce), dy = p.y - yl;
+  float cx = uC.x, cy = uC.y, f = uC.z, yl = cy + uM.x + wob(p.x), dy = p.y - yl;
   vec3 rd = normalize(vec3((p.x - cx) / f, (cy - p.y) / f, 1)), col;
   if (dy < 0.) {
     // Above: ivory sky, then the far sea glazed with sky and berg, each wave fading before it is too fine to draw.
@@ -199,11 +188,6 @@ void main() {
       vec4 Rf = texture(uB, (gl_FragCoord.xy - vec2(0, 2. * f * g.y / uV.y)) / vec2(textureSize(uB, 0)));
       if (Rf.a > .004) sky = mix(sky, Rf.rgb * Rf.rgb / (Rf.a * Rf.a) * .92, Rf.a);
       col = mix(vec3(.006, .07, .2), sky, .02 + .98 * pow(1. - abs(dot(rd, nw)), 5.));
-      for (int i = 0; i < 3; i++) {
-        vec4 R = uR[i];
-        float a = T - R.z, e = length(vec2(max(abs(p.x - R.x) - R.y, 0.), (p.y - wl) / .22)) - 65. * a;
-        if (R.w > 0. && a > 0.) col *= 1. + .06 * R.w * exp(-.6 * a) * sin(.3 * e) * exp(-e * e / 900.);
-      }
     }
     vec4 A = texelFetch(uA, ip, 0);
     col = mix(col, A.rgb * A.rgb, A.a);
@@ -227,12 +211,6 @@ void main() {
       vec3 h = hash(vec3(id, float(i)));
       vec2 d = q - (id + .2 + .6 * h.xy) * s.x - vec2(4. * sin(.5 * T + 6.3 * h.z), 0);
       if (h.z < .55) col = mix(col, vec3(.85, .93, 1), (.2 + .25 * h.y) * exp(-dot(d, d) / (s.y * s.y + .3 * px * px)) * smoothstep(0., 30., dy));
-    }
-    for (int i = 0; i < 3; i++) {
-      vec4 G = uG[i];
-      float xs = p.x + 1.2 * sin(.05 * p.y + 2. * T) - uM.y,
-        a = G.z * sat((uM.z - abs(xs)) / px + .5) * sat((p.y - max(G.x, yl)) / px + .5) * sat((G.y - p.y) / px + .5);
-      if (a > 0.) col = mix(col, mix(PAPER * vec3(.78, .9, 1) * (.75 + .35 * caustic(ro + 10. * rd / rd.z)), w, 1. - exp(-dy / 140.)), a);
     }
   }
   // The meniscus: a bright lip above a dark line.
@@ -395,7 +373,7 @@ export default function waterline(s) {
   }
   function build() {
     [ice, it] = compile(VERTEX, BAKE, ["uV", "uC", "uM", "uP"]);
-    [sea, at] = compile(VERTEX, FRAGMENT, ["uV", "uC", "uM", "uR", "uG", "uA", "uB", "uU", "uD"]);
+    [sea, at] = compile(VERTEX, FRAGMENT, ["uV", "uC", "uM", "uA", "uB", "uU", "uD"]);
     [swim, ft] = compile(FISHV, FISHF, ["uV", "uC", "uM", "uW", "uU", "uD"]);
     gl.useProgram(ice); gl.uniform4fv(it.uP, PLANES);
     vao = gl.createVertexArray(); fbo = gl.createFramebuffer(); fvao = gl.createVertexArray(); fbuf = gl.createBuffer();
@@ -417,39 +395,23 @@ export default function waterline(s) {
   catch (error) { gl.getExtension("WEBGL_lose_context")?.loseContext(); canvas.remove(); throw error; }
 
   const live = !s.reduced;
-  let W = 1, H = 1, narrow = false, cx = 0, cy = 0, f = 1, m = 40, line = 0, sw = 0, slotX = -1e4, ok = false, camX = 0, big = 0, st = 0;
-  // The horizon sits high so three quarters of the berg hang in the water, ending short of where the papers surface.
+  let W = 1, H = 1, narrow = false, cx = 0, cy = 0, f = 1, m = 40, line = 0, camX = 0, st = 0, T = 0;
+  // The horizon sits high so three quarters of the berg hang in the water, ending short of the papers.
   function measure() {
     ({width: W, height: H} = s.size());
     narrow = W <= 700; cx = W / 2; cy = (narrow ? .17 : .225) * H; f = Math.max(.55 * W, .6 * H);
     m = Math.min(56, Math.max(30, .055 * H)); line = cy + m; st = .3 * Math.max(0, 2 * f / W - 1.1);
-    let fan = W, tall = 1; big = 0;
+    let fan = W, tall = 1, big = 0;
     for (const q of s.geometry()?.sheets || []) {
       if (!(q.width > 0)) continue;
       fan = Math.min(fan, q.x - (Math.abs(Math.cos(q.angle)) * q.width + Math.abs(Math.sin(q.angle)) * q.height) / 2);
       big = Math.max(big, q.width); tall = Math.max(tall, q.height / q.width);
     }
-    sw = Math.min(.45 * big, (line - 24) / tall); slotX = fan - sw / 2 - 48;
-    ok = !narrow && big > 0 && slotX - sw / 2 > .3 * W;
-    camX = narrow ? -11 : .5 - (Math.min(.5 * W, ok ? slotX - sw / 2 - 28 : W) - W / 2) * 32 / f;
+    const clear = fan - Math.min(.45 * big, (line - 24) / tall) - 48;
+    camX = narrow ? -11 : .5 - (Math.min(.5 * W, big > 0 && clear > .3 * W ? clear - 28 : W) - W / 2) * 32 / f;
   }
   measure();
-  // The papers' clock stops while the page is hidden, so a rising page and its ghost stay in step.
-  let unseen = 0, hiddenAt = document.hidden ? performance.now() : null;
-  const lib = (time = performance.now()) => (hiddenAt ?? time) - unseen;
-  const onVisibility = () => {
-    if (document.hidden) { if (hiddenAt == null) hiddenAt = performance.now(); }
-    else { if (hiddenAt != null) unseen += performance.now() - hiddenAt; hiddenAt = null; }
-  };
-  document.addEventListener("visibilitychange", onVisibility);
-  let feeds = [], dealt = 0, ended = -1e9, busy = 0, straight = 0, T = 0;
-  s.on("deal", detail => {
-    feeds = (detail?.feeds || []).map(feed => ({...feed, done: false}));
-    dealt = lib(); ended = feeds.length ? Infinity : -1e9;
-    busy = performance.now() + Math.max(0, ...feeds.map(feed => feed.delay + feed.rise)) + 3860;
-  });
 
-  const G = new Float32Array(12), R = new Float32Array(12);
   // Where a group is: on its way, carried from the view into the water and bent around the berg.
   function spot(g, tau) {
     const [, , , , period, off, , roam] = SCHOOLS[g], u = (tau + off) / period, c = Math.floor(u), s = u - c, k = 1 - s, P = way(g, c),
@@ -469,22 +431,6 @@ export default function waterline(s) {
   let was = 0;
   function pose(now) {
     T = now / 1000;
-    const time = lib(document.timeline?.currentTime ?? performance.now());
-    // Each page is a pale ghost beneath the slot until it breaks the surface; leaving, it sets rings spreading.
-    G.fill(0);
-    let rising = false;
-    const g = big ? 8 * sw / big : 8;
-    feeds.forEach((feed, i) => {
-      if (feed.done) return;
-      const t = time - dealt - feed.delay, h = sw * feed.ratio;
-      if (t >= feed.rise) { feed.done = true; R.copyWithin(0, 4); R.set([slotX, sw / 2, T, 1], 8); if (feeds.every(other => other.done)) ended = time; return; }
-      rising = true;
-      const pre = Math.min(feed.delay, 900);
-      const bottom = t < 0 ? line + g + h + 1.2 * h * (pre > 0 ? 1 - smooth((t + pre) / pre) : 0) : line + (h + g) * (1 - smooth(t / feed.rise));
-      const top = bottom - h;
-      G.set([top, bottom, smooth((time - dealt) / 300), clamp1((line - top) / 6) * clamp1((bottom - line) / 6)], 4 * i);
-    });
-    straight = rising ? smooth((time - dealt) / 150) : 1 - smooth((time - ended) / 600);
     // Each faces where it goes; its tail beats once per .7 lengths swum, up to its fastest, and less widely when slow. Far
     // ones are drawn first.
     const list = [], dt = Math.min(.1, Math.max(0, T - was));
@@ -523,8 +469,7 @@ export default function waterline(s) {
     if (key !== carved) { carve(w, h); carved = key; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
     gl.useProgram(sea);
-    gl.uniform4f(at.uV, W / w, H / h, H, T); gl.uniform4f(at.uC, cx, cy, f, camX); gl.uniform4f(at.uM, m, ok ? slotX : -1e4, sw / 2, straight);
-    gl.uniform4fv(at.uR, R); gl.uniform4fv(at.uG, G);
+    gl.uniform4f(at.uV, W / w, H / h, H, T); gl.uniform4f(at.uC, cx, cy, f, camX); gl.uniform4f(at.uM, m, 0, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (!nf) return;
     gl.useProgram(swim); gl.bindVertexArray(fvao); gl.bindBuffer(gl.ARRAY_BUFFER, fbuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, FI, 0, 12 * nf);
@@ -532,7 +477,7 @@ export default function waterline(s) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nf);
   }
-  // Thirty frames a second, full rate while papers surface; slow frames lower the resolution.
+  // Thirty frames a second; slow frames lower the resolution.
   function paint(now) {
     if (lost) return;
     const time = performance.now(), gap = time - prev;
@@ -542,7 +487,7 @@ export default function waterline(s) {
       else if (gap < 40) { slow = 0; if (++fast >= 600 && scale < 1) { scale = Math.min(1, scale / .85); fast = 0; } }
     }
     drew = false;
-    if (live && time - last < (time < busy ? 15 : 30)) return;
+    if (live && time - last < 30) return;
     pose(now); draw(); last = time; drew = true;
   }
   s.frame(paint);
@@ -553,10 +498,7 @@ export default function waterline(s) {
   canvas.addEventListener("webglcontextrestored", onRestored);
   return {
     prefill: 0, snapshot: 24000,
-    // Where the papers surface, in host pixels: the waterline beside the berg and a sheet's width. They rise slowly.
-    source() { measure(); return ok ? {x: slotX, y: line, width: sw, rise: 1000, gap: 1100} : null; },
     dispose() {
-      document.removeEventListener("visibilitychange", onVisibility);
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
       if (!gl.isContextLost()) {

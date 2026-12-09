@@ -175,7 +175,7 @@ def essay_page(row, rows, guide, series, published=None):
 <header class="essay-head">
 <div class="essay-kicker label"><a href="/futurememo/">future(memo)</a><span>Essay {row["no"]:02d} / {esc(row["theme"])}</span><span>{row["words"]:,} words · About {row["minutes"]} min</span></div>
 <h1>{esc(row["title"])}</h1>
-<div class="head-foot"><span>By Suff Syed</span><a class="text-link reading-action" href="#essay-body">Begin reading <span aria-hidden="true">↓</span></a></div>
+<div class="head-foot"><a class="text-link reading-action" href="#essay-body">Begin reading <span aria-hidden="true">↓</span></a></div>
 {render_context(series, row["slug"])}
 </header>
 <figure class="essay-artwork" style="--art-width:{cover_width}px;--art-ratio:{cover_ratio:.8f}"><a href="{lead}" class="artwork-link" data-artwork data-caption="Original cover illustration for {esc(row["title"])}. {esc(row["coverAlt"])} Shown without cropping.">{image(lead, row["coverAlt"], False, f"(max-width: 700px) min(calc(100vw - 64px), {390 * cover_ratio:.2f}px), {min(640, 390 * cover_ratio, cover_width):.2f}px")}</a><figcaption><span>Original essay artwork</span><a href="{lead}" data-artwork data-caption="Original cover illustration for {esc(row["title"])}. {esc(row["coverAlt"])}">View the whole image ↗</a></figcaption></figure>

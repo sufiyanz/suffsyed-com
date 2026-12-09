@@ -66,7 +66,7 @@ def render_library(rows, image, description=None):
 <figure class="note-cover">{image(lead["cover"], lead["coverAlt"], lazy=False, sizes="(max-width: 700px) 220px, 320px")}
 <figcaption>Original essay illustration</figcaption></figure>
 <p class="note-abstract" data-note-description>{escape(lead["description"])}</p>
-<div class="note-paper-foot"><span>Suff Syed</span><span data-note-time>{lead["minutes"]} min read</span></div>
+<div class="note-paper-foot"><span data-note-time>{lead["minutes"]} min read</span></div>
 </article>
 <article class="note-paper note-paper--diagram" data-paper-native data-sheet="diagram">
 <div class="note-paper-top"><span>Conceptual study</span><span>02 / Diagram</span></div>

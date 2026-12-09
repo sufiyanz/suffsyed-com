@@ -39,8 +39,8 @@ overlap the environment a little. Drag any sheet to lift and bend it; release to
 drift, always within the window. Arrow keys move a focused sheet; Escape
 restores the arrangement. Pick up an exposed sheet or Tab to it to bring it
 forward. The showcase arrives in layers: the environment first, then the three
-sheets dealt onto it, or, for the typewriter, fed up out of its platen one at a
-time; a page opened in the background holds them until it is seen.
+sheets dealt onto it; a page opened in the background holds them until it is
+seen.
 Scrolling moves through the five essays in pinned segments; each crossing
 sweeps the sheets off the way the page travels, changes the room and deals the
 next essay's sheets (instantly under reduced motion; below 610px of viewport
@@ -57,12 +57,11 @@ Claude Code sessions beside Flow's cards (Cowork); Vision and Reality marbling
 one water in suminagashi (Qubit Teams); a large neural network, drawn as a
 printed construction diagram, turning away nearly every token and draft until a
 person reshapes the inputs and one line is kept (AI Slop); a clean, retro
-typewriter that feeds the essay's sheets up out of its platen, keys rattling,
-then types a letter from the essay key by key (Future Designers); and an
-iceberg in a calm, deep blue sea, three quarters of it below the waterline,
-with fish and a pair of belugas passing near and far and the essay's sheets
-surfacing beside it (Surface/Substrate). These are illustrations, not
-recordings: nothing executes commands,
+typewriter that types a letter from the essay key by key (Future Designers);
+and an iceberg in a calm, deep blue sea, three quarters of it below the
+waterline, with fish and a pair of belugas passing near and far
+(Surface/Substrate). These are illustrations, not recordings: nothing executes
+commands,
 contacts a model or makes a network request. There is
 no alternate view: the same original-art cover, diagram and passage stay visible,
 with their existing interactions. Concept source links are also
@@ -75,9 +74,7 @@ source-linked `diagram.svg` and a `program.js`. The shared engine,
 `site/live-environment.js`, mounts a program on a seeded, pausable clock: composed
 programs build DOM on a `setTimeout` clock, and painted programs draw one
 canvas (WebGL2 or 2D) on animation frames, aware of where the papers rest. A
-program may name a `source()`, the slot its environment hands sheets out of;
-the papers are then fed up through it instead of dealt in. A program must be a
-self-contained default export under 32 KB, with no
+program must be a self-contained default export under 32 KB, with no
 imports, `fetch`, `eval`, `new Function` or `innerHTML`; the build rejects
 anything else. Everything stops while the tab is hidden or the stage is scrolled
 away. Reduced motion shows one still, deterministic moment; under forced colors,

@@ -151,7 +151,6 @@ body:not(.js) .archive-tools { display: none !important; }
 .essay-head .dek { max-width: 960px; font: 400 25px/1.45 var(--sans); color: var(--cp-text-muted); }
 .head-foot { display: flex; gap: 32px; align-items: center; font: 500 17px/1.4 var(--sans); margin-top: 26px; }
 .head-foot a { min-height: 44px; padding-block: 10px; }
-.head-foot span { margin-right: auto; }
 .essay-artwork { margin: 12px 0 50px; }
 .essay-artwork > a { display: block; background: var(--cp-figure); }
 .essay-artwork img { width: 100%; max-height: 690px; object-fit: contain; }
@@ -375,7 +374,6 @@ dialog::backdrop { background: var(--cp-overlay); }
   .essay-head h1 { font-size: 44px; margin-top: 27px; }
   .essay-head .dek { font-size: 22px; }
   .head-foot { flex-wrap: wrap; gap: 15px; margin-top: 23px; }
-  .head-foot span { flex-basis: 100%; }
   .essay-artwork { margin-top: 0; margin-bottom: 28px; }
   .essay-artwork figcaption { font-size: 14px; gap: 15px; }
   .reading-intro { grid-template-columns: 1fr; gap: 20px; padding: 22px 0; }

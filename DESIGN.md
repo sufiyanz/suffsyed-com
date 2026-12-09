@@ -39,13 +39,12 @@ supplies. None claims to be a real product, transcript, model or measurement.
 - **Studio of one** (Future Designers, `typewriter`): a clean, retro portable
   typewriter in soft slate at the foot of an apricot desk, the one warm room
   among cool ones, raymarched in one WebGL2 pass under a single broad softbox:
-  wide penumbras, dim highlights and no glints. It feeds the essay's three
-  sheets up out of its platen, keys rattling and the platen turning, then types
-  a letter in the essay's own words, key by key: each page opens in red from the
-  two-colour ribbon, typebars swing up to strike, the carriage escapes a step at
-  a time and the return lever throws it back a line. On short windows the
-  machine shrinks, so a sheet standing clear of the bail never rises out of the
-  stage.
+  wide penumbras, dim highlights and no glints. Once the room has settled it
+  types a letter in the essay's own words, key by key: each page opens in red
+  from the two-colour ribbon, typebars swing up to strike, the carriage escapes
+  a step at a time and the return lever throws it back a line. On short windows
+  the machine shrinks, so a finished page of the letter, standing clear of the
+  bail, never rises out of the stage.
 - **Below the waterline** (Surface/Substrate, `waterline`): a faceted iceberg in
   a calm, deep blue sea, seen over and under the surface. The horizon sits high,
   so three quarters of the berg hang in the water, as they would: its tip crisp
@@ -70,8 +69,8 @@ rest on the right as its artifact (`anchorX` .76): a dossier leaning a little to
 the right, the diagram and notes showing their index-tab headers (`02 /
 DIAGRAM`, `03 / NOTES`) above the cover, and the terminal drops Flow's column so
 only the sessions remain. Beside the berg (`anchorX` .77) the cover sits highest
-and the diagram and notes step down beneath it like strata, over the open water
-the sheets surface from. Above the typewriter, which stands at the lower left,
+and the diagram and notes step down beneath it like strata, over open water.
+Above the typewriter, which stands at the lower left,
 they lie as a loose pile on the right (`anchorX` .77): the notes tilted above the
 cover, the diagram slanting out to its right. In the suminagashi they open into
 a wide triptych at the centre (`anchorX` .5), the passage and diagram turned out
@@ -117,22 +116,9 @@ introduction below. Every other page keeps its natural-flow masthead.
 
 The showcase arrives in layers. On load the room comes first: the environment
 appears alone, and 650ms later the three sheets are dealt onto it from below,
-notes, diagram, then the cover, each laid down with a little bend. An
-environment with a slot hands its sheets in instead. The typewriter feeds them
-up out of its platen in the same order, 700ms apart, while its keys rattle and
-the platen turns: each rises out of the bail, unseen below it, then lifts away
-in an arc that never passes beneath the masthead and is laid down on the
-dossier; once the last has risen, the machine begins to type. The waterline
-surfaces them from the sea between the berg and the dossier, more slowly (each
-takes a second to rise, 1.1s behind the last): the swell lies flat where a sheet
-rises and rings out where it left. In narrow windows, where the berg stands at
-the centre, or where no room is left beside the dossier, its sheets are dealt as
-elsewhere. Sheets in hand
-draw above those at rest, in the order they were handed in where the dossier
-covers the slot (as on phones) and otherwise in depth order, so one lifting
-away passes in front of the next. A sheet still rising when the reader moves on
-sinks back into the machine; under reduced motion the sheets simply rest.
-Nothing is dealt to a page out of sight: a room opened in a background tab holds
+notes, diagram, then the cover, each laid down with a little bend. Every room
+receives its sheets the same way, appearing on it rather than out of it; under
+reduced motion the sheets simply rest. Nothing is dealt to a page out of sight: a room opened in a background tab holds
 its sheets until it is first seen, waits 650ms as on arrival, then deals them.
 Flights keep the rooms' clock, which stands still while the page is hidden, so a
 sheet caught in the air resumes where it was, in step with its room.
@@ -177,14 +163,7 @@ programs (`suminagashi`, `typewriter` and `waterline` on WebGL2, `network` on a
 `stage.frame(fn)` on `requestAnimationFrame`. `stage.size()` caps the pixel ratio
 at 1.5 and `stage.geometry()` reports where the papers rest, so painted marks can
 work around them; every painted program lowers its resolution on slow frames,
-and lifting a sheet sends a `lift` signal. A program that hands the sheets in
-returns its slot from `source()` (`{x, y, width}` in host pixels: the line the
-sheets leave through, and a sheet's width seen there, with an optional `rise`
-and `gap` in milliseconds to set its own pace) or `null` while it is busy. The conductor then holds the sheets inside the slot, sends `deal` with
-`{feeds: [{delay, rise, ratio}]}` so the program can turn its platen as each
-rises, and the paper renderer discards each sheet below the line (`uClip`) and
-draws sheets in hand in a depth band above the dossier (`uLayer`). Hidden tabs,
-`pagehide`, print and scrolling the stage away pause every program
+and lifting a sheet sends a `lift` signal. Hidden tabs, `pagehide`, print and scrolling the stage away pause every program
 (`data-live-paused`). Each version-4 manifest names one of those five kinds and
 a `program.js`: a dependency-free default export of at most 32 KB. Imports,
 `fetch`, `eval`, `new Function` and `innerHTML` fail the build.
@@ -208,8 +187,7 @@ safety, and `test_site.py` checks the decorative home markup and exact preloads.
 composed or painted, advances and visibly moves while the resting papers draw
 nothing, pauses offscreen and resumes, and holds one unmoving reduced-motion
 frame. It checks the layered arrival (room first, sheets dealt after), that
-segments sweep and deal by scroll direction (the waterline surfaces its sheets
-from its slot instead), and that a fling is one
+segments sweep and deal by scroll direction, and that a fling is one
 transition. It also covers print, forced colors, no JavaScript, an unavailable
 module, the no-WebGL path (the suminagashi, the typewriter and the waterline
 fall back), an

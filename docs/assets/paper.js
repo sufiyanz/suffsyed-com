@@ -227,24 +227,18 @@ export function createPaperRenderer(canvas, paper) {
   }
   const vertex = shader(gl.VERTEX_SHADER, `
     attribute vec3 aPosition; attribute vec3 aNormal; attribute vec2 aUV;
-    uniform vec2 uView; uniform float uScroll; uniform float uLayer;
+    uniform vec2 uView; uniform float uScroll;
     varying vec3 vNormal; varying vec2 vUV;
     void main() {
       vec2 p = aPosition.xy - vec2(uView.x * .5, uScroll + uView.y * .5);
-      vec4 c = vec4(p.x * 2. / uView.x, -p.y * 2. / uView.y, -aPosition.z / 700., 1. - aPosition.z / 1000.);
-      // A sheet being handed in by the environment is drawn above every resting sheet, in a band set by its layer
-      // and in depth order within it.
-      c.z = mix(c.z, .02 * c.z - (.8 + .05 * uLayer) * c.w, min(uLayer, 1.));
-      gl_Position = c;
+      gl_Position = vec4(p.x * 2. / uView.x, -p.y * 2. / uView.y, -aPosition.z / 700., 1. - aPosition.z / 1000.);
       vNormal = aNormal; vUV = aUV;
     }`);
   const fragment = shader(gl.FRAGMENT_SHADER, `
     precision mediump float;
-    uniform sampler2D uPaper; uniform vec3 uBack; uniform vec3 uLight; uniform float uAmbient; uniform float uClip;
+    uniform sampler2D uPaper; uniform vec3 uBack; uniform vec3 uLight; uniform float uAmbient;
     varying vec3 vNormal; varying vec2 vUV;
     void main() {
-      // Below the clip line the sheet is still inside the environment that is handing it in.
-      if (gl_FragCoord.y < uClip) discard;
       vec3 normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
       vec3 ink = gl_FrontFacing ? texture2D(uPaper, vUV).rgb : uBack;
       float light = uAmbient + (1. - uAmbient) * max(dot(normal, normalize(uLight)), 0.);
@@ -268,7 +262,6 @@ export function createPaperRenderer(canvas, paper) {
   gl.enable(gl.DEPTH_TEST);
   const view = gl.getUniformLocation(program, "uView"), scroll = gl.getUniformLocation(program, "uScroll"), back = gl.getUniformLocation(program, "uBack");
   const light = gl.getUniformLocation(program, "uLight"), ambient = gl.getUniformLocation(program, "uAmbient");
-  const clipLine = gl.getUniformLocation(program, "uClip"), layer = gl.getUniformLocation(program, "uLayer");
   return {
     texture(key, source, color) {
       if (!textures.has(key)) textures.set(key, {texture: gl.createTexture(), color: []});
@@ -296,9 +289,6 @@ export function createPaperRenderer(canvas, paper) {
         const entry = textures.get(sheet.kind);
         gl.bindTexture(gl.TEXTURE_2D, entry.texture);
         gl.uniform3fv(back, entry.color);
-        // sheet.clip is a page-space line; fragments below it are discarded.
-        gl.uniform1f(clipLine, sheet.clip == null ? -1 : height - (sheet.clip - model.view.scroll) * height / model.view.height);
-        gl.uniform1f(layer, sheet.layer || 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.model.vertices);
         gl.drawElements(gl.TRIANGLES, sheet.model.indices.length, gl.UNSIGNED_SHORT, 0);

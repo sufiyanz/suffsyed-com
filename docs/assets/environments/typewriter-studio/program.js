@@ -1,5 +1,5 @@
 // A studio of one beneath "How future designers will win": a clean, retro typewriter, raymarched in a single pass.
-// The essay's papers rise out of its platen; then it types a letter from the essay, key by key, line by line.
+// It types a letter from the essay, key by key, line by line.
 const VERTEX = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0, 1); }`;
 
@@ -297,7 +297,7 @@ export default function typewriter(s) {
   measure();
 
   const live = !s.reduced, T = {}, hits = [], CAR = new Float32Array(4), P = new Float32Array(4), K = new Float32Array(12), B = new Float32Array(12), shown = new Float32Array(32);
-  let line = 0, col = 0, turn0 = 0, spins = [], mode = "idle", flurry = null;
+  let line = 0, col = 0, turn0 = 0;
   let dirty = true, scale = 1, slow = 0, fast = 0, last = 0, prev = 0, drew = false;
   const val = (name, now = s.now) => { const w = T[name]; return w ? w.a + (w.b - w.a) * w.e((now - w.t) / w.d) : 0; };
   const go = (name, b, d, e = smooth) => { T[name] = {a: val(name), b, t: s.now, d, e}; };
@@ -307,7 +307,8 @@ export default function typewriter(s) {
   function pose(now) {
     for (let i = hits.length; i--;) if (now - hits[i].t > 700) hits.splice(i, 1);
     K.fill(0); K[0] = K[4] = K[8] = -1; B.fill(0); B[3] = B[7] = B[11] = -1;
-    let keys = 0, bars = 0, ribbon = 0, space = 0, turn = turn0 + val("Y", now) / .13;
+    let keys = 0, bars = 0, ribbon = 0, space = 0;
+    const turn = turn0 + val("Y", now) / .13;
     for (const h of hits) {
       const x = now - h.t, d = depth(x, h.hold);
       if (h.row > 3) space = Math.max(space, d * .7);
@@ -317,7 +318,6 @@ export default function typewriter(s) {
       B.set([Math.sin(th) * r, .5 + .358 * Math.sin(angle), -.32 + Math.cos(th) * r, h.bar], 4 * bars++);
       ribbon = Math.max(ribbon, (h.red ? .044 : .03) * smooth(1 - Math.abs(x - 48) / 60));
     }
-    for (const spin of spins) turn += spin.turn * smooth((now - spin.t) / spin.rise);
     CAR.set([val("X", now), val("lift", now), turn, val("lever", now)]);
     P.set([val("Y", now), val("vis", now), ribbon, space]);
   }
@@ -366,26 +366,8 @@ export default function typewriter(s) {
       go("Y", PH + .3, 700); go("vis", 0, 700); yield 900;
     }
   }
-  const begin = () => { if (mode !== "typing") { mode = "typing"; flurry?.stop(); s.spawn(typist); } };
-  s.spawn(function* () { yield 1500; if (mode === "idle") begin(); });
-  // The conductor feeds the essay's papers up through the platen; the keys rattle until the last has risen.
-  s.on("deal", detail => {
-    const feeds = detail?.feeds || [];
-    if (mode === "typing") return;
-    if (!feeds.length) return begin();
-    flurry?.stop(); mode = "feeding";
-    spins = feeds.map(feed => ({t: s.now + feed.delay, rise: feed.rise, turn: .84 * feed.ratio / .13}));
-    go("X", 0, 400); go("vis", 0, 200);
-    const end = s.now + Math.max(...feeds.map(feed => feed.delay + feed.rise));
-    flurry = s.spawn(function* () {
-      while (s.now < end) {
-        const row = 1 + Math.floor(s.random() * 3), column = Math.floor(s.random() * 11);
-        press(row, column, 0, 4 * column + 3 - row);
-        yield s.between(60, 110);
-      }
-      begin();
-    });
-  });
+  // The room settles before the typist sits down.
+  s.spawn(function* () { yield 1500; yield* typist(); });
 
   function draw() {
     const {ratio} = s.size(), w = Math.max(1, Math.round(Wc * ratio * scale)), h = Math.max(1, Math.round(Hc * ratio * scale));
@@ -430,12 +412,6 @@ export default function typewriter(s) {
   canvas.addEventListener("webglcontextrestored", onRestored);
   return {
     prefill: 0, snapshot: 60000,
-    // Where a sheet leaves the machine, in host pixels: the top of the paper bail, and the width of a sheet there.
-    source() {
-      if (mode === "typing") return null;
-      const [x, y, z] = proj(0, .97, -.338);
-      return {x, y, width: .84 * f / z};
-    },
     dispose() {
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);

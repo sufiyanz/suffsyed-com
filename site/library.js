@@ -52,8 +52,6 @@ const curves = {
 };
 // Each sheet keeps its own sideways line, so the three never travel as one block.
 const drift = {cover: 36, diagram: -26, notes: 14};
-// An environment that hands the sheets in: one every gap ms, each rising for rise ms and then flying to rest.
-const FEED = {gap: 700, rise: 520, fly: 860};
 
 async function initializeStudy(study) {
   if (study.hasAttribute("data-paper-ready")) return;
@@ -106,14 +104,14 @@ async function initializeStudy(study) {
     kind, native: study.querySelector(`[data-paper-native][data-sheet="${kind}"]`),
     grip: study.querySelector(`[data-paper-grip="${kind}"]`),
     shadow: study.querySelector(`[data-paper-shadow="${kind}"]`),
-    model: null, print: null, quiet: 0, awake: true, rest: null, restPrint: null, clip: null, feed: null, layer: 0,
+    model: null, print: null, quiet: 0, awake: true, rest: null, restPrint: null,
   }));
   const byKind = new Map(sheets.map(sheet => [sheet.kind, sheet]));
   let order = ["notes", "diagram", "cover"].map(kind => byKind.get(kind));
   let active = byKind.get("cover"), renderer = null, initialized = false;
   let selected = 0, requested = 0, frame = 0, previousTime = 0, accumulator = 0;
   // Flights keep the rooms' time: it stands still while the page is out of sight, so a sheet still in the air
-  // resumes where it was, in step with the environment that handed it in.
+  // resumes where it was.
   let unseen = 0, hiddenAt = document.hidden ? performance.now() : null;
   const clock = (time = performance.now()) => (hiddenAt ?? time) - unseen;
   let pointer = null, keyboardLift = false;
@@ -213,7 +211,7 @@ async function initializeStudy(study) {
       const [w, x, y, options] = place(sheet, width, slide);
       sheet.model = fitPaper(w, x, y, options, sheet.kind === "cover");
       sheet.native.style.width = `${sheet.model.width}px`; sheet.native.style.height = `${sheet.model.height}px`;
-      sheet.quiet = 0; sheet.awake = true; sheet.clip = sheet.feed = null; sheet.layer = 0;
+      sheet.quiet = 0; sheet.awake = true;
     }
     updateActiveSheet(); frameLive();
     for (const sheet of sheets) { sheet.rest = {...sheet.model.pose}; sheet.restPrint = footprint(sheet); }
@@ -311,13 +309,11 @@ async function initializeStudy(study) {
         Object.assign(sheet.native.style, {left: "0", top: "0", zIndex: 31 + rank,
           transform: `translate(${model.pose.x}px,${model.pose.y - view.scroll}px) translate(-50%,-50%) rotate(${angle}deg) scale(${model.width / 420})`});
       }
-      // A sheet being fed in carries its shadow under it, faint until it nears the desk, where the shadow lies at rest.
-      const z = Math.max(0, model.pose.z), feed = sheet.feed ?? 0, scale = mix(1, 1 / (1 - model.pose.z / 1000), feed);
-      const fall = (15 + z * .2) / lighting.direction[2];
+      const z = Math.max(0, model.pose.z), fall = (15 + z * .2) / lighting.direction[2];
       Object.assign(sheet.shadow.style, {
         width: `${model.width}px`, height: `${model.height}px`,
-        transform: `translate(${view.width / 2 + (model.pose.x - view.width / 2) * scale - model.width / 2 - lighting.direction[0] * fall}px,${view.height / 2 + (model.pose.y - view.scroll - view.height / 2) * scale - model.height / 2 - lighting.direction[1] * fall}px) rotate(${angle}deg) scale(${.98 * scale})`,
-        filter: `blur(${12 + z * .2}px)`, opacity: `${Math.max(.06, .15 - z * .0008) * shade * (1 - feed)}`,
+        transform: `translate(${model.pose.x - model.width / 2 - lighting.direction[0] * fall}px,${model.pose.y - view.scroll - model.height / 2 - lighting.direction[1] * fall}px) rotate(${angle}deg) scale(.98)`,
+        filter: `blur(${12 + z * .2}px)`, opacity: `${Math.max(.06, .15 - z * .0008) * shade}`,
       });
     }
   }
@@ -325,36 +321,12 @@ async function initializeStudy(study) {
   function fly(time) {
     let landed = false;
     for (const [sheet, flight] of flights) {
-      const {from, to} = flight, model = sheet.model;
-      let p = clamp((time - flight.start) / flight.duration, 0, 1);
-      if (flight.kind === "feed") {
-        // A fed sheet rises out of the environment's slot until its foot clears the line, lifts off towards the reader
-        // and lays itself down at rest. Positions are planned on screen; its depth sets the scale it is seen at.
-        const view = model.view, t = time - flight.start, cx = view.width / 2, cy = view.height / 2, half = model.height / 2;
-        const s0 = 1 / (1 - (model.baseZ + from.lift) / 1000), s1 = 1 / (1 - model.baseZ / 1000);
-        if (t < flight.rise) {
-          model.place(from.x, mix(from.y, view.scroll + cy + (flight.line - view.scroll - cy) / s0 - half, smooth(0, flight.rise, t)), from.angle, from.lift);
-          continue;
-        }
-        p = clamp((t - flight.rise) / FEED.fly, 0, 1);
-        const e = curves.home(p)[0], arc = Math.sin(Math.PI * p), s = Math.exp(mix(Math.log(s0), Math.log(s1), e) + .08 * arc);
-        // It lifts off in an arc, though never so high that its head slips beneath the masthead.
-        const y = mix(flight.line - view.scroll - half * s0 - cy, (to.y - view.scroll - cy) * s1, e);
-        const up = Math.min(40 * arc, Math.max(0, cy + y - half * s - flight.ceiling));
-        sheet.clip = null; sheet.feed = 1 - smooth(.2, 1, p);
-        model.bend = 10 * arc;
-        model.place(cx + mix((from.x - cx) * s0, (to.x - cx) * s1, e) / s, view.scroll + cy + (y - up) / s,
-          mix(from.angle, to.angle, e), 1000 * (1 - 1 / s) - model.baseZ);
-      } else {
-        const [along, down, rise, curl] = curves[flight.kind](p);
-        model.bend = mix(from.bend, to.bend, curl);
-        model.place(mix(from.x, to.x, along), mix(from.y, to.y, down), mix(from.angle, to.angle, along),
-          mix(from.lift, to.lift, rise) + (flight.kind === "home" ? 30 * Math.sin(Math.PI * p) : 0));
-      }
-      if (p === 1) {
-        flights.delete(sheet); sheet.quiet = 0; sheet.awake = true; landed = true;
-        if (flight.kind !== "out") { sheet.feed = null; sheet.layer = 0; }
-      }
+      const p = clamp((time - flight.start) / flight.duration, 0, 1), {from, to} = flight;
+      const [along, down, rise, curl] = curves[flight.kind](p);
+      sheet.model.bend = mix(from.bend, to.bend, curl);
+      sheet.model.place(mix(from.x, to.x, along), mix(from.y, to.y, down), mix(from.angle, to.angle, along),
+        mix(from.lift, to.lift, rise) + (flight.kind === "home" ? 30 * Math.sin(Math.PI * p) : 0));
+      if (p === 1) { flights.delete(sheet); sheet.quiet = 0; sheet.awake = true; landed = true; }
     }
     if (!landed || flights.size) return;
     if (phase === "out") { enter("away"); conduct(); return; }
@@ -443,38 +415,18 @@ async function initializeStudy(study) {
     study.dataset.paperFlight = "";
     draw(); wake();
   }
-  // An environment that hands the sheets in names its slot: a line in the page, and how wide a sheet is seen there.
-  // It may also set its own pace: how long each sheet takes to rise, and how long the next waits behind it.
-  function feedSource() {
-    const source = renderer && !reduced() ? liveEnvironment?.source() : null, box = liveHost.getBoundingClientRect();
-    return source?.width > 1 ? {x: box.left + source.x, y: box.top + source.y + paperScroll(), width: source.width,
-      rise: source.rise > 0 ? source.rise : FEED.rise, gap: source.gap > 0 ? source.gap : FEED.gap} : null;
-  }
-  // Hold every sheet just past the edge it will be dealt from, raised and curved, ready to be laid down;
-  // or, where the environment hands them in, upright inside its slot, seen at the slot's depth and hidden below its line.
-  function offstage(source = feedSource()) {
-    const view = viewport(), cx = view.width / 2, cy = view.scroll + view.height / 2;
+  // Hold every sheet just past the edge it will be dealt from, raised and curved, ready to be laid down.
+  function offstage() {
+    const view = viewport();
     study.dataset.paperFlight = "";
-    // Where the resting stack covers the slot, each sheet rises in front of those handed in before it, as it will land
-    // on them; elsewhere sheets in hand keep their depth order, so one lifting away passes in front of the next.
-    const crowded = source && sheets.some(({model, rest}) => {
-      const k = 1 / (1 - model.baseZ / 1000), x = cx + (rest.x - cx) * k, y = cy + (rest.y - cy) * k;
-      return Math.abs(x - source.x) < (model.width * k + source.width) / 2 + 24
-        && y + model.height * k / 2 > source.y - source.width * model.height / model.width - 24 && y - model.height * k / 2 < source.y + 24;
-    });
     for (const sheet of sheets) {
-      const {model, rest, kind} = sheet, reach = .5 * Math.hypot(model.width, model.height) + 90, s = source && source.width / model.width;
-      model.bend = source ? 0 : 12;
-      if (source) model.reset(view.width / 2 + (source.x - view.width / 2) / s,
-        view.scroll + view.height / 2 + (source.y - view.scroll - view.height / 2) / s + model.height / 2 + 8, 0, 1000 * (1 - 1 / s) - model.baseZ);
-      else model.reset(rest.x - heading * drift[kind] * 1.4, heading > 0 ? view.scroll + view.height + reach : view.scroll - reach,
+      const {model, rest, kind} = sheet, reach = .5 * Math.hypot(model.width, model.height) + 90;
+      model.bend = 12;
+      model.reset(rest.x - heading * drift[kind] * 1.4, heading > 0 ? view.scroll + view.height + reach : view.scroll - reach,
         rest.angle - heading * drift[kind] / 400, 140);
-      sheet.clip = source ? source.y : null; sheet.feed = source ? 1 : null;
-      sheet.layer = source ? crowded ? 1 + order.indexOf(sheet) : 1 : 0;
     }
   }
-  // The bottom sheet lands first and the cover last, each laying itself down onto the room. Sheets held inside an
-  // environment are fed out of it one at a time, and the environment is told when each will rise.
+  // The bottom sheet lands first and the cover last, each laying itself down onto the room.
   function deal() {
     clearTimeout(cue); cue = 0;
     // Nothing is dealt to a page no one can see: a room opened out of sight holds its sheets until it is looked at.
@@ -484,24 +436,15 @@ async function initializeStudy(study) {
     study.setAttribute("aria-busy", "false");
     enter("in");
     study.dataset.paperFlight = "";
-    const source = feedSource(), feeds = [], ceiling = (masthead?.offsetHeight || 0) + 12;
-    if (source && !flights.size && sheets.every(sheet => sheet.clip != null)) offstage(source);
     const now = clock();
     ["notes", "diagram", "cover"].forEach((kind, i) => {
-      const sheet = byKind.get(kind), from = poseOf(sheet.model), to = {...sheet.rest, lift: 0, bend: 0};
-      if (sheet.clip == null) flights.set(sheet, {kind: "in", start: now + i * 120, duration: 1000, from, to});
-      else {
-        const delay = feeds.length * (source?.gap ?? FEED.gap), rise = source?.rise ?? FEED.rise;
-        feeds.push({delay, rise, ratio: sheet.model.height / sheet.model.width});
-        flights.set(sheet, {kind: "feed", start: now + delay, line: sheet.clip, rise, ceiling, from, to});
-      }
+      const sheet = byKind.get(kind);
+      flights.set(sheet, {kind: "in", start: now + i * 120, duration: 1000, from: poseOf(sheet.model), to: {...sheet.rest, lift: 0, bend: 0}});
     });
-    liveEnvironment?.signal("deal", {feeds});
     if (reduced()) fly(Infinity);
     draw(); wake();
   }
-  // The top sheet goes first. They leave the way the page is travelling, while the room behind them dims;
-  // a sheet still rising out of an environment sinks back into it.
+  // The top sheet goes first. They leave the way the page is travelling, while the room behind them dims.
   function sweep() {
     for (const sheet of sheets) lift(sheet);
     finish(true);
@@ -515,7 +458,7 @@ async function initializeStudy(study) {
       const sheet = byKind.get(kind);
       if (flights.get(sheet)?.start > now) { flights.delete(sheet); continue; }
       const from = poseOf(sheet.model), reach = .5 * Math.hypot(sheet.model.width, sheet.model.height) + 90;
-      flights.set(sheet, {kind: "out", start: now + rank++ * 65, duration: 560, from, to: sheet.clip != null ? {...from, y: from.y + sheet.model.height + 8} : {
+      flights.set(sheet, {kind: "out", start: now + rank++ * 65, duration: 560, from, to: {
         x: from.x + heading * drift[kind], y: heading > 0 ? view.scroll - reach : view.scroll + view.height + reach,
         angle: from.angle + heading * drift[kind] / 500, lift: 90, bend: 8,
       }});
@@ -702,7 +645,6 @@ async function initializeStudy(study) {
     notice.dataset.noticeKind = "paper";
     notice.textContent = renderer ? "" : FLAT;
     restack();
-    // The room mounts first: one that hands the sheets in says where they wait.
     mountEnvironment(value.program, note);
     if (!reduced()) offstage();
     study.removeAttribute("data-environment-leaving");

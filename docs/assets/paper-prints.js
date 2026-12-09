@@ -193,7 +193,6 @@ export function createPrint(note, index, kind, fonts, assets) {
   else throw new Error(`Unknown paper print: ${kind}`);
   rule(ctx, 552);
   ctx.fillStyle = "#30362e"; ctx.font = `9px ${fonts.technical}`;
-  ctx.fillText("Suff Syed", 28, 565);
   ctx.textAlign = "right";
   ctx.fillText(kind === "notes" ? "Unabridged source passage" : kind === "diagram" ? "A conceptual reading / future(memo)" : `${note.minutes} min read`, 392, 565);
   return {canvas, paperColor};

@@ -165,7 +165,7 @@
 .live-environment[data-live-kind="suminagashi"] { --live-text: #8d9a88; --live-dim: #5f6d5c; }
 /* Network: a printed construction drawing of a model choosing, edge to edge on its stock. */
 .live-environment[data-live-kind="network"] { --live-text: #1e4f5a; --live-dim: #2f6470; }
-/* Typewriter: a studio of one, a machine on the desk feeding the papers up through its platen. */
+/* Typewriter: a studio of one, a machine on the desk typing a letter from the essay. */
 .live-environment[data-live-kind="typewriter"] { --live-text: #4a372d; --live-dim: #664637; }
 .live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"], [data-live-kind="typewriter"], [data-live-kind="waterline"]) {
   inset: -66px calc(-1 * var(--page-right)) 0 calc(-1 * var(--page-left));
@@ -246,6 +246,7 @@ html[data-essay-environment] .site-header .signature-ink img { visibility: hidde
 .note-cover figcaption { align-self: start; font: 400 8px/1.4 var(--font-technical); }
 .note-abstract { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: 400 12px/1.5 var(--font-body); }
 .note-paper-foot { padding-top: 10px; border-top: 1px solid #b9b9aa; }
+.note-paper-foot > :only-child { margin-left: auto; }
 .note-paper .study-heading { margin: 0; font: 400 clamp(26px, 12cqw, 46px)/.98 var(--font-body); letter-spacing: -.035em; color: inherit; }
 .note-paper .study-heading--reading { font: 400 clamp(23px, 10.5cqw, 40px)/1.03 var(--font-editorial); letter-spacing: -.025em; }
 .concept-study { position: relative; min-height: 0; }
