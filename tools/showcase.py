@@ -7,8 +7,8 @@ from html import escape
 
 from reading_guide import read_json
 
-KINDS = ("terminal", "trace", "typewriter", "suminagashi", "network")
-PALETTE = ("background", "ink", "muted", "rule", "dock", "diagramPaper", "pencil")
+KINDS = ("terminal", "waterline", "typewriter", "suminagashi", "network")
+PALETTE = ("background", "ink", "muted", "rule", "dock", "coverPaper", "diagramPaper", "notesPaper", "pencil")
 COLOR_PROPERTIES = {
     "background": "--environment-background", "ink": "--environment-ink",
     "muted": "--environment-muted", "rule": "--environment-rule",
@@ -21,8 +21,8 @@ def plain(value, limit, label):
         raise ValueError(f"{label} must be bounded plain text")
 
 
-def shape(value, keys, label):
-    if not isinstance(value, dict) or set(value) != set(keys.split()):
+def shape(value, keys, label, optional=""):
+    if not isinstance(value, dict) or not set(keys.split()) <= set(value) <= set(keys.split()) | set(optional.split()):
         raise ValueError(f"{label} has invalid keys")
 
 
@@ -108,12 +108,23 @@ def validate_environment(data, row, directory):
         for background in ("background", "dock"):
             if contrast(data["palette"][foreground], data["palette"][background]) < 4.5:
                 raise ValueError(f"{data['id']}: insufficient {foreground}/{background} contrast")
+    # Each sheet is a very light craft stock under the prints' dark ink.
+    for kind in ("cover", "diagram", "notes"):
+        if contrast(data["palette"][kind + "Paper"], "#30362E") < 9:
+            raise ValueError(f"{data['id']}: {kind} paper must be a very light stock")
     shape(data["layout"], "desktop mobile", "Environment layout")
     for mode, layout in data["layout"].items():
-        shape(layout, "anchorX anchorY paperScale cover diagram notes", f"{mode} layout")
+        shape(layout, "anchorX anchorY paperScale cover diagram notes", f"{mode} layout", "roomTop roomBottom")
         for key in ("anchorX", "anchorY"):
             number(layout[key], .3, .8, key)
         number(layout["paperScale"], .75, 1.1, "paperScale")
+        # How far below the top of the field the resting sheets may reach (60px unless the room says otherwise; at least
+        # 12px clear of the masthead), and how far above its foot (12px; below zero they lie over the toolbar's row,
+        # clear of the read link, and stop 12px short of the window's foot).
+        if "roomTop" in layout:
+            number(layout["roomTop"], -12, 80, "roomTop")
+        if "roomBottom" in layout:
+            number(layout["roomBottom"], -64, 80, "roomBottom")
         for kind in ("cover", "diagram", "notes"):
             sheet = layout[kind]
             shape(sheet, "x y scale angle", f"{kind} sheet")
@@ -131,7 +142,7 @@ def validate_environment(data, row, directory):
     if (len(module.encode()) > 32 * 1024 or not re.search(r"^export default function", module, re.M)
             or re.search(r"^\s*import\b|\bimport\s*\(|\bfetch\s*\(|\beval\s*\(|\bnew Function\b|innerHTML", module, re.M)):
         raise ValueError(f"{data['id']}: live program must be a small self-contained default export")
-    shape(data["lighting"], "direction ambient", "Environment lighting")
+    shape(data["lighting"], "direction ambient", "Environment lighting", "lamp shadow")
     direction = data["lighting"]["direction"]
     if not isinstance(direction, list) or len(direction) != 3:
         raise ValueError("Environment light requires a three-component direction")
@@ -139,6 +150,14 @@ def validate_environment(data, row, directory):
     number(direction[1], -1, 1, "light y")
     number(direction[2], .3, 1.5, "light z")
     number(data["lighting"]["ambient"], .65, .92, "ambient light")
+    # A room may pool a soft lamp under its resting sheets and deepen the shadows they cast.
+    for key, low, high in (("lamp", .02, .3), ("shadow", .25, 5)):
+        if key in data["lighting"]:
+            light = data["lighting"][key]
+            shape(light, "color strength", f"Environment {key}")
+            if not isinstance(light["color"], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", light["color"]):
+                raise ValueError("Environment colors must be six-digit hex")
+            number(light["strength"], low, high, f"{key} strength")
     return {
         **data,
         **{key: f"/assets/environments/{data['id']}/{data[key]}" for key in ("diagram", "program")},

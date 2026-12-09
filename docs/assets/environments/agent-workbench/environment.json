@@ -28,54 +28,58 @@
     "muted": "#9CABB3",
     "rule": "#33424B",
     "dock": "#10181E",
-    "diagramPaper": "#F2ECDA",
+    "coverPaper": "#F5EDC9",
+    "diagramPaper": "#E7EDDA",
+    "notesPaper": "#F1E7D4",
     "pencil": "#A88D5D"
   },
   "layout": {
     "desktop": {
       "anchorX": 0.76,
-      "anchorY": 0.5,
-      "paperScale": 0.9,
+      "anchorY": 0.538,
+      "paperScale": 1.1,
+      "roomTop": -12,
+      "roomBottom": -64,
       "cover": {
         "x": 0,
-        "y": 0.115,
+        "y": 0.105,
         "scale": 1,
-        "angle": 1
+        "angle": 2
       },
       "diagram": {
-        "x": -0.01,
-        "y": 0,
+        "x": -0.03,
+        "y": -0.005,
         "scale": 1,
-        "angle": -1.2
+        "angle": 3
       },
       "notes": {
-        "x": 0.012,
-        "y": -0.115,
+        "x": 0.025,
+        "y": -0.11,
         "scale": 1,
-        "angle": -0.2
+        "angle": 1
       }
     },
     "mobile": {
       "anchorX": 0.5,
       "anchorY": 0.5,
-      "paperScale": 0.9,
+      "paperScale": 1,
       "cover": {
         "x": 0,
-        "y": 0.115,
+        "y": 0.105,
         "scale": 1,
-        "angle": 1
+        "angle": 1.6
       },
       "diagram": {
-        "x": -0.01,
-        "y": 0,
+        "x": -0.025,
+        "y": -0.005,
         "scale": 1,
-        "angle": -1.2
+        "angle": 2.6
       },
       "notes": {
-        "x": 0.012,
-        "y": -0.115,
+        "x": 0.02,
+        "y": -0.11,
         "scale": 1,
-        "angle": -0.2
+        "angle": 0.8
       }
     }
   },
@@ -87,6 +91,14 @@
       -0.35,
       0.9
     ],
-    "ambient": 0.78
+    "ambient": 0.78,
+    "lamp": {
+      "color": "#F2DCB0",
+      "strength": 0.1
+    },
+    "shadow": {
+      "color": "#000000",
+      "strength": 3.6
+    }
   }
 }

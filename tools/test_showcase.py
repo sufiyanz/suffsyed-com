@@ -30,7 +30,7 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(len(before), 20)
         self.assertEqual(len({row["environment"]["id"] for row in self.selected}), 5)
         self.assertEqual([row["environment"]["kind"] for row in self.selected],
-                         ["terminal", "trace", "typewriter", "suminagashi", "network"])
+                         ["terminal", "waterline", "typewriter", "suminagashi", "network"])
         self.assertEqual(self.selected[0]["slug"], "how-i-invented-claude-cowork-before-anthropic")
         self.assertEqual(len({row["environment"]["diagram"] for row in self.selected}), 5)
         self.assertEqual(len({row["environment"]["program"] for row in self.selected}), 5)
@@ -82,10 +82,20 @@ class ShowcaseTests(unittest.TestCase):
             lambda d: d["sourceIds"].append(d["sourceIds"][0]),
             lambda d: d["palette"].update(ink=d["palette"]["background"]),
             lambda d: d["palette"].update(background="url(https://example.com/remote)"),
+            lambda d: d["palette"].update(coverPaper="#C9B9A0"),
+            lambda d: d["palette"].pop("notesPaper"),
             lambda d: d["layout"]["mobile"]["cover"].update(scale=True),
             lambda d: d["layout"]["desktop"].update(anchorX=2),
+            lambda d: d["layout"]["desktop"].update(roomTop=-13),
+            lambda d: d["layout"]["mobile"].update(roomTop="0"),
+            lambda d: d["layout"]["desktop"].update(roomBottom=-65),
+            lambda d: d["layout"]["mobile"].update(roomBottom=None),
             lambda d: d["lighting"].update(direction=[0, 0, 0]),
             lambda d: d["lighting"].update(ambient=float("nan")),
+            lambda d: d["lighting"].update(lamp={"color": "#F2DCB0"}),
+            lambda d: d["lighting"].update(lamp={"color": "url(https://example.com/a.png)", "strength": .1}),
+            lambda d: d["lighting"].update(shadow={"color": "#000000", "strength": 40}),
+            lambda d: d["lighting"].update(glow={"color": "#FFFFFF", "strength": .1}),
             lambda d: d.update(version=3),
             lambda d: d.update(kind="material"),
             lambda d: d.update(program="../../outside.js"),

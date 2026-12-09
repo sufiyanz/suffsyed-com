@@ -37,37 +37,70 @@ supplies. None claims to be a real product, transcript, model or measurement.
   the page, struck or kept; each miss travels back around the papers to the
   person, who changes two inputs, until one line is worth keeping.
 - **Studio of one** (Future Designers, `typewriter`): a clean, retro portable
-  typewriter in matte charcoal at the foot of a warm desk, raymarched in one
-  WebGL2 pass. It feeds the essay's three sheets up out of its platen, keys
-  rattling and the platen turning, then types a letter in the essay's own words,
-  key by key: each page opens in red from the two-colour ribbon, typebars swing
-  up to strike, the carriage escapes a step at a time and the return lever
-  throws it back a line. On short windows the machine shrinks, so a sheet
-  standing clear of the bail never rises out of the stage.
-- **The substrate, traced live** (Surface/Substrate, `trace`) is the earlier
-  typographic environment, kept as a placeholder until its reference arrives.
+  typewriter in soft slate at the foot of an apricot desk, the one warm room
+  among cool ones, raymarched in one WebGL2 pass under a single broad softbox:
+  wide penumbras, dim highlights and no glints. It feeds the essay's three
+  sheets up out of its platen, keys rattling and the platen turning, then types
+  a letter in the essay's own words, key by key: each page opens in red from the
+  two-colour ribbon, typebars swing up to strike, the carriage escapes a step at
+  a time and the return lever throws it back a line. On short windows the
+  machine shrinks, so a sheet standing clear of the bail never rises out of the
+  stage.
+- **Below the waterline** (Surface/Substrate, `waterline`): a faceted iceberg in
+  a calm, deep blue sea, seen over and under the surface. The horizon sits high,
+  so three quarters of the berg hang in the water, as they would: its tip crisp
+  and snow-shelved in an ivory sky, its bulk worn into scallops below, dappled by
+  caustics and fading into blue under shafts of light and drifting marine snow.
+  The berg is carved once per view into four images, and each frame lays the
+  moving sea over them. Two schools and a pair of belugas cross near and far,
+  each crossing a new way: edge to edge, down from the waterline or away from the
+  glass. Fish beat their tails only as fast as they swim, the wave running back
+  from a still head; the belugas hold their bodies stiff and beat only their
+  broad flukes. The sea runs on beneath the toolbar (on the archive, while its
+  stage is pinned), whose type, with the archive's introduction, takes the sky's
+  light, held in a halo of deep water, and turns back to the room's ink as the
+  sea fades.
 
-The papers rest as one tidy dossier rather than a wide fan: the cover in front,
-clipped, with the diagram and notes showing only their index-tab headers (`02 /
-DIAGRAM`, `03 / NOTES`) above it. That form is constant; its place is part of
-each environment's manifest `layout`, chosen for what the environment means.
-Beside a process that reads left to right (the terminal, the trace and the
-typewriter, which stands at the lower left) the dossier rests on the right as
-its artifact (`anchorX` .76), and the terminal drops Flow's column so only the
-sessions remain. Inside the network it
-rests at the centre (`anchorX` .5), in the hidden layers between the inputs and
-the decision; the chain keeps its wide composition because `plan()` still
-reserves a sheet's width either side of the stack. In the suminagashi it rests
-at the centre too, between the two inks, so Vision and Reality keep open water
-on both sides. Phones centre the dossier everywhere. Its size is constant too:
-the three sheets are sized together, and the whole dossier grows until one edge
-meets the room (the window's sides, 60px below the top of the environment so the
-notes clear the terminal's tab rule, and 12px above the toolbar), up to 560px
-times `paperScale`. The room's height is what binds at common window shapes, so
-every essay deals sheets of the same size: a cover about 450px wide at
-1440×1000. Without the script
-the sheets keep a fixed fan that stays inside the window, and the clip follows
-the cover's width (`--paper-width`). A released sheet's resting
+The three papers (the cover in front, the diagram and notes behind it) are
+arranged differently for each essay. The arrangement is part of each
+environment's manifest `layout`, chosen for what the environment means, and
+phones (700px and below) use a separately composed `layout.mobile` that echoes
+it. Beside the terminal, a process that reads left to right, Cowork's sheets
+rest on the right as its artifact (`anchorX` .76): a dossier leaning a little to
+the right, the diagram and notes showing their index-tab headers (`02 /
+DIAGRAM`, `03 / NOTES`) above the cover, and the terminal drops Flow's column so
+only the sessions remain. Beside the berg (`anchorX` .77) the cover sits highest
+and the diagram and notes step down beneath it like strata, over the open water
+the sheets surface from. Above the typewriter, which stands at the lower left,
+they lie as a loose pile on the right (`anchorX` .77): the notes tilted above the
+cover, the diagram slanting out to its right. In the suminagashi they open into
+a wide triptych at the centre (`anchorX` .5), the passage and diagram turned out
+either side of the cover, so Vision and Reality keep open water on both sides;
+phones close it into a narrow V. Inside the network they are dealt as a hand at
+the centre, in the hidden layers between the inputs and the decision; in wider
+windows the chain keeps its wide composition because `plan()` can still reserve
+a sheet's width either side of the hand, and otherwise it lays the inputs above
+and the decision below.
+
+Each sheet is printed on its own very light craft stock, in a different
+combination for every essay: cream yellow, beige, blush pink and sage green
+(the palette's `coverPaper`, `diagramPaper` and `notesPaper`). The print lays
+faint, seeded fibres and flecks through the stock (`craft()` in
+`site/paper-prints.js`) and multiplies the diagram's line work into it, so its
+pale ground takes the paper's colour (`inked()`); the original art is drawn
+over the stock untouched. `tools/showcase.py` requires every stock to keep at
+least 9:1 contrast with the prints' dark ink.
+
+The three sheets are sized together, and the whole arrangement grows until one
+edge meets the room, up to 560px times `paperScale` (1.1 for Cowork and the
+suminagashi, otherwise 1). The room is the window's sides, `roomTop` below the
+top of the environment (60px by default, so the notes clear the terminal's tab
+rule) and `roomBottom` above the toolbar (12px by default). All but the network
+let the sheets rise 12px above the environment (`roomTop` -12), and Cowork's may
+run 64px past the bottom of it (`roomBottom` -64), so its papers overlap the
+terminal and the toolbar band a little. Covers are 520–553px wide at 1440×1000
+and 315–342px at 390×844. Without the script
+the sheets keep a fixed fan that stays inside the window. A released sheet's resting
 point is clamped to the visible window (`keep()`), so a thrown sheet always
 stays reachable; a held sheet no longer scrolls the page at its edge, because
 scrolling now changes essays. A considered alternative, one focused sheet with
@@ -84,12 +117,17 @@ introduction below. Every other page keeps its natural-flow masthead.
 
 The showcase arrives in layers. On load the room comes first: the environment
 appears alone, and 650ms later the three sheets are dealt onto it from below,
-notes, diagram, then the clipped cover, each laid down with a little bend. An
+notes, diagram, then the cover, each laid down with a little bend. An
 environment with a slot hands its sheets in instead. The typewriter feeds them
 up out of its platen in the same order, 700ms apart, while its keys rattle and
 the platen turns: each rises out of the bail, unseen below it, then lifts away
 in an arc that never passes beneath the masthead and is laid down on the
-dossier; once the last has risen, the machine begins to type. Sheets in hand
+dossier; once the last has risen, the machine begins to type. The waterline
+surfaces them from the sea between the berg and the dossier, more slowly (each
+takes a second to rise, 1.1s behind the last): the swell lies flat where a sheet
+rises and rings out where it left. In narrow windows, where the berg stands at
+the centre, or where no room is left beside the dossier, its sheets are dealt as
+elsewhere. Sheets in hand
 draw above those at rest, in the order they were handed in where the dossier
 covers the slot (as on phones) and otherwise in depth order, so one lifting
 away passes in front of the next. A sheet still rising when the reader moves on
@@ -119,7 +157,7 @@ height there are no segments; the stage is one ordinary screen and only the
 count and arrows change essays. A notice (the flat preview, or an environment
 that could not load) rests just above the toolbar and travels with it; on the
 archive, whose study still carries the introduction, it takes the
-introduction's place while it shows. Shadows, the clip and the flat
+introduction's place while it shows. Shadows and the flat
 fallback move by transform alone, so dealing and sweeping register no layout
 shift. Sheets being swept or dealt pass over the toolbar rather than under its
 type; at rest they never meet it, and a visible keyboard focus keeps the
@@ -132,17 +170,17 @@ the papers from there or from a focused sheet, whose arrows still move it.
 Previous, reset and browse controls are gone.
 
 `site/live-environment.js` is the shared engine. It runs two kinds of program on
-a seeded, pausable virtual clock. Composed programs (`terminal`, `trace`) build
-DOM through `textContent` and advance generator threads on `setTimeout`.
-Painted programs (`suminagashi` and `typewriter` on WebGL2, `network` on a 2D
-canvas) own one full-bleed `canvas.live-canvas` and draw through
+a seeded, pausable virtual clock. Composed programs (`terminal`) build DOM
+through `textContent` and advance generator threads on `setTimeout`. Painted
+programs (`suminagashi`, `typewriter` and `waterline` on WebGL2, `network` on a
+2D canvas) own one full-bleed `canvas.live-canvas` and draw through
 `stage.frame(fn)` on `requestAnimationFrame`. `stage.size()` caps the pixel ratio
 at 1.5 and `stage.geometry()` reports where the papers rest, so painted marks can
 work around them; every painted program lowers its resolution on slow frames,
 and lifting a sheet sends a `lift` signal. A program that hands the sheets in
 returns its slot from `source()` (`{x, y, width}` in host pixels: the line the
-sheets leave through, and a sheet's width seen there) or `null` while it is
-busy. The conductor then holds the sheets inside the slot, sends `deal` with
+sheets leave through, and a sheet's width seen there, with an optional `rise`
+and `gap` in milliseconds to set its own pace) or `null` while it is busy. The conductor then holds the sheets inside the slot, sends `deal` with
 `{feeds: [{delay, rise, ratio}]}` so the program can turn its platen as each
 rises, and the paper renderer discards each sheet below the line (`uClip`) and
 draws sheets in hand in a depth band above the dossier (`uLayer`). Hidden tabs,
@@ -155,8 +193,8 @@ Reduced motion renders a deterministic snapshot (seed 7) that runs to the first
 moment a program marks as telling with `rest()`, then stops: nothing types,
 blinks or fades, and painted programs repaint only on resize
 (`data-live-reduced`). Forced colors, a program that fails to load or start, and,
-for the suminagashi and the typewriter, a browser without WebGL2 leave the
-static numbered key-concept list instead (`data-environment-renderer="static"`).
+for the suminagashi, the typewriter and the waterline, a browser without WebGL2
+leave the static numbered key-concept list instead (`data-environment-renderer="static"`).
 Print omits the decorative layer, never the papers. The layer is absolutely
 positioned, `aria-hidden`, non-interactive and cannot intercept paper dragging;
 source-linked concepts stay in the keyboard-accessible notes panel, and native
@@ -170,9 +208,11 @@ safety, and `test_site.py` checks the decorative home markup and exact preloads.
 composed or painted, advances and visibly moves while the resting papers draw
 nothing, pauses offscreen and resumes, and holds one unmoving reduced-motion
 frame. It checks the layered arrival (room first, sheets dealt after), that
-segments sweep and deal by scroll direction, and that a fling is one
+segments sweep and deal by scroll direction (the waterline surfaces its sheets
+from its slot instead), and that a fling is one
 transition. It also covers print, forced colors, no JavaScript, an unavailable
-module, the no-WebGL path (the suminagashi and the typewriter fall back), an
+module, the no-WebGL path (the suminagashi, the typewriter and the waterline
+fall back), an
 unavailable program and asset recovery.
 
 ## Rejected direction: immersive essay worlds
@@ -330,8 +370,8 @@ paper under the pointer. It stops when settled or out of view. Static backplates
 remain the progressive fallback; lost/restored contexts and page lifecycle
 events are handled without removing reading access.
 
-Scene lighting also supplies paper normals, the direction of the soft cast
-shadows and the clip glint. Paper fronts retain their own readable inks rather
+Scene lighting also supplies paper normals and the direction of the soft cast
+shadows. Paper fronts retain their own readable inks rather
 than inheriting a dark environment's light UI text. Palettes keep navigation and
 controls legible, and source links hidden for visual calm reveal a proper
 keyboard evidence panel on focus. The material renderers are authored optical

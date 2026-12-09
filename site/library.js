@@ -40,15 +40,6 @@ function unavailable(study, error) {
   console.warn("Research papers unavailable", error);
 }
 
-function inside(point, polygon) {
-  let hit = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const a = polygon[i], b = polygon[j];
-    if ((a.y > point.y) !== (b.y > point.y) && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) hit = !hit;
-  }
-  return hit;
-}
-
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (start, end, p) => { const t = clamp((p - start) / (end - start), 0, 1); return t * t * (3 - 2 * t); };
@@ -88,7 +79,6 @@ async function initializeStudy(study) {
   const field = study.querySelector(".note-field");
   const layer = study.querySelector("[data-paper-layer]");
   const canvas = study.querySelector("[data-paper-canvas]");
-  const clip = study.querySelector("[data-paper-clip]");
   const read = study.querySelector("[data-note-read]");
   const next = study.querySelector("[data-note-next]");
   const title = study.querySelector("[data-note-title]");
@@ -98,6 +88,10 @@ async function initializeStudy(study) {
   const diagramElement = study.querySelector("[data-environment-diagram]");
   const liveHost = study.querySelector("[data-live-environment]");
   const fallback = liveHost.querySelector("[data-live-concepts]");
+  // A room may light its desk: a soft pool beneath the environment's own text, placed round the resting fan.
+  const lamp = document.createElement("div");
+  lamp.className = "paper-lamp"; lamp.setAttribute("aria-hidden", "true");
+  liveHost.before(lamp);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const forced = matchMedia("(forced-colors: active)");
   await Promise.all([document.fonts.ready, diagramElement.decode(), coverElement.decode()]);
@@ -152,9 +146,12 @@ async function initializeStudy(study) {
     return {x: box.x + box.width * layout.anchorX, y: box.y + paperScroll() + box.height * layout.anchorY};
   }
   // Where resting sheets may lie: inside the window's edges, below the environment's own heading and clear of the toolbar.
+  // A room whose heading keeps to its own column lets the sheets rise to the top of the field, or above it toward the
+  // masthead; a room may also let them down past the field's foot, over the toolbar's row.
   function room() {
-    const box = field.getBoundingClientRect();
-    return {left: 14, right: document.documentElement.clientWidth - 14, top: box.top + 60, bottom: box.bottom - 12};
+    const box = field.getBoundingClientRect(), layout = sceneLayout();
+    return {left: 14, right: document.documentElement.clientWidth - 14,
+      top: box.top + (layout.roomTop ?? 60), bottom: box.bottom - (layout.roomBottom ?? 12)};
   }
   function fitPaper(width, x, y, options, keepVisible) {
     const view = viewport(), {left, right, top, bottom} = room();
@@ -183,21 +180,29 @@ async function initializeStudy(study) {
     const at = home(), narrow = innerWidth <= 700, layout = sceneLayout();
     order = ["notes", "diagram", "cover"].map(kind => byKind.get(kind));
     active = byKind.get("cover");
+    // Sheets let down over the toolbar's row keep clear of the read link: the fan slides left rather than shrinking.
+    const link = read.getBoundingClientRect(), clear = layout.roomBottom < 0 && link.width > 0;
+    const place = (sheet, width, slide) => {
+      const pose = layout[sheet.kind], w = width * pose.scale;
+      return [w, at.x + slide + pose.x * width, at.y + pose.y * width, {baseZ: 12 + order.indexOf(sheet) * 20, angle: pose.angle * Math.PI / 180}];
+    };
     // The three sheets are sized together: the whole fan grows until one of its edges meets the room.
-    let width = Math.min(560, innerWidth * (narrow ? .8 : .42)) * layout.paperScale;
+    let width = Math.min(560, innerWidth * (narrow ? .8 : .42)) * layout.paperScale, slide = 0;
     for (let pass = 0; pass < 3; pass++) {
-      const view = viewport(), limit = room(), centre = {x: at.x, y: at.y - view.scroll};
+      const view = viewport(), limit = room();
       let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
       for (const sheet of sheets) {
-        const pose = layout[sheet.kind], w = width * pose.scale;
-        const model = new Paper(w, w * 1.4142857, at.x + pose.x * width, at.y + pose.y * width,
-          {baseZ: 12 + order.indexOf(sheet) * 20, angle: pose.angle * Math.PI / 180});
+        const [w, x, y, options] = place(sheet, width, 0);
+        const model = new Paper(w, w * 1.4142857, x, y, options);
         model.view = view;
         for (const point of model.outline()) {
           left = Math.min(left, point.x); right = Math.max(right, point.x);
           top = Math.min(top, point.y); bottom = Math.max(bottom, point.y);
         }
       }
+      slide = clear && bottom > link.top - 8 ? Math.min(0, link.left - 24 - right) : 0;
+      left += slide; right += slide;
+      const centre = {x: at.x + slide, y: at.y - view.scroll};
       const fit = Math.min(1,
         (centre.x - limit.left) / Math.max(1, centre.x - left), (limit.right - centre.x) / Math.max(1, right - centre.x),
         (centre.y - limit.top) / Math.max(1, centre.y - top), (limit.bottom - centre.y) / Math.max(1, bottom - centre.y));
@@ -205,9 +210,8 @@ async function initializeStudy(study) {
       width = Math.max(120, width * fit * .998);
     }
     for (const sheet of sheets) {
-      const pose = layout[sheet.kind], w = width * pose.scale;
-      sheet.model = fitPaper(w, at.x + pose.x * width, at.y + pose.y * width,
-        {baseZ: 12 + order.indexOf(sheet) * 20, angle: pose.angle * Math.PI / 180}, sheet.kind === "cover");
+      const [w, x, y, options] = place(sheet, width, slide);
+      sheet.model = fitPaper(w, x, y, options, sheet.kind === "cover");
       sheet.native.style.width = `${sheet.model.width}px`; sheet.native.style.height = `${sheet.model.height}px`;
       sheet.quiet = 0; sheet.awake = true; sheet.clip = sheet.feed = null; sheet.layer = 0;
     }
@@ -217,12 +221,21 @@ async function initializeStudy(study) {
   // The environment's columns live in the margins the resting papers leave free.
   function frameLive() {
     const box = liveHost.getBoundingClientRect();
-    let left = Infinity, right = -Infinity;
-    for (const sheet of sheets) for (const point of sheet.model.outline()) { left = Math.min(left, point.x); right = Math.max(right, point.x); }
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const sheet of sheets) for (const point of sheet.model.outline()) {
+      left = Math.min(left, point.x); right = Math.max(right, point.x); top = Math.min(top, point.y); bottom = Math.max(bottom, point.y);
+    }
     const room = {left: Math.round(left - box.left), right: Math.round(box.right - right)};
     liveHost.style.setProperty("--fan-left", `${room.left}px`);
     liveHost.style.setProperty("--fan-right", `${room.right}px`);
     liveHost.dataset.liveColumns = [room.left >= 240 && "left", room.right >= 260 && "right"].filter(Boolean).join(" ");
+    // The lamp's pool leans toward the light and has faded out by the masthead; its box never reaches past the window.
+    const desk = field.getBoundingClientRect(), toward = notes[selected].environment.lighting.direction;
+    const rx = (right - left) * 1.05, cx = (left + right) / 2 + toward[0] * rx * .1, cy = (top + bottom) / 2;
+    const ry = Math.min((bottom - top) * .7, (cy - desk.top + 20) / .96);
+    const x0 = Math.max(0, cx - rx), x1 = Math.min(document.documentElement.clientWidth, cx + rx);
+    Object.assign(lamp.style, {left: `${x0 - desk.left}px`, top: `${cy - ry - desk.top}px`, width: `${x1 - x0}px`, height: `${2 * ry}px`});
+    for (const [key, value] of Object.entries({x: cx - x0, y: ry, rx, ry})) lamp.style.setProperty(`--lamp-${key}`, `${value.toFixed(1)}px`);
   }
   // Where each sheet lies on the environment: an oriented rectangle in the host's own pixels.
   function footprint(sheet, box = liveHost.getBoundingClientRect()) {
@@ -282,12 +295,10 @@ async function initializeStudy(study) {
     const flat = !renderer || forced.matches;
     study.dataset.paperMode = flat ? "flat" : "webgl";
     canvas.hidden = flat;
-    const lighting = notes[selected].environment.lighting;
+    const lighting = notes[selected].environment.lighting, shade = lighting.shadow?.strength ?? 1;
     if (!flat) renderer.draw(order, lighting);
-    const outlines = new Map();
     for (const [rank, sheet] of order.entries()) {
       const model = sheet.model, outline = model.outline();
-      outlines.set(sheet.kind, outline);
       const left = Math.min(...outline.map(p => p.x)), top = Math.min(...outline.map(p => p.y));
       const right = Math.max(...outline.map(p => p.x)), bottom = Math.max(...outline.map(p => p.y));
       Object.assign(sheet.grip.style, {left: `${left}px`, top: `${top}px`, width: `${Math.max(1, right - left)}px`, height: `${Math.max(1, bottom - top)}px`, zIndex: 40 + rank});
@@ -306,17 +317,9 @@ async function initializeStudy(study) {
       Object.assign(sheet.shadow.style, {
         width: `${model.width}px`, height: `${model.height}px`,
         transform: `translate(${view.width / 2 + (model.pose.x - view.width / 2) * scale - model.width / 2 - lighting.direction[0] * fall}px,${view.height / 2 + (model.pose.y - view.scroll - view.height / 2) * scale - model.height / 2 - lighting.direction[1] * fall}px) rotate(${angle}deg) scale(${.98 * scale})`,
-        filter: `blur(${12 + z * .2}px)`, opacity: `${Math.max(.06, .15 - z * .0008) * (1 - feed)}`,
+        filter: `blur(${12 + z * .2}px)`, opacity: `${Math.max(.06, .15 - z * .0008) * shade * (1 - feed)}`,
       });
     }
-    const cover = byKind.get("cover"), anchor = cover.model.project(0), next = cover.model.project(3), feed = cover.feed ?? 0;
-    const point = {x: anchor.x + (next.x - anchor.x) * .18, y: anchor.y + (next.y - anchor.y) * .18};
-    clip.toggleAttribute("hidden", cover.clip != null || order.slice(order.indexOf(cover) + 1).some(sheet => inside({x: point.x, y: point.y + 16}, outlines.get(sheet.kind))));
-    clip.style.opacity = 1 - feed;
-    clip.style.transform = `translate(${point.x}px,${point.y}px) translate(-50%,-22%) rotate(${Math.atan2(next.y - anchor.y, next.x - anchor.x) * 180 / Math.PI - 8}deg) scale(${mix(1, 1 / (1 - cover.model.points[2] / 1000), feed)})`;
-    const normal = cover.model.vertices.subarray(3, 6), length = Math.hypot(...lighting.direction);
-    const glint = Math.max(.2, Math.min(1, .25 + .7 * Math.abs(normal.reduce((sum, value, i) => sum + value * lighting.direction[i], 0) / length)));
-    clip.style.setProperty("--clip-glint", glint.toFixed(3));
   }
   // Scripted flights move each sheet rigidly; the cloth simulation only answers the changing bend and height.
   function fly(time) {
@@ -329,11 +332,11 @@ async function initializeStudy(study) {
         // and lays itself down at rest. Positions are planned on screen; its depth sets the scale it is seen at.
         const view = model.view, t = time - flight.start, cx = view.width / 2, cy = view.height / 2, half = model.height / 2;
         const s0 = 1 / (1 - (model.baseZ + from.lift) / 1000), s1 = 1 / (1 - model.baseZ / 1000);
-        if (t < FEED.rise) {
-          model.place(from.x, mix(from.y, view.scroll + cy + (flight.line - view.scroll - cy) / s0 - half, smooth(0, FEED.rise, t)), from.angle, from.lift);
+        if (t < flight.rise) {
+          model.place(from.x, mix(from.y, view.scroll + cy + (flight.line - view.scroll - cy) / s0 - half, smooth(0, flight.rise, t)), from.angle, from.lift);
           continue;
         }
-        p = clamp((t - FEED.rise) / FEED.fly, 0, 1);
+        p = clamp((t - flight.rise) / FEED.fly, 0, 1);
         const e = curves.home(p)[0], arc = Math.sin(Math.PI * p), s = Math.exp(mix(Math.log(s0), Math.log(s1), e) + .08 * arc);
         // It lifts off in an arc, though never so high that its head slips beneath the masthead.
         const y = mix(flight.line - view.scroll - half * s0 - cy, (to.y - view.scroll - cy) * s1, e);
@@ -441,9 +444,11 @@ async function initializeStudy(study) {
     draw(); wake();
   }
   // An environment that hands the sheets in names its slot: a line in the page, and how wide a sheet is seen there.
+  // It may also set its own pace: how long each sheet takes to rise, and how long the next waits behind it.
   function feedSource() {
     const source = renderer && !reduced() ? liveEnvironment?.source() : null, box = liveHost.getBoundingClientRect();
-    return source?.width > 1 ? {x: box.left + source.x, y: box.top + source.y + paperScroll(), width: source.width} : null;
+    return source?.width > 1 ? {x: box.left + source.x, y: box.top + source.y + paperScroll(), width: source.width,
+      rise: source.rise > 0 ? source.rise : FEED.rise, gap: source.gap > 0 ? source.gap : FEED.gap} : null;
   }
   // Hold every sheet just past the edge it will be dealt from, raised and curved, ready to be laid down;
   // or, where the environment hands them in, upright inside its slot, seen at the slot's depth and hidden below its line.
@@ -486,9 +491,9 @@ async function initializeStudy(study) {
       const sheet = byKind.get(kind), from = poseOf(sheet.model), to = {...sheet.rest, lift: 0, bend: 0};
       if (sheet.clip == null) flights.set(sheet, {kind: "in", start: now + i * 120, duration: 1000, from, to});
       else {
-        const delay = feeds.length * FEED.gap;
-        feeds.push({delay, rise: FEED.rise, ratio: sheet.model.height / sheet.model.width});
-        flights.set(sheet, {kind: "feed", start: now + delay, line: sheet.clip, ceiling, from, to});
+        const delay = feeds.length * (source?.gap ?? FEED.gap), rise = source?.rise ?? FEED.rise;
+        feeds.push({delay, rise, ratio: sheet.model.height / sheet.model.width});
+        flights.set(sheet, {kind: "feed", start: now + delay, line: sheet.clip, rise, ceiling, from, to});
       }
     });
     liveEnvironment?.signal("deal", {feeds});
@@ -556,8 +561,8 @@ async function initializeStudy(study) {
       coverElement.src = note.cover; coverElement.width = cover.naturalWidth; coverElement.height = cover.naturalHeight;
     }
     coverElement.alt = note.coverAlt;
-    study.style.setProperty("--study-paper", note.paperColor);
     const environment = note.environment;
+    for (const kind of ["cover", "diagram", "notes"]) study.style.setProperty(`--paper-${kind}`, environment.palette[kind + "Paper"]);
     document.documentElement.dataset.essayEnvironment = environment.id;
     document.documentElement.dataset.environmentKind = environment.kind;
     const colors = {background: "background", ink: "ink", muted: "muted", rule: "rule", dock: "dock", pencil: "pencil"};
@@ -565,6 +570,10 @@ async function initializeStudy(study) {
       document.documentElement.style.setProperty(`--environment-${property}`, environment.palette[key]);
     }
     liveHost.dataset.liveKind = environment.kind;
+    const {lamp: light, shadow} = environment.lighting;
+    study.toggleAttribute("data-lamp", !!light);
+    if (light) { lamp.style.setProperty("--lamp-color", light.color); lamp.style.setProperty("--lamp-strength", light.strength); }
+    for (const sheet of sheets) sheet.shadow.style.background = shadow?.color ?? "";
     fallback.replaceChildren(...note.concepts.map((concept, i) => {
       const item = document.createElement("li"), number = document.createElement("span");
       number.textContent = String(i + 1).padStart(2, "0"); item.append(number, concept.label);

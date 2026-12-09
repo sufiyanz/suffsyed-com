@@ -179,7 +179,6 @@ def main():
                 assert not page.locator(".shelf-book, .book-spine, .book-face").count()
                 assert page.locator("[data-paper-native]").count() == 3
                 assert page.locator("[data-paper-native]").evaluate_all("els=>els.every(el=>el.inert)")
-                assert page.locator("[data-paper-clip]").is_visible()
                 assert (page.locator("html").get_attribute("data-font-mode") == "private-evaluation") == args.private_fonts
                 if args.private_fonts:
                     assert "Altera Sharpe" in page.locator(".note-title").evaluate("el=>getComputedStyle(el).fontFamily")
@@ -302,9 +301,10 @@ def main():
         assert steps[3]["cover"] == "on" and not steps[3]["leaving"], steps
         assert page.evaluate("scrollY") == 0
         # Scrolling into the next essay's stretch sweeps the sheets up and away while the room dims; the next room
-        # arrives, then its sheets are dealt in from below. Scrolling back reverses every direction.
+        # arrives, then its sheets are dealt in from below. Scrolling back reverses every direction. A room that hands
+        # its sheets in holds them in its slot instead: the waterline surfaces them out of its sea.
         segments = []
-        for index, side, query in ((1, "below", f'essay={rows[1]["slug"]}'), (0, "above", "")):
+        for index, side, query in ((1, "on" if kinds[1] == "waterline" else "below", f'essay={rows[1]["slug"]}'), (0, "above", "")):
             top = scroll_to_essay(page, rows, index)
             selected_note(page, rows, index)
             ready(page)
@@ -314,7 +314,7 @@ def main():
             assert (steps[2]["environment"], steps[2]["renderer"], steps[2]["cover"]) == (environments[index], "live", side), steps
             assert not steps[2]["leaving"] and steps[4]["cover"] == "on", steps
             assert page.evaluate("scrollY") == top and urlsplit(page.url).query == query
-            segments.append({"essay": index + 1, "scrollY": top, "dealtFrom": side})
+            segments.append({"essay": index + 1, "scrollY": top, "dealtFrom": "slot" if side == "on" else side})
         # A quick fling across several stretches is one transition, straight to the essay the reader lands on.
         tops = [page.evaluate(ANCHOR, [index, len(rows)]) for index in range(1, len(rows))]
         page.evaluate("async tops => { for (const top of tops) { scrollTo(0, top); await new Promise(r => setTimeout(r, 60)); } }", tops)

@@ -35,7 +35,9 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
 .gallery-home .skip { z-index: 50; }
 .gallery-home .note-stage { padding: calc(var(--masthead-height) + var(--stage-gap)) 0 var(--stage-foot); }
 .gallery-home .note-field { height: max(320px, calc(100svh - var(--masthead-height) - var(--stage-gap) - 56px - var(--stage-foot))); }
-.gallery-home .live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"], [data-live-kind="typewriter"]) { top: calc(-1 * var(--stage-gap)); }
+.gallery-home .live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"], [data-live-kind="typewriter"], [data-live-kind="waterline"]) { top: calc(-1 * var(--stage-gap)); }
+/* The sea runs on under the toolbar to the foot of the stage. */
+.gallery-home .live-environment[data-live-kind="waterline"] { bottom: calc(-56px - var(--stage-foot)); }
 @media (min-height: 610px) {
   .gallery-home .note-study[data-paper-segments] { height: calc(100svh + var(--study-segments) * 70svh); }
   .gallery-home [data-paper-segments] .note-stage { top: 0; height: 100svh; }

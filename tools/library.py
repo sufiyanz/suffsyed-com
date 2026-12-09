@@ -31,7 +31,6 @@ def render_library(rows, image, description=None):
         plate = reading_plate(row)
         notes.append({
             **{key: row[key] for key in ("slug", "title", "description", "url", "theme", "minutes", "cover", "coverAlt")},
-            "paperColor": row["environment"]["palette"]["diagramPaper"],
             "environment": row["environment"],
             "curationReason": row["curationReason"],
             "concepts": row["concepts"],
@@ -39,6 +38,7 @@ def render_library(rows, image, description=None):
             "terms": [{key: term[key] for key in ("term", "count", "url")} for term in plate["terms"]],
         })
     first = notes[0]
+    papers = "".join(f'--paper-{kind}:{first["environment"]["palette"][kind + "Paper"]};' for kind in ("cover", "diagram", "notes"))
     words = "".join(f'<li><a href="{escape(term["url"])}">{escape(term["term"])}</a> <span>{term["count"]} occurrences</span></li>' for term in first["terms"])
     environment = first["environment"]
     concepts = concept_items(first["concepts"])
@@ -48,7 +48,7 @@ def render_library(rows, image, description=None):
     data = json.dumps(notes, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace("&", "\\u0026")
     # The home page carries its introduction in the masthead; the archive keeps it beside the papers.
     introduction = f'<p class="cover-description note-introduction">{escape(description)}</p>\n' if description else ""
-    return f'''<section class="note-study" data-paper-study aria-labelledby="library-name" style="--study-paper:{first["paperColor"]};--study-segments:{len(notes)}">
+    return f'''<section class="note-study" data-paper-study aria-labelledby="library-name" style="{papers}--study-segments:{len(notes)}">
 <h1 class="sr-only" id="library-name">future(memo)</h1>
 <div class="sr-only" data-note-accessible hidden><h2 data-note-heading>{escape(lead["title"])}</h2><p data-note-summary>{escape(lead["description"])}</p>
 <h3>Key concepts</h3><ol class="key-concepts" data-key-concepts>{concepts}</ol>
@@ -87,11 +87,7 @@ def render_library(rows, image, description=None):
 <canvas class="paper-canvas" data-paper-canvas aria-hidden="true" hidden></canvas>
 <button class="paper-grip" data-paper-grip="cover" type="button" aria-label="Lift and move the cover sheet" aria-describedby="paper-help" aria-pressed="false" hidden></button>
 <button class="paper-grip" data-paper-grip="diagram" type="button" aria-label="Lift and move the diagram sheet" aria-describedby="paper-help" aria-pressed="false" hidden></button>
-<button class="paper-grip" data-paper-grip="notes" type="button" aria-label="Lift and move the reading notes" aria-describedby="paper-help" aria-pressed="false" hidden></button>
-<svg class="paper-clip" data-paper-clip width="30" height="86" viewBox="0 0 30 86" aria-hidden="true">
-<path class="clip-shadow" d="M9 65V15c0-14 18-14 18 0v50c0 24-24 24-24 0V22c0-12 15-12 15 0v41c0 7-9 7-9 0V25"/>
-<path class="clip-steel" d="M9 65V15c0-14 18-14 18 0v50c0 24-24 24-24 0V22c0-12 15-12 15 0v41c0 7-9 7-9 0V25"/>
-<path class="clip-light" d="M9 65V15c0-14 18-14 18 0v50c0 24-24 24-24 0V22c0-12 15-12 15 0v41c0 7-9 7-9 0V25"/></svg></div>
+<button class="paper-grip" data-paper-grip="notes" type="button" aria-label="Lift and move the reading notes" aria-describedby="paper-help" aria-pressed="false" hidden></button></div>
 <p class="sr-only" id="paper-help" hidden>Each sheet lifts on its own. Tab between sheets. Enter or Space lifts and releases a sheet. Arrow keys move it. Escape gathers the papers.</p>
 </div>
 {introduction}<div class="note-toolbar" data-note-toolbar>

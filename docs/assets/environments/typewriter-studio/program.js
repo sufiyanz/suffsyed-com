@@ -9,9 +9,12 @@ uniform vec4 uV, uC, uCar, uP, uK[3], uB[3];
 uniform vec2 uS;
 uniform sampler2D uT, uL;
 out vec4 o;
+// One broad softbox overhead and a little in front; the coloured sweep beneath bounces its own hue back.
 const vec3 FW = vec3(0, -.40674, -.91355), UP = vec3(0, .91355, -.40674), CAM = vec3(0, 3.397, 6.395),
-  LD = vec3(-.47, .852, .23), PN = vec3(0, .2604, .9655), PT = vec3(0, .9655, -.2604);
-float M;
+  LD = vec3(-.34, .88, .33), PN = vec3(0, .2604, .9655), PT = vec3(0, .9655, -.2604),
+  BG = vec3(.799, .451, .305), BD = mix(BG, vec3(dot(BG, vec3(.3, .59, .11))), .6);
+// Beyond BT a part answers with its bounding volume; shadows and occlusion widen BT so no invisible bound darkens the machine.
+float M, BT = .05;
 vec4 KQ;
 float box(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
 float cyl(float l, float a, float r, float h) { vec2 d = vec2(l - r, abs(a) - h); return min(max(d.x, d.y), 0.) + length(max(d, 0.)); }
@@ -25,7 +28,7 @@ float map(vec3 p) {
   // The segment: a shallow felt well where the typebars sleep.
   d = smax(d, -max(max(r - .5, -w.y), (.5 - .1756 * max(r - .13, 0.) - p.y) * .985), .02);
   b = box(p - vec3(0, .38, .62), vec3(.95, .2, .37), 0.);
-  if (b < .05) {
+  if (b < BT) {
     float f = clamp(floor((.78 - p.z) / .15), 0., 2.);
     for (int i = 0; i < 2; i++) {
       float row = f + float(i), col = clamp(floor((p.x - .06 + row * .04) / .16 + 5.5), 0., 10.);
@@ -42,7 +45,7 @@ float map(vec3 p) {
   } else d = min(d, b);
   vec3 c = p - vec3(uCar.xy, 0), a = c - vec3(0, .8, -.45), q;
   b = box(a, vec3(1.12, .18, .17), 0.);
-  if (b < .05) {
+  if (b < BT) {
     float l = length(a.yz), x = abs(a.x);
     U(d, cyl(l, a.x, .13, .85), 4.);
     U(d, cyl(l, x - .97, .13, .05) - .01, 5.);
@@ -56,14 +59,14 @@ float map(vec3 p) {
   } else d = min(d, b);
   q = c - vec3(-.9, .9, -.35);
   b = length(q) - .53;
-  if (b < .05) {
+  if (b < BT) {
     float co = cos(uCar.w), si = sin(uCar.w);
     q.xz = mat2(co, si, -si, co) * q.xz;
     U(d, min(seg(q, vec3(0), vec3(-.12, .02, .2), .018), seg(q, vec3(-.12, .02, .2), vec3(-.3, .05, .38), .018)), 3.);
     U(d, length(q - vec3(-.3, .05, .38)) - .032, 5.);
   } else d = min(d, b);
   b = box(p - vec3(0, .74, -.45), vec3(1, .1, .18), 0.);
-  if (b < .05) {
+  if (b < BT) {
     U(d, cyl(length(p.yz - vec2(.68, -.6)), p.x, .02, .95), 3.);
     U(d, box(p - vec3(0, .798 + uP.z, -.305), vec3(.075, .012, .0015), .001), 6.);
     U(d, box(p - vec3(0, .772, -.298), vec3(.025, .018, .003), .002), 3.);
@@ -85,11 +88,10 @@ vec3 sheet(vec3 ro, vec3 rd, out float t) {
 float inside(vec3 q, float pw) { return clamp(min(.42 - abs(q.x), min(q.y, 1.086 - q.y)) / pw + .5, 0., 1.) * step(0., q.z); }
 vec3 page(vec3 q, float pw) {
   vec2 i = textureLod(uT, vec2(q.x / .84 + .5, q.y / 1.086), log2(610. * pw)).rg;
-  return mix(mix(vec3(.93, .915, .87), vec3(.0123, .0116, .0103), i.r), vec3(.366, .0176, .0232), i.g);
+  return mix(mix(vec3(.93, .87, .74), vec3(.0123, .0116, .0103), i.r), vec3(.366, .0176, .0232), i.g);
 }
 vec3 env(vec3 r, float ro) {
-  return mix(vec3(.46, .41, .34), vec3(.07, .07, .08), smoothstep(-.05 - ro, .05 + ro, r.y))
-    + vec3(2.2, 2.15, 2) * (1. - .7 * ro) * (1. - smoothstep(0., .12 + ro, abs(r.y - .5))) * smoothstep(0., .4, -r.z);
+  return mix(BD * .25, mix(vec3(.05), vec3(.45, .45, .44), smoothstep(.15 - .2 * ro, 1., r.y)), smoothstep(-.05 - ro, .05 + ro, r.y));
 }
 vec3 tone(vec3 x) { return pow(clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(.4545)); }
 vec3 nrm(vec3 p) {
@@ -98,29 +100,35 @@ vec3 nrm(vec3 p) {
 }
 float ao(vec3 p, vec3 n) {
   float o = 0., w = 1.;
+  BT = .16;
   for (int i = 0; i < 4; i++) { float h = .012 + .045 * float(i); o += (h - map(p + n * h)) * w; w *= .65; }
+  BT = .05;
   return clamp(1. - 2.2 * o, 0., 1.);
 }
-float shadow(vec3 p) {
+float shadow(vec3 p, float w) {
   float t, s = 1.;
   vec3 q = sheet(p, LD, t);
-  if (t > .002) s -= .65 * uP.y * inside(q, .02);
+  if (t > .002) s -= uP.y * inside(q, .08);
+  // The ray may pass through what it meets, so a thin rod under the softbox casts only a faint, blurred shadow.
   t = .015;
-  for (int i = 0; i < 20; i++) {
+  for (int i = 0; i < 24; i++) {
+    BT = max(.05, w * t);
     float h = map(p + LD * t);
-    s = min(s, 10. * h / t);
-    t += clamp(h, .012, .2);
-    if (s < .02 || p.y + .852 * t > 1.1) break;
+    s = min(s, h / (w * t));
+    t += clamp(h, .008, .1);
+    if (s < -1. || p.y + .88 * t > 1.1) break;
   }
-  return clamp(s, 0., 1.);
+  BT = .05;
+  s = max(s, -1.);
+  return .25 * (1. + s) * (1. + s) * (2. - s);
 }
 vec2 aabb(vec3 ro, vec3 rd, vec3 a, vec3 b) {
   vec3 i = 1. / rd, t0 = (a - ro) * i, t1 = (b - ro) * i, n = min(t0, t1), f = max(t0, t1);
   return vec2(max(max(n.x, n.y), n.z), min(min(f.x, f.y), f.z));
 }
 vec3 shade(vec3 p, vec3 rd, float t, float m, vec4 kq) {
-  vec3 n = nrm(p), al = vec3(.019, .019, .02), a = p - vec3(uCar.xy, 0) - vec3(0, .8, -.45);
-  float ro = .42, me = 0., pw = t / uC.w, ph = atan(a.y, a.z);
+  vec3 n = nrm(p), al = vec3(.017, .019, .023), a = p - vec3(uCar.xy, 0) - vec3(0, .8, -.45);
+  float ro = .5, me = 0., pw = t / uC.w, ph = atan(a.y, a.z);
   if (m < 1.5) {
     vec2 w = p.xz - vec2(0, -.32);
     float r = length(w);
@@ -128,31 +136,32 @@ vec3 shade(vec3 p, vec3 rd, float t, float m, vec4 kq) {
       float sl = (atan(w.x, w.y) + 1.3963) / .064946, k = floor(sl + .5),
         bar = k >= 0. && k < 43.5 && k != uB[0].w && k != uB[1].w && k != uB[2].w && r > .13 && r < .48
           ? clamp(((r > .45 ? .012 : .005) - abs(sl - k) * .064946 * r) / pw + .5, 0., 1.) : 0.;
-      al = mix(vec3(.012), vec3(.2, .2, .21), bar); me = bar; ro = mix(.8, .4, bar);
+      al = mix(vec3(.012), vec3(.26, .26, .27), bar); me = bar; ro = mix(.8, .45, bar);
     }
   } else if (m < 2.7) {
-    al = vec3(.007, .0072, .0075); ro = .2;
+    al = vec3(.009, .0093, .0097); ro = .36;
     if (m < 2.2 && n.y > .9) {
       float row = floor(kq.w / 11.);
       al = mix(al, vec3(.26, .25, .22), textureLod(uL, vec2((kq.w - row * 11. + .5 + .5 * kq.x / .052) / 11., (row + .5 + .5 * kq.z / .052) / 4.), log2(700. * pw)).r);
     }
-  } else if (m < 3.5) { al = vec3(.2, .2, .21); ro = .25; me = 1.; }
+  } else if (m < 3.5) { al = vec3(.3, .3, .31); ro = .36; me = 1.; }
   else if (m < 4.7) {
-    al = vec3(.02); ro = .65;
+    al = vec3(.022); ro = .7;
     if (m < 4.2 && ph < .2646 && ph > -1.6) {
       vec3 q = vec3(a.x, uP.x + (.2646 - ph) * .13, 1);
       float v = uP.y * inside(q, pw);
       al = mix(al, page(q, pw), v); ro = mix(ro, .9, v);
     }
   } else if (m < 5.5) {
-    al = vec3(.015, .013, .012); ro = .22;
+    al = vec3(.015, .013, .012); ro = .38;
     if (abs(abs(a.x) - .97) < .055 && length(a.yz) > .13) n = normalize(n + vec3(0, cos(ph), -sin(ph)) * .35 * sin((ph - uCar.z) * 28.));
   } else if (m < 6.5) { al = p.y > .798 + uP.z ? vec3(.008) : vec3(.33, .015, .02); ro = .7; }
-  else { al = vec3(.22); ro = .4; me = 1.; }
-  float oc = ao(p, n), sh = shadow(p + n * .002), w = .04 + .5 * ro;
+  else { al = vec3(.14); ro = .45; me = 1.; }
+  float oc = ao(p, n), sh = shadow(p + n * .002, .22), w = .2 + .6 * ro;
   vec3 r = reflect(rd, n), F0 = mix(vec3(.04), al, me), F = F0 + (max(vec3(1. - ro), F0) - F0) * pow(1. - max(dot(n, -rd), 0.), 5.);
-  return al * (1. - me) * (max(dot(n, LD), 0.) * sh * 2.6 * vec3(1, .96, .9) + oc * mix(vec3(.3, .27, .22), vec3(.42, .44, .48), n.y * .5 + .5))
-    + F * (env(r, ro) * oc + vec3(4, 3.85, 3.6) * (1. - .8 * ro) * smoothstep(1. - w, 1. - .3 * w, dot(r, LD)) * sh);
+  // Wrapped diffuse and a broad, dim highlight: the softbox has no hard terminator and leaves no glints.
+  return al * (1. - me) * (max(dot(n, LD) + .15, 0.) / 1.15 * sh * vec3(1.8, 1.76, 1.68) + oc * mix(BD * .2, vec3(.3, .31, .33), n.y * .5 + .5))
+    + F * (env(r, ro) * oc + vec3(1, .98, .93) * (1. - .5 * ro) * smoothstep(1. - w, 1., dot(r, LD)) * sh);
 }
 void main() {
   vec2 h = vec2(uV.x + gl_FragCoord.x * uV.z, uV.y - gl_FragCoord.y * uV.w);
@@ -177,15 +186,15 @@ void main() {
   }
   c = hit > 0. ? vec4(tone(shade(CAM + rd * hit, rd, hit, m, kq)), 1) : vec4(.16, .16, .18, 1) * clamp(1. - ed * uC.w, 0., 1.) * .9;
   if (cov > 0. && (hit < 0. || tp < hit)) {
-    c = mix(c, vec4(tone(page(q, tp / uC.w) * (dot(PN, LD) * 2.6 * shadow(CAM + rd * tp) * vec3(1, .96, .9) + vec3(.4, .39, .37))), 1), cov);
+    c = mix(c, vec4(tone(page(q, tp / uC.w) * (dot(PN, LD) * .95 * shadow(CAM + rd * tp, .22) * vec3(1, .97, .93) + vec3(.34, .33, .32))), 1), cov);
   }
-  // The desk is the page itself: only the machine's shadow is drawn on it, fading before the canvas edges.
+  // The desk is the page itself: only the machine's soft shadow is drawn on it, fading before the canvas edges.
   if (c.a < .999 && rd.y < 0.) {
     vec3 fp = CAM - rd * (CAM.y / rd.y);
     vec2 sb = aabb(fp, LD, vec3(-1.75, 0, -1.2), vec3(1.5, 2.2, 1.1)), lc = vec2(gl_FragCoord.x * uV.z, uS.y - gl_FragCoord.y * uV.w);
-    float fa = .42 * (1. - (sb.x < sb.y && sb.y > 0. ? shadow(fp) : 1.)) + .45 * exp(-14. * length(max(abs(fp.xz - vec2(0, .135)) - vec2(.98, .885), 0.)));
+    float fa = .3 * (1. - (sb.x < sb.y && sb.y > 0. ? shadow(fp, .45) : 1.)) + .34 * exp(-13. * length(max(abs(fp.xz - vec2(0, .135)) - vec2(.98, .885), 0.)));
     fa *= smoothstep(0., 48., lc.x) * smoothstep(0., 48., uS.x - lc.x) * smoothstep(0., 48., lc.y) * (1. - c.a);
-    c += vec4(vec3(.09, .07, .05) * fa, fa);
+    c += vec4(BG * .45 * fa, fa);
   }
   o = c;
 }`;

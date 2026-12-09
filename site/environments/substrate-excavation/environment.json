@@ -2,7 +2,7 @@
   "version": 4,
   "id": "substrate-excavation",
   "slug": "designers-have-to-move-from-the-surface-to-the-substrate",
-  "name": "The substrate, traced live",
+  "name": "Below the waterline",
   "diagram": "diagram.svg",
   "diagramTitle": [
     "The hidden architecture",
@@ -29,70 +29,74 @@
     "h-329c122e66"
   ],
   "palette": {
-    "background": "#E8EDF0",
-    "ink": "#243744",
-    "muted": "#52616B",
-    "rule": "#9BAAB4",
-    "dock": "#E2E8ED",
-    "diagramPaper": "#F5F7F8",
-    "pencil": "#445F74"
+    "background": "#EDE8DC",
+    "ink": "#0F2B27",
+    "muted": "#3D5A53",
+    "rule": "#B9C2B6",
+    "dock": "#F3EFE6",
+    "coverPaper": "#F5E4DE",
+    "diagramPaper": "#F1E7D4",
+    "notesPaper": "#E7EDDA",
+    "pencil": "#2F5E55"
   },
   "layout": {
     "desktop": {
-      "anchorX": 0.76,
-      "anchorY": 0.5,
-      "paperScale": 0.9,
+      "anchorX": 0.77,
+      "anchorY": 0.49,
+      "paperScale": 1,
+      "roomTop": -12,
+      "roomBottom": 4,
       "cover": {
-        "x": 0,
-        "y": 0.115,
+        "x": 0.02,
+        "y": -0.07,
         "scale": 1,
-        "angle": 1
+        "angle": 0.8
       },
       "diagram": {
-        "x": -0.01,
-        "y": 0,
+        "x": -0.025,
+        "y": 0.025,
         "scale": 1,
-        "angle": -1.2
+        "angle": -1.6
       },
       "notes": {
-        "x": 0.012,
-        "y": -0.115,
+        "x": 0.03,
+        "y": 0.085,
         "scale": 1,
-        "angle": -0.2
+        "angle": 2.4
       }
     },
     "mobile": {
       "anchorX": 0.5,
-      "anchorY": 0.5,
-      "paperScale": 0.9,
+      "anchorY": 0.56,
+      "paperScale": 1,
       "cover": {
-        "x": 0,
-        "y": 0.115,
+        "x": 0.015,
+        "y": -0.07,
         "scale": 1,
-        "angle": 1
+        "angle": 0.8
       },
       "diagram": {
-        "x": -0.01,
-        "y": 0,
+        "x": -0.02,
+        "y": 0.025,
         "scale": 1,
-        "angle": -1.2
+        "angle": -1.6
       },
       "notes": {
-        "x": 0.012,
-        "y": -0.115,
+        "x": 0.025,
+        "y": 0.085,
         "scale": 1,
-        "angle": -0.2
+        "angle": 2.4
       }
     }
   },
-  "kind": "trace",
+  "kind": "waterline",
   "program": "program.js",
   "lighting": {
     "direction": [
-      -0.69,
-      -0.48,
-      0.55
+      0.55,
+      -0.75,
+      0.7
     ],
-    "ambient": 0.8
+    "ambient": 0.84
   }
 }

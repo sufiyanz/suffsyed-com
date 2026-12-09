@@ -24,6 +24,35 @@ function paperGrain() {
   return grain;
 }
 
+// Very light craft stock, seeded per sheet: pale and dark fibres laid through the sheet, then a scatter of flecks.
+function craft(ctx, random) {
+  for (let i = 0; i < 330; i++) {
+    const x = random() * 420, y = random() * 595, a = random() * 7, fibre = i < 250, r = fibre ? 3 + random() * 9 : .35 + random() * .8;
+    ctx.strokeStyle = ctx.fillStyle = fibre ? (i % 3 ? "#6e5a3c1c" : "#fffdf5a8") : "#5c4a3050";
+    ctx.lineWidth = .3 + random() * .5;
+    ctx.beginPath();
+    if (fibre) {
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + Math.cos(a + .5) * r, y + Math.sin(a + .5) * r, x + Math.cos(a) * r * 2, y + Math.sin(a) * r * 2);
+      ctx.stroke();
+    } else { ctx.ellipse(x, y, r, r * (.4 + random() * .6), a, 0, 7); ctx.fill(); }
+  }
+}
+
+// The diagram is inked onto the sheet's own stock: its pale ground lifts to white, then multiplies into the paper.
+function inked(ctx, image) {
+  const plate = document.createElement("canvas"), p = plate.getContext("2d");
+  plate.width = 893; plate.height = 766;
+  p.drawImage(image, 0, 0, 893, 766);
+  try {
+    const [r, g, b] = p.getImageData(2, 2, 1, 1).data;
+    p.globalCompositeOperation = "color-dodge"; p.fillStyle = `rgb(${255 - r},${255 - g},${255 - b})`; p.fillRect(0, 0, 893, 766);
+    ctx.globalCompositeOperation = "multiply";
+  } catch {}
+  ctx.drawImage(plate, 24, 174, 372, 319);
+  ctx.globalCompositeOperation = "source-over";
+}
+
 function wrap(ctx, text, width) {
   const result = [];
   let line = "";
@@ -107,7 +136,7 @@ function diagramPrint(ctx, note, fonts, diagram) {
     ctx.font = `${fonts.headingWeight} ${--size}px ${fonts.body}`;
   }
   note.environment.diagramTitle.forEach((line, i) => ctx.fillText(line, 28, 65 + i * size * .98));
-  ctx.drawImage(diagram, 24, 174, 372, 319);
+  inked(ctx, diagram);
   ctx.textAlign = "left"; ctx.font = `10px ${fonts.body}`;
   wrap(ctx, note.environment.diagramCaption, 364).forEach((line, i) => ctx.fillText(line, 28, 508 + i * 14));
 }
@@ -152,8 +181,9 @@ export function createPrint(note, index, kind, fonts, assets) {
   canvas.width = 1008; canvas.height = 1426;
   const ctx = canvas.getContext("2d");
   ctx.scale(2.4, 2.4);
-  const paperColor = kind === "diagram" ? note.paperColor : kind === "notes" ? "#f0f1e5" : "#f7f4eb";
+  const paperColor = note.environment.palette[kind + "Paper"];
   ctx.fillStyle = paperColor; ctx.fillRect(0, 0, 420, 595);
+  craft(ctx, randomFor(note.slug + kind + "stock"));
   ctx.fillStyle = ctx.createPattern(paperGrain(), "repeat"); ctx.fillRect(0, 0, 420, 595);
   ctx.textBaseline = "top"; ctx.fillStyle = "#30362e";
   const random = randomFor(note.slug + kind);
