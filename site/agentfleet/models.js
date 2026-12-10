@@ -26,7 +26,12 @@ const K = {
   wool: C("#f6f3ec"), ginger: C("#b8663a"), horn: C("#efe3c8"), hoof: C("#4a3a30"),
   tyre: C("#2a2a2e"), steel: C("#c9c6c0"), red: C("#c8382e"), saddle: C("#4a3426"), wicker: C("#b8874a"),
   warm: C("#ffcf7a"), bulb: C("#ffe066"), smoke: C("#f4f2ee"), paper: C("#f7f3e8"), leafDark: C("#4f7a32"), gorse: C("#f2cc3a"),
+  brass: C("#b8913a"), copper: C("#b87333"), honey: C("#d9b77a"), thatch: C("#cfae6a"), verdigris: C("#7fa89a"),
+  oxblood: C("#6b3a2a"), navy: C("#2f3b4c"), soil: C("#6b4a32"), gold: C("#c9a24a"), iron: C("#3d3b3a"),
+  coal: C("#ff8a3d"), ember: C("#ff6a2a"), cloth: C("#f3ecdc"), check: C("#b24b4b"), tea: C("#a0612e"), coffee: C("#5a3a22"),
+  water: C("#bcd7e6"), bug: C("#e8f58a"), sage: C("#7a8f6a"), cream: C("#efe6cf"),
 };
+const HEATHER = ["#9c6b9e", "#b07aa8", "#8a5c8c"].map(C);
 const LEAVES = ["#5f9e3a", "#6aa646", "#58933a", "#73ad4c"].map(C);
 const BLOSSOM = ["#f2a7c6", "#f5b3cf", "#ec9cbf"].map(C);
 const PINES = ["#3f6b3a", "#456f3c", "#3a6236"].map(C);
@@ -115,8 +120,8 @@ export class Parts {
     const s = this.s, q = yaw || pitch || roll ? qmul(Q, this.q, euler(E, yaw, pitch, roll)) : this.q;
     return this.put(mesh, this.p[0] + V[0] * s, this.p[1] + V[1] * s, this.p[2] + V[2] * s, sx * s, sy * s, sz * s, q, col, mat, sway, emi);
   }
-  // A cylinder of diameter d from one local point to another.
-  seg(x0, y0, z0, x1, y1, z1, d, col, mat = MATTE, sway = 0) {
+  // A cylinder (or a cone, base first) of diameter d from one local point to another.
+  seg(x0, y0, z0, x1, y1, z1, d, col, mat = MATTE, sway = 0, mesh = CYL) {
     let dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     const len = Math.hypot(dx, dy, dz);
     if (len < 1e-6) return this;
@@ -126,7 +131,7 @@ export class Parts {
     qmul(Q, this.q, E);
     qrot(V, this.q, x0, y0, z0);
     const s = this.s;
-    return this.put(CYL, this.p[0] + V[0] * s, this.p[1] + V[1] * s, this.p[2] + V[2] * s, d * s, len * s, d * s, Q, col, mat, sway, 0);
+    return this.put(mesh, this.p[0] + V[0] * s, this.p[1] + V[1] * s, this.p[2] + V[2] * s, d * s, len * s, d * s, Q, col, mat, sway, 0);
   }
   put(mesh, x, y, z, sx, sy, sz, q, col, mat, sway, emi) {
     let a = this.arrays[mesh];
@@ -507,38 +512,366 @@ function tower(p, x, z) {
 
 // ---- stations -------------------------------------------------------------------
 const RING = 11.3, GAP = 1.35, POST = 1.05;
+// Houses turn their faces to the glen's eye (+z); the gate always opens towards the crossroads.
 const faceOf = st => Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)));
+// Where each of a house's three agents works: [lx, lz, turn, seat?], in the order the house lists them.
 const SPOTS = {
-  croft: { house: [0, -3], agent: [-3.4, 2.25], pose: "work" },
-  library: { house: [0, -3.4], pose: "read" },
-  lighthouse: { house: [-3.5, -1.5], agent: [2.6, 2.78], pose: "work" },
-  workshop: { house: [0, -3], agent: [2.1, 1.55], pose: "work" },
-  post: { house: [0, -3], agent: [2.9, 1.65], pose: "work" },
-  fold: { house: [-3.6, -4.4], agent: [0.9, 3.9], turn: 0.45, pose: "stand" },
+  observatory: { house: [0, -3.5], agents: [[3.2, 1.6, HALF + 0.35], [-3.4, 2.2, 0.2], [-5.6, 0.6, 0.5]] },
+  manor: { house: [0, -3.4], agents: [[2.8, 2.4, 0], [5.2, 3.2, -0.45], "loch"] },
+  smithy: { house: [0, -3], agents: [[-3.6, 2.0, 0.25], [2.1, 1.55, 0], [4.6, 4.6, -0.4]] },
+  tearoom: { house: [0, -3], agents: [[-3.6, 2.2, 0, "chair"], [-2.4, 3.3, -1.75], [3.6, 4.2, -0.3]] },
+  press: { house: [0, -3], agents: [[-4.6, 2.2, 0.3, "bench"], [2.9, 1.65, 0], [5.3, 3.3, 0]] },
+  lighthouse: { house: [-3.5, -1.5], agents: [[2.6, 2.78, PI - 0.45], [5.6, -0.4, -0.35, "bench"], [5.2, 3.4, 0]] },
+  painter: { house: [0, -3], agents: [[-3.8, 3.2, 0], [5.6, 2.2, 1.0], [6.4, -0.8, HALF + 0.5]] },
+  estate: { house: [-3.6, -4.4], agents: [[-0.4, -0.35, 0], [-2.6, 1.6, 0.2], [0.9, 3.9, 0.45]] },
+  garden: { house: [0, -3], agents: [[-3.4, 2.25, 0], [-5.6, -0.7, 0.4], [4.6, 3.3, 0]] },
+  curio: { house: [0, -3], agents: [[-4.2, 2.0, 0], [-0.9, 2.4, 0], [5.0, 4.1, -0.3]] },
 };
 // Where things stand around a station, shared by the statics and the living world.
+// agents[slot] = [x, z, yaw, seated]; seats = [kind, x, z, yaw].
 export function stationLayout(st) {
   if (st.layout) return st.layout;
   const f = faceOf(st), S = SPOTS[st.id], c = Math.cos(f), s = Math.sin(f);
   const at = (lx, lz) => [st.x + c * lx + s * lz, st.z - s * lx + c * lz];
-  const L = { face: f, pose: S.pose, at, house: at(...S.house), gate: [st.x + Math.sin(st.yaw) * RING, st.z + Math.cos(st.yaw) * RING] };
-  if (st.id === "library") {
-    const lk = FORCED_LOCHS[0], dx = lk.x - st.x, dz = lk.z - st.z, d = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz);
-    const bx = st.x + (dx / d) * 8.3, bz = st.z + (dz / d) * 8.3;
-    L.bench = [bx, bz, yaw];
-    L.agent = [bx - Math.cos(yaw) * 0.32, bz + Math.sin(yaw) * 0.32, yaw];
-  } else {
-    L.agent = [...at(...S.agent), f + (S.turn ?? 0)];
+  const L = { face: f, at, house: at(...S.house), gateA: st.yaw, gate: [st.x + Math.sin(st.yaw) * RING, st.z + Math.cos(st.yaw) * RING], seats: [], agents: [] };
+  const sit = (x, z, yaw) => L.agents.push([x - Math.cos(yaw) * 0.32, z + Math.sin(yaw) * 0.32, yaw, true]);
+  for (const a of S.agents) {
+    if (a === "loch") {
+      const dx = st.loch.x - st.x, dz = st.loch.z - st.z, d = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz);
+      const bx = st.x + (dx / d) * 8.3, bz = st.z + (dz / d) * 8.3;
+      L.seats.push(["bench", bx, bz, yaw]);
+      sit(bx, bz, yaw);
+      continue;
+    }
+    const [lx, lz, turn, seat] = a, [x, z] = at(lx, lz), yaw = f + turn;
+    if (seat) L.seats.push([seat, x, z, yaw]);
+    if (seat === "bench") sit(x, z, yaw);
+    else L.agents.push([x, z, yaw, seat === "chair"]);
   }
-  if (st.id === "fold") { L.pen = [...at(4.9, 2.4), 3.6]; L.dog = [...at(-0.6, 3.2), f + 0.9]; }
-  if (st.id === "post") L.bike = [...at(-4.3, 0.9), f + HALF];
+  L.agent = L.agents[0];
+  if (st.id === "estate") { L.pen = [...at(4.9, 2.4), 3.6]; L.dog = [...at(-0.6, 3.2), f + 0.9, 2]; }
+  if (st.id === "curio") L.bike = [...at(6.3, 3.8), f + HALF, 2, C("#2f4a3a"), true];
   st.layout = L;
   return L;
 }
 const place = (p, L, lx, lz, yaw = 0, phase = 0) => { const [x, z] = L.at(lx, lz); return p.frame(x, ground(x, z), z, L.face + yaw, 1, phase); };
+// A point `d` ahead of (and `side` to the right of) an agent.
+const ahead = (L, i, d, side = 0) => {
+  const [x, z, yaw] = L.agents[i];
+  return [x + Math.sin(yaw) * d + Math.cos(yaw) * side, z + Math.cos(yaw) * d - Math.sin(yaw) * side];
+};
+const facing = (L, i) => L.agents[i][2];
+
+// ---- house furniture ------------------------------------------------------------
+function chair(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  p.add(BOX, 0, 0.46, 0, 0.46, 0.05, 0.44, K.plank);
+  for (const [lx, lz] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]]) p.add(BOX, lx, 0.22, lz, 0.045, 0.45, 0.045, K.oak);
+  for (const lx of [-0.19, 0.19]) p.add(BOX, lx, 0.72, -0.2, 0.045, 0.52, 0.045, K.oak);
+  p.add(BOX, 0, 0.92, -0.2, 0.44, 0.1, 0.035, K.oak);
+  p.add(BOX, 0, 0.7, -0.2, 0.42, 0.05, 0.03, K.oak);
+  p.add(BOX, 0, 0.49, 0.01, 0.4, 0.012, 0.36, K.check);
+  p.block(0, 0, 0.3, 0.3);
+}
+// Props laid out on a table (the frame is the table's own; its top is at 0.88).
+function dress(p, kind) {
+  const T = 0.885;
+  if (kind === "chart") {
+    p.add(BOX, 0, T, 0, 1.1, 0.01, 0.7, C("#e8dcbc"));
+    for (let k = 0; k < 5; k++) p.add(BOX, -0.25 + k * 0.12, T + 0.007, -0.08 + (k % 2) * 0.14, 0.46 - k * 0.06, 0.004, 0.012, C("#5a86b5"), MATTE, 0, 0, 0.5 + k * 0.35);
+    p.add(LUMP, 0.18, T + 0.008, 0.05, 0.16, 0.004, 0.1, C("#c9d8a8"));
+    p.add(CYL, 0.38, T, 0.2, 0.17, 0.035, 0.17, K.brass);
+    p.add(CYL, 0.38, T + 0.035, 0.2, 0.13, 0.004, 0.13, K.cloth);
+    p.seg(-0.35, T + 0.01, 0.22, -0.22, T + 0.13, 0.12, 0.012, K.steel);
+    p.seg(-0.08, T + 0.01, 0.22, -0.22, T + 0.13, 0.12, 0.012, K.steel);
+    p.add(CYL, -0.52, T + 0.04, -0.26, 0.08, 0.72, 0.08, K.paper, MATTE, 0, 0, 0, 0, -HALF);
+  } else if (kind === "weather") {
+    p.add(BOX, -0.1, T, 0, 0.9, 0.01, 0.6, C("#eef0e6"));
+    for (let k = 0; k < 3; k++) p.add(TORUS, -0.22 + k * 0.05, T + 0.008, 0.02, 0.16 + k * 0.14, 0.16 + k * 0.14, 0.04, C("#5a86b5"), MATTE, 0, 0, 0, HALF);
+    p.add(BOX, 0.12, T + 0.009, -0.16, 0.18, 0.004, 0.012, K.red, MATTE, 0, 0, -0.5);
+    p.add(CYL, 0.46, T, 0.12, 0.08, 0.16, 0.08, K.oak);
+    p.add(CYL, 0.46, T + 0.24, 0.08, 0.3, 0.04, 0.3, K.brass, MATTE, 0, 0, 0, HALF);
+    p.add(CYL, 0.46, T + 0.24, 0.115, 0.24, 0.01, 0.24, K.cloth, MATTE, 0, 0, 0, HALF);
+    p.add(BOX, 0.47, T + 0.27, 0.13, 0.012, 0.1, 0.006, K.ink, MATTE, 0, 0, 0, 0, -0.6);
+  } else if (kind === "story") {
+    const cards = [C("#f7f3e8"), C("#f1e3c4"), C("#e8d0cc"), C("#d8e4ec"), C("#f7f3e8"), C("#e3ecd6")];
+    for (let k = 0; k < 6; k++) {
+      const x = -0.5 + (k % 3) * 0.5, z = -0.17 + ((k / 3) | 0) * 0.34, r = k % 2 ? 0.05 : -0.04;
+      p.add(BOX, x, T + 0.005, z, 0.36, 0.008, 0.24, cards[k], MATTE, 0, 0, r);
+      for (let j = 0; j < 3; j++) p.add(BOX, x - 0.03, T + 0.01, z - 0.06 + j * 0.055, 0.24 - j * 0.05, 0.003, 0.014, K.ink, MATTE, 0, 0, r);
+    }
+    for (const sx of [-0.78, 0.78]) {
+      p.add(CYL, sx, T, 0.3, 0.12, 0.02, 0.12, K.brass);
+      p.add(CYL, sx, T, 0.3, 0.035, 0.16, 0.035, K.brass);
+      p.add(CYL, sx, T + 0.16, 0.3, 0.045, 0.17, 0.045, K.cloth);
+      p.add(BALL, sx, T + 0.36, 0.3, 0.018, 0.034, 0.018, K.warm, GLOW, 0, 1);
+      p.glow(sx, T + 0.37, 0.3, 0.9, K.warm, 0.7);
+    }
+  } else if (kind === "org") {
+    p.add(BOX, 0, T, 0, 1.0, 0.008, 0.62, K.paper);
+    const nodes = [[0, -0.18], [-0.3, 0.02], [0, 0.02], [0.3, 0.02], [-0.4, 0.2], [-0.2, 0.2], [0.2, 0.2], [0.4, 0.2]];
+    const cols = [K.check, C("#3f6e9e"), C("#7a8f6a"), C("#d8b440")];
+    for (const [a, b] of [[0, 1], [0, 2], [0, 3], [1, 4], [1, 5], [3, 6], [3, 7]]) p.seg(nodes[a][0], T + 0.008, nodes[a][1], nodes[b][0], T + 0.008, nodes[b][1], 0.008, K.ink);
+    nodes.forEach(([x, z], k) => p.add(BOX, x, T + 0.012, z, 0.13, 0.008, 0.085, cols[k < 1 ? 0 : k < 4 ? 1 : 2 + (k % 2)]));
+    p.add(CYL, 0.4, T, -0.22, 0.15, 0.01, 0.15, K.cloth);
+    p.add(CYL, 0.4, T + 0.01, -0.22, 0.085, 0.065, 0.085, K.cloth);
+    p.add(CYL, 0.4, T + 0.071, -0.22, 0.07, 0.003, 0.07, K.tea);
+  } else if (kind === "plan") {
+    p.add(BOX, 0, T, 0, 1.15, 0.008, 0.78, C("#efe6cf"));
+    for (const [x, z, w, d, c] of [[-0.29, -0.17, 0.42, 0.3, "#b9cf8f"], [0.17, -0.19, 0.4, 0.26, "#d9c77a"], [-0.27, 0.18, 0.38, 0.3, "#9fbf7a"], [0.2, 0.16, 0.44, 0.32, "#c8d9a0"]])
+      p.add(BOX, x, T + 0.006, z, w, 0.005, d, C(c));
+    p.seg(-0.53, T + 0.012, -0.01, 0.53, T + 0.012, 0.01, 0.014, K.oak);
+    p.seg(-0.04, T + 0.012, -0.36, -0.02, T + 0.012, 0.36, 0.014, K.oak);
+    p.add(BOX, -0.3, T + 0.035, -0.15, 0.08, 0.05, 0.06, K.lime);
+    p.add(BOX, 0.22, T + 0.035, 0.15, 0.08, 0.05, 0.06, K.lime);
+    p.add(BOX, 0.46, T + 0.012, 0.33, 0.5, 0.012, 0.05, K.plank, MATTE, 0, 0, 0.3);
+  } else if (kind === "watches") {
+    p.add(BOX, -0.15, T + 0.02, 0, 0.62, 0.04, 0.4, K.navy);
+    p.add(BOX, -0.15, T + 0.042, 0, 0.56, 0.004, 0.34, C("#5b2f3a"));
+    for (let k = 0; k < 6; k++) {
+      const x = -0.35 + (k % 3) * 0.2, z = -0.08 + ((k / 3) | 0) * 0.16;
+      p.add(CYL, x, T + 0.044, z, 0.095, 0.018, 0.095, k % 2 ? K.gold : K.steel);
+      p.add(CYL, x, T + 0.05, z, 0.075, 0.016, 0.075, k % 3 ? K.cloth : K.ink);
+    }
+    p.add(CYL, 0.34, T, 0.12, 0.075, 0.07, 0.075, K.ink);
+    p.add(BOX, 0.36, T + 0.05, -0.15, 0.22, 0.1, 0.15, K.oak);
+    p.add(BOX, 0.36, T + 0.12, -0.23, 0.22, 0.14, 0.012, K.oak, MATTE, 0, 0, 0, -0.3);
+  } else if (kind === "pourover") {
+    p.add(BOX, -0.36, T + 0.09, 0, 0.14, 0.18, 0.14, K.oak);
+    p.add(CYL, -0.36, T + 0.18, 0, 0.1, 0.07, 0.1, K.brass);
+    p.seg(-0.36, T + 0.25, 0, -0.24, T + 0.28, 0.06, 0.015, K.iron);
+    p.add(BOX, 0.05, T + 0.01, 0, 0.2, 0.02, 0.2, K.iron);
+    p.add(CYL, 0.05, T + 0.02, 0, 0.15, 0.15, 0.15, C("#d8e4ec"));
+    p.add(CYL, 0.05, T + 0.025, 0, 0.13, 0.06, 0.13, K.coffee);
+    p.add(CONE, 0.05, T + 0.28, 0, 0.18, 0.11, 0.18, K.cloth, MATTE, 0, 0, 0, 0, PI);
+    p.add(LUMP, 0.38, T + 0.11, -0.06, 0.09, 0.12, 0.065, C("#b98d5c"));
+    for (let k = 0; k < 5; k++) p.add(BALL, 0.3 + (k % 3) * 0.05, T + 0.012, 0.12 + (k % 2) * 0.04, 0.016, 0.012, 0.012, K.coffee);
+  }
+}
+function noticeBoard(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  for (const sx of [-0.58, 0.58]) p.add(BOX, sx, 0.78, 0, 0.08, 1.56, 0.08, K.oak);
+  p.add(BOX, 0, 1.18, 0, 1.2, 0.8, 0.05, K.plank);
+  p.add(ROOF, 0, 1.58, 0, 0.32, 0.2, 1.42, K.slate, MATTE, 0, 0, HALF);
+  const sheets = [[-0.32, 1.24, C("#eef0e6")], [0.05, 1.3, C("#f6e9a8")], [0.36, 1.1, C("#d8e4ec")], [-0.12, 0.96, K.paper]];
+  sheets.forEach(([sx, sy, c], k) => {
+    p.add(BOX, sx, sy, 0.035, 0.32, 0.34, 0.008, c, MATTE, 0, 0, 0, 0, (k % 2 ? 0.06 : -0.05));
+    p.add(BALL, sx, sy + 0.14, 0.045, 0.02, 0.02, 0.02, K.red);
+  });
+  for (let k = 0; k < 3; k++) p.add(TORUS, -0.32, 1.24, 0.042, 0.08 + k * 0.08, 0.08 + k * 0.08, 0.03, C("#5a86b5"));
+  p.block(0, 0, 0.62, 0.12);
+}
+function heather(p, x, z, seed) {
+  p.frame(x, ground(x, z), z, seed);
+  for (let k = 0; k < 6; k++) {
+    const a = k * 2.4 + seed, r = 0.12 + (k % 3) * 0.2;
+    p.add(LUMP, Math.cos(a) * r, 0.14, Math.sin(a) * r, 0.3, 0.2, 0.27, HEATHER[(k + seed) % 3], LEAF, 0.2);
+  }
+}
+function anvil(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  p.add(CYL, 0, 0, 0, 0.46, 0.56, 0.46, K.oak);
+  p.add(CYL, 0, 0.555, 0, 0.42, 0.012, 0.42, C("#c9a77a"));
+  p.add(BOX, 0, 0.62, 0, 0.16, 0.12, 0.2, K.iron);
+  p.add(BOX, -0.04, 0.73, 0, 0.42, 0.11, 0.22, K.iron);
+  p.add(CONE, 0.17, 0.73, 0, 0.2, 0.26, 0.12, K.iron, MATTE, 0, 0, 0, 0, -HALF);
+  p.solid(0, 0, 0.3);
+}
+function forge(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  p.add(BOX, 0, 0.45, 0, 1.3, 0.9, 1.0, K.stone, STONE);
+  p.add(BOX, 0, 0.92, 0.08, 0.9, 0.06, 0.6, K.iron);
+  p.add(LUMP, 0, 0.98, 0.08, 0.3, 0.09, 0.2, K.coal, GLOW, 0, 1);
+  p.add(BOX, 0, 1.6, -0.34, 0.86, 1.4, 0.32, K.stone, STONE);
+  p.add(ROOF, 0, 1.55, -0.05, 0.75, 0.55, 1.1, K.stone, STONE, 0, 0, HALF);
+  p.add(BOX, 0, 2.7, -0.34, 0.5, 0.9, 0.32, K.stone, STONE);
+  p.chimney(0, 3.2, -0.34);
+  p.add(LUMP, 0.95, 0.72, 0.1, 0.2, 0.07, 0.3, K.saddle);
+  p.seg(0.95, 0.74, -0.22, 0.78, 0.86, -0.4, 0.05, K.oak);
+  p.seg(0.5, 0.95, 0.25, 0.95, 0.72, 0.38, 0.04, K.iron);
+  p.add(CYL, -0.95, 0, 0.2, 0.44, 0.42, 0.44, K.oak);
+  p.add(CYL, -0.95, 0.4, 0.2, 0.38, 0.02, 0.38, C("#5a7a8a"));
+  p.glow(0, 1.15, 0.35, 2.6, K.coal, 0.85);
+  p.lamp(0, 0.6, 6, 0.7);
+  p.block(0, 0, 0.7, 0.55);
+}
+function teaTable(p, x, z, yaw) {
+  table(p, x, z, yaw, 1.0, 0.8);
+  const blue = C("#3f6e9e");
+  p.add(BOX, 0, 0.886, 0, 1.06, 0.012, 0.86, K.check);
+  p.add(BOX, 0, 0.893, 0, 0.66, 0.008, 0.52, K.cloth);
+  p.add(BALL, 0.2, 0.99, 0.05, 0.11, 0.1, 0.11, blue);
+  p.add(BALL, 0.2, 1.1, 0.05, 0.04, 0.03, 0.04, blue);
+  p.seg(0.29, 0.98, 0.05, 0.38, 1.05, 0.05, 0.03, blue);
+  p.add(TORUS, 0.09, 1.0, 0.05, 0.12, 0.12, 0.2, blue, MATTE, 0, 0, HALF);
+  for (const [cx, cz] of [[-0.25, -0.2], [-0.05, 0.25]]) {
+    p.add(CYL, cx, 0.895, cz, 0.16, 0.012, 0.16, K.cloth);
+    p.add(CYL, cx, 0.905, cz, 0.09, 0.07, 0.09, K.cloth);
+    p.add(CYL, cx, 0.97, cz, 0.075, 0.004, 0.075, K.tea);
+  }
+  p.add(CYL, -0.3, 0.895, 0.12, 0.3, 0.012, 0.3, K.cloth);
+  for (const [sx, sz] of [[-0.36, 0.09], [-0.25, 0.17]]) {
+    p.add(LUMP, sx, 0.935, sz, 0.06, 0.04, 0.06, C("#d9a85f"));
+    p.add(BALL, sx, 0.97, sz, 0.035, 0.012, 0.035, K.red);
+  }
+}
+function chalkboard(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  for (const back of [0, 1]) {
+    p.push(0, 0, back ? -0.17 : 0.17, back ? PI : 0, -0.17, 0, 1);
+    p.add(BOX, 0, 0.5, 0, 0.62, 1.0, 0.04, K.oak);
+    p.add(BOX, 0, 0.55, 0.022, 0.52, 0.8, 0.01, C("#2e3a34"));
+    if (!back) for (let k = 0; k < 4; k++) p.add(BOX, -0.04 + (k % 2) * 0.05, 0.82 - k * 0.15, 0.03, 0.34 - (k % 3) * 0.07, 0.026, 0.006, K.cloth);
+    p.pop();
+  }
+  p.block(0, 0, 0.35, 0.25);
+}
+function bunting(p, x0, x1, y, z, sag) {
+  const cols = [K.check, K.cloth, K.sage, C("#e9b44c"), C("#3f6e9e")], n = Math.round((x1 - x0) / 0.5), Y = t => y - sag * Math.sin(PI * t);
+  for (let k = 0; k < n; k++) {
+    const a = x0 + (k / n) * (x1 - x0), b = x0 + ((k + 1) / n) * (x1 - x0);
+    p.seg(a, Y(k / n), z, b, Y((k + 1) / n), z, 0.014, K.oak);
+    p.add(CONE, (a + b) / 2, Y((k + 0.5) / n) - 0.01, z, 0.22, 0.26, 0.02, cols[k % 5], MATTE, 0.15, 0, 0, 0, PI);
+  }
+}
+function columbian(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  p.add(BOX, 0, 0.36, 0.15, 0.5, 0.72, 1.6, K.iron);
+  p.add(BOX, 0, 0.76, 0.3, 0.58, 0.06, 1.1, K.iron);
+  p.add(BOX, 0, 0.8, 0.42, 0.42, 0.012, 0.5, K.paper);
+  for (const sx of [-0.34, 0.34]) p.add(BOX, sx, 1.2, -0.2, 0.1, 1.7, 0.18, K.iron);
+  p.add(BOX, 0, 2.08, -0.2, 0.8, 0.16, 0.22, K.iron);
+  p.add(BOX, 0, 1.15, -0.2, 0.52, 0.08, 0.38, K.iron);
+  p.add(LUMP, 0, 2.36, -0.2, 0.12, 0.14, 0.08, K.gold);
+  p.add(LUMP, 0, 2.33, -0.2, 0.3, 0.06, 0.05, K.gold);
+  p.seg(0.38, 1.7, -0.2, 0.8, 1.35, 0.3, 0.045, K.iron);
+  p.add(BALL, 0.8, 1.35, 0.3, 0.06, 0.06, 0.06, K.oak);
+  p.add(BOX, -0.8, 0.2, 0.55, 0.5, 0.4, 0.4, K.wood);
+  for (let k = 0; k < 4; k++) p.add(BOX, -0.8, 0.415 + k * 0.022, 0.55, 0.42, 0.02, 0.3, k % 2 ? K.paper : C("#f1e3c4"), MATTE, 0, 0, k * 0.08);
+  p.block(-0.2, 0.15, 0.7, 0.85);
+}
+function narrowboat(p, x, z, yaw) {
+  p.frame(x, WATER_Y, z, yaw);
+  const hull = C("#2a2f2c"), cabin = C("#2f5a3a"), top = C("#a8643a"), line = C("#e9c04a");
+  p.add(BOX, 0, 0.15, -0.2, 1.8, 0.6, 8.0, hull);
+  p.add(CONE, 0, 0.15, 3.8, 1.8, 0.95, 0.6, hull, MATTE, 0, 0, 0, HALF);
+  p.add(BALL, 0, 0.15, -4.2, 0.9, 0.3, 0.45, hull);
+  p.add(BOX, 0, 0.47, -0.2, 1.84, 0.05, 8.0, line);
+  p.add(BOX, 0, 0.92, -0.7, 1.5, 0.9, 6.0, cabin);
+  p.add(BOX, 0, 1.2, -0.7, 1.52, 0.06, 6.02, line);
+  p.add(BOX, 0, 1.39, -0.7, 1.58, 0.06, 6.12, top);
+  for (const s of [-1, 1]) for (let k = 0; k < 5; k++) {
+    const zz = -3.1 + k * 1.15;
+    p.add(BALL, s * 0.755, 0.9, zz, 0.02, 0.12, 0.12, K.brass);
+    p.add(BALL, s * 0.765, 0.9, zz, 0.015, 0.085, 0.085, K.warm, GLOW, 0, 1);
+  }
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) p.add(BALL, s * 0.76, 0.72 + (k % 2) * 0.1, 1.85 + k * 0.12, 0.02, 0.06, 0.06, [K.red, C("#f2a7c6"), C("#f6d55c"), K.red][k]);
+  p.add(CYL, 0, 1.42, -2.3, 0.13, 0.55, 0.13, K.iron);
+  p.add(CYL, 0, 1.75, -2.3, 0.15, 0.05, 0.15, K.brass);
+  p.chimney(0, 2.0, -2.3);
+  p.add(BOX, 0.2, 1.53, 0.6, 0.34, 0.22, 0.3, C("#c49a64"));
+  p.add(BOX, -0.25, 1.5, 0.95, 0.3, 0.16, 0.26, C("#d9b98a"), MATTE, 0, 0, 0.3);
+  p.add(CYL, -0.3, 1.42, -0.4, 0.22, 0.18, 0.22, K.pot);
+  p.add(LUMP, -0.3, 1.64, -0.4, 0.14, 0.1, 0.14, LEAVES[1], LEAF, 0.2);
+  p.seg(0, 0.55, -4.45, 0, 1.15, -5.0, 0.05, K.oak);
+  p.add(BALL, 0, 1.15, -5.0, 0.05, 0.05, 0.05, K.brass);
+  p.glow(0, 1.0, -0.7, 4.5, K.warm, 0.5);
+  p.block(0, 0, 1.0, 4.6);
+}
+function lectern(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw + PI);
+  p.add(BOX, 0, 0.03, 0, 0.5, 0.06, 0.4, K.oak);
+  p.add(BOX, 0, 0.48, 0, 0.16, 0.9, 0.16, K.oak);
+  p.add(BOX, 0, 0.97, 0, 0.56, 0.05, 0.42, K.oak, MATTE, 0, 0, 0, 0.3);
+  p.add(BOX, 0, 0.997, 0.005, 0.42, 0.01, 0.3, K.paper, MATTE, 0, 0, 0, 0.3);
+  p.add(CYL, 0.22, 0.96, -0.14, 0.05, 0.2, 0.05, K.cloth);
+  p.add(BALL, 0.22, 1.19, -0.14, 0.02, 0.036, 0.02, K.warm, GLOW, 0, 1);
+  p.glow(0.22, 1.2, -0.14, 0.8, K.warm, 0.7);
+  p.solid(0, 0, 0.3);
+}
+function signalMast(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  p.add(CYL, 0, 0, 0, 0.6, 0.22, 0.6, K.stone, STONE);
+  p.add(CYL, 0, 0, 0, 0.13, 5.6, 0.13, K.white);
+  p.add(BALL, 0, 5.66, 0, 0.09, 0.09, 0.09, K.gold);
+  p.add(BOX, 0, 4.6, 0, 2.1, 0.07, 0.07, K.white);
+  p.seg(1.0, 4.58, 0, 1.0, 2.0, 0, 0.012, K.ink);
+  const pairs = [[K.red, C("#f6d55c")], [C("#3a6db0"), K.white], [C("#f6d55c"), K.red], [K.white, C("#3a6db0")], [K.red, K.white]];
+  pairs.forEach(([a, b], k) => {
+    const y = 4.32 - k * 0.48;
+    p.add(BOX, 1.22, y, 0, 0.42, 0.34, 0.02, a, MATTE, 0.15);
+    p.add(BOX, 1.22 + (k % 2 ? 0 : 0.1), y, 0.012, k % 2 ? 0.42 : 0.2, k % 2 ? 0.12 : 0.34, 0.02, b, MATTE, 0.15);
+  });
+  p.solid(0, 0, 0.3);
+}
+function easel(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  p.seg(-0.32, 0, 0.12, -0.04, 1.75, 0, 0.045, K.wood);
+  p.seg(0.32, 0, 0.12, 0.04, 1.75, 0, 0.045, K.wood);
+  p.seg(0, 0, -0.5, 0, 1.6, -0.03, 0.04, K.wood);
+  p.add(BOX, 0, 0.88, 0.1, 0.72, 0.04, 0.1, K.wood);
+  p.push(0, 0.9, 0.1, 0, -0.1, 0, 1);
+  p.add(BOX, 0, 0.32, 0, 0.8, 0.62, 0.03, K.cloth);
+  p.add(BOX, 0, 0.5, 0.018, 0.74, 0.22, 0.006, C("#bcd7e6"));
+  p.add(BOX, -0.12, 0.37, 0.019, 0.5, 0.1, 0.006, C("#7a9a5a"));
+  p.add(BOX, 0.18, 0.35, 0.02, 0.36, 0.08, 0.006, C("#5f8a4a"));
+  p.add(BOX, 0, 0.22, 0.019, 0.74, 0.18, 0.006, C("#6f9fbf"));
+  p.add(BOX, 0.1, 0.32, 0.024, 0.06, 0.05, 0.006, K.white);
+  p.pop();
+  p.solid(0, 0, 0.3);
+}
+function desk(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  for (const sx of [-0.5, 0.5]) p.add(BOX, sx, 0.42, 0.05, 0.36, 0.84, 0.56, K.oak);
+  p.add(BOX, 0, 0.88, 0, 1.36, 0.06, 0.66, K.oak, MATTE, 0, 0, 0, -0.16);
+  p.add(BOX, 0, 0.915, -0.01, 1.2, 0.01, 0.5, C("#3a5a3a"), MATTE, 0, 0, 0, -0.16);
+  p.add(BOX, 0, 1.0, 0.28, 1.36, 0.05, 0.16, K.oak);
+  p.add(BOX, -0.12, 0.95, -0.02, 0.38, 0.05, 0.28, K.oxblood, MATTE, 0, 0, 0.08, -0.16);
+  p.add(BOX, 0.28, 0.95, -0.04, 0.32, 0.04, 0.24, K.navy, MATTE, 0, 0, -0.2, -0.16);
+  p.add(CYL, -0.4, 1.025, 0.28, 0.08, 0.06, 0.08, K.ink);
+  p.seg(-0.4, 1.06, 0.28, -0.32, 1.3, 0.22, 0.012, K.cloth);
+  p.add(CYL, 0.48, 1.025, 0.28, 0.12, 0.03, 0.12, K.brass);
+  p.add(CYL, 0.48, 1.05, 0.28, 0.04, 0.1, 0.04, K.brass);
+  p.add(BALL, 0.48, 1.2, 0.28, 0.07, 0.08, 0.07, K.warm, GLOW, 0, 1);
+  p.glow(0.48, 1.22, 0.28, 1.2, K.warm, 0.7);
+  p.block(0, 0, 0.7, 0.36);
+}
+function raisedBed(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  p.add(BOX, 0, 0.17, 0, 2.5, 0.34, 0.8, K.wood);
+  p.add(BOX, 0, 0.35, 0, 2.38, 0.02, 0.68, K.soil);
+  for (let k = 0; k < 6; k++) {
+    const lx = -1.0 + k * 0.4;
+    p.add(LUMP, lx, 0.42, -0.15, 0.14, 0.1, 0.13, LEAVES[k % 4], LEAF, 0.3);
+    p.add(BALL, lx + 0.2, 0.44, 0.16, 0.12, 0.1, 0.12, k % 2 ? C("#9fc07a") : C("#6a9a4a"), LEAF, 0.2);
+  }
+  for (let k = 0; k < 4; k++) p.add(CONE, -0.95 + k * 0.6, 0.36, 0.02, 0.1, 0.22, 0.1, C("#7aa65a"), LEAF, 0.4);
+  p.block(0, 0, 1.3, 0.45);
+}
+function beanPoles(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw);
+  for (const sx of [-0.55, 0.55]) for (const sz of [-0.32, 0.32]) p.seg(sx, 0, sz, sx, 1.95, 0, 0.04, K.wood);
+  p.seg(-0.7, 1.88, 0, 0.7, 1.88, 0, 0.04, K.wood);
+  for (let k = 0; k < 10; k++) {
+    const sx = k < 5 ? -0.55 : 0.55, y = 0.35 + (k % 5) * 0.32;
+    p.add(LUMP, sx + (k % 2 ? 0.08 : -0.08), y, 0.02, 0.17, 0.15, 0.15, LEAVES[k % 4], LEAF, 0.4);
+  }
+  for (let k = 0; k < 6; k++) p.add(BALL, (k < 3 ? -0.55 : 0.55) + 0.14, 0.6 + (k % 3) * 0.42, 0.13, 0.04, 0.04, 0.04, C("#e9785d"));
+  p.block(0, 0, 0.75, 0.4);
+}
+function shopWindow(p, x, y, z, w, h, col) {
+  p.add(BOX, x, y, z, w, h, 0.05, K.pane, GLOW, 0, 1);
+  for (const s of [-1, 1]) {
+    p.add(BOX, x + (s * w) / 2, y, z + 0.03, 0.07, h + 0.07, 0.05, col);
+    p.add(BOX, x, y + (s * h) / 2, z + 0.03, w + 0.07, 0.07, 0.05, col);
+  }
+  p.add(BOX, x, y, z + 0.03, 0.04, h, 0.04, col);
+  p.add(BOX, x, y + h * 0.15, z + 0.03, w, 0.04, 0.04, col);
+}
+
 
 const BUILD = {
-  croft(p, st, L, f) {
+  garden(p, st, L, f) {
     const h = house(p, ...L.house, f, 0.8, { door: DOORS[0], smoke: true });
     const tr = (lx, lz, s, v, pink) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }, pink); };
     tr(-7.6, -6.2, 1.5, 0.31); tr(9.8, -8.9, 1.3, 0.62); tr(-8.9, 1.4, 1.05, 0.12, true);
@@ -561,9 +894,11 @@ const BUILD = {
     p.add(BOX, 0.12, 0.36, 0.135, 0.15, 0.1, 0.01, C("#e9785d"));
     p.add(BOX, -0.14, 0.2, 0.135, 0.12, 0.12, 0.01, C("#f6d55c"));
     p.solid(0, 0, 0.42);
+    raisedBed(p, ...L.at(4.6, 4.2), f);
+    beanPoles(p, ...L.at(7.4, 4.0), f);
     return h;
   },
-  library(p, st, L, f) {
+  manor(p, st, L, f) {
     const sand = C("#b9b2a4"), wins = [-3.15, -1.95, 1.95, 3.15];
     const h = house(p, ...L.house, f, 0.3, { len: 8, depth: 5, wall: 3.6, rise: 2.1, walls: sand, wallMat: STONE, door: null, doorW: 2.2, porch: 1.25,
       windows: wins, winW: 0.7, winH: 1.75, winY: 1.75, chimneys: [-3.65, 3.65], smoke: false });
@@ -577,22 +912,22 @@ const BUILD = {
     p.add(BOX, 0, 0.03, pf + 0.35, 1.5, 0.2, 0.6, K.stone, STONE);
     p.add(BOX, 0, 2.34, pf + 0.1, 0.16, 0.24, 0.16, K.warm, GLOW, 0, 1);
     p.glow(0, 2.34, pf + 0.35, 1.1, K.warm, 0.6);
-    bench(p, ...L.bench);
     const a = st.yaw + POST / RING + 0.12;
     lampPost(p, st.x + Math.sin(a) * (RING - 0.8), st.z + Math.cos(a) * (RING - 0.8));
     const tr = (lx, lz, s, v) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }); };
     tr(-6.6, -7.4, 1.35, 0.55); tr(6.9, -7.6, 1.2, 0.81);
+    { const [x, z] = ahead(L, 0, 0.75); table(p, x, z, facing(L, 0), 1.7, 0.9, K.oak); dress(p, "story"); }
+    lectern(p, ...ahead(L, 1, 0.55), facing(L, 1));
     return h;
   },
   lighthouse(p, st, L, f) {
     const h = house(p, ...L.house, f, 0.45, { len: 5.2, depth: 3.6, wall: 2.4, rise: 1.7, chimneys: [2.3], door: C("#2f3b4c"), windows: [-1.45, 1.45] });
     tower(p, ...st.tower);
-    place(p, L, 0, 0, 0, 3);
-    printLine(p, -8.6, -5.6, 2.7);
-    tripod(p, ...L.at(2.6, 3.5), f);
+    { const [x, z] = ahead(L, 2, 0.75); table(p, x, z, facing(L, 2), 1.3, 0.85); dress(p, "chart"); }
+    signalMast(p, ...L.at(-7.5, 3.5), f);
     return h;
   },
-  workshop(p, st, L, f) {
+  smithy(p, st, L, f) {
     const timber = C("#a0583a");
     const h = house(p, ...L.house, f, 0.2, { len: 7, depth: 4.6, wall: 3, rise: 1.6, walls: timber, roof: C("#7a8478"), roofMat: MATTE, chimneys: [],
       door: null, doorX: -0.6, doorW: 2.4, windows: [2.5], winW: 0.8, flowers: false });
@@ -621,9 +956,14 @@ const BUILD = {
       p.add(CYL, x, y, 0.64, 0.3, 0.02, 0.3, C("#e2c48e"), MATTE, 0, 0, 0, HALF);
     }
     p.block(0, 0, 0.7, 0.7);
+    anvil(p, ...ahead(L, 0, 0.78), facing(L, 0));
+    forge(p, ...L.at(-5.4, 1.2), f + 0.6);
+    place(p, L, 4.2, 6.0, 0, 9);
+    flowers(p, -1.2, 1.2, 0, 17);
+    flowers(p, -0.9, 0.9, 0.5, 23);
     return h;
   },
-  post(p, st, L, f) {
+  press(p, st, L, f) {
     const h = house(p, ...L.house, f, 0.6, { len: 6, depth: 4, door: C("#b23a48"), doorX: -1.25, windows: [1.4], winW: 1.3, winH: 1.0 });
     p.add(BOX, 0.15, 2.28, h.front + 0.06, 2.7, 0.42, 0.1, C("#b23a48"));
     for (let k = 0; k < 7; k++) p.add(BOX, -0.85 + k * 0.33, 2.28, h.front + 0.115, 0.2, 0.15, 0.02, C("#f3e6c8"));
@@ -641,9 +981,18 @@ const BUILD = {
     p.add(TORUS, 0, 0.8, 0, 0.5, 0.6, 0.4, C("#4a3426"));
     p.add(BOX, 0.04, 0.82, 0.12, 0.16, 0.1, 0.02, K.paper, MATTE, 0, 0, 0.2);
     p.solid(0, 0, 0.4);
+    columbian(p, ...L.at(4.9, -0.6), f - 0.2);
+    narrowboat(p, ...L.at(8, -16.2), f + HALF);
+    for (const sx of [-1, 1]) {
+      const [mx, mz] = L.at(8 + sx * 3.6, -14.1), gy = ground(mx, mz), ey = WATER_Y + 0.5 - gy, my = (0.36 + ey) / 2 - 0.12;
+      p.frame(mx, gy, mz, f);
+      p.add(CYL, 0, 0, 0, 0.14, 0.42, 0.14, K.iron);
+      p.seg(0, 0.36, 0, -sx * 0.36, my, -0.58, 0.03, C("#d9c49a"));
+      p.seg(-sx * 0.36, my, -0.58, -sx * 0.72, ey, -1.15, 0.03, C("#d9c49a"));
+    }
     return h;
   },
-  fold(p, st, L, f) {
+  estate(p, st, L, f) {
     const wall = C("#b5afa4");
     const h = house(p, ...L.house, f, 0.15, { len: 4.6, depth: 3.4, wall: 2.0, rise: 1.45, walls: wall, wallMat: STONE, roof: C("#6d8f45"), roofMat: LEAF,
       chimneys: [1.9], smoke: true, windows: [1.0], doorX: -0.8, door: C("#7a5c8e"), flowers: false });
@@ -662,7 +1011,101 @@ const BUILD = {
     p.add(BOX, 0, 1.03, -0.05, 0.02, 0.18, 0.26, C("#8a6a34"), MATTE, 0, 0, 0, -0.6);
     p.solid(0, 0, 0.3);
     const tr = (lx, lz, s, v) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }); };
-    tr(-8.2, -2.8, 1.25, 0.66); tr(8.8, -5.4, 1.4, 0.18);
+    tr(-8.2, -2.8, 1.25, 0.66); tr(9.6, -3.4, 1.4, 0.18);
+    desk(p, ...ahead(L, 0, 0.55), facing(L, 0));
+    { const [x, z] = ahead(L, 1, 0.75); table(p, x, z, facing(L, 1), 1.3, 0.85); dress(p, "plan"); }
+    house(p, ...L.at(4.6, -6.2), f, 0.85, { len: 4.2, depth: 3, wall: 2.1, rise: 1.5, chimneys: [1.6], windows: [1.0] });
+    return h;
+  },
+  observatory(p, st, L, f) {
+    const [hx, hz] = L.house, stone = C("#a8a196");
+    p.frame(hx, ground(hx, hz) - 0.2, hz, f, 1, 2);
+    p.add(CYL, 0, 0, 0, 4.9, 0.42, 4.9, K.plinth, STONE);
+    p.add(CYL, 0, 0.2, 0, 4.4, 4.25, 4.4, stone, STONE);
+    p.add(CYL, 0, 2.3, 0, 4.48, 0.1, 4.48, K.lime, STONE);
+    p.add(CYL, 0, 4.36, 0, 4.62, 0.16, 4.62, K.lime, STONE);
+    p.add(BALL, 0, 4.45, 0, 2.15, 1.45, 2.15, K.verdigris);
+    for (const th of [0.2, 0.62, 1.04]) {
+      const z = 2.15 * Math.sin(th), y = 4.45 + 1.45 * Math.cos(th);
+      p.add(BOX, 0, y, z, 0.55, 0.1, 0.95, K.dark, MATTE, 0, 0, 0, Math.atan2(1.45 * Math.sin(th), 2.15 * Math.cos(th)));
+    }
+    p.seg(0, 5.0, 0.9, 0, 5.75, 2.2, 0.32, K.brass);
+    p.add(BALL, 0, 5.75, 2.2, 0.19, 0.19, 0.12, K.brass);
+    p.add(BALL, 0, 5.76, 2.27, 0.12, 0.12, 0.04, K.pane, GLOW, 0, 0.6);
+    for (const a of [-0.8, 0.8]) for (const wy of [1.6, 3.3]) {
+      p.add(BOX, Math.sin(a) * 2.18, wy, Math.cos(a) * 2.18, 0.26, 0.66, 0.06, K.pane, GLOW, 0, 1, a);
+      p.add(BOX, Math.sin(a) * 2.2, wy + 0.38, Math.cos(a) * 2.2, 0.36, 0.1, 0.08, K.lime, STONE, 0, 0, a);
+    }
+    p.add(BOX, 0, 1.15, 2.18, 0.95, 1.9, 0.12, K.oxblood);
+    p.add(BOX, 0, 2.18, 2.2, 1.25, 0.16, 0.16, K.lime, STONE);
+    p.add(BOX, 0, 0.11, 2.42, 1.3, 0.22, 0.55, K.stone, STONE);
+    p.add(BALL, 0.3, 1.15, 2.25, 0.035, 0.035, 0.035, K.brass);
+    p.add(BOX, 0.78, 1.95, 2.2, 0.16, 0.24, 0.16, K.warm, GLOW, 0, 1);
+    p.glow(0.78, 1.95, 2.45, 1.1, K.warm, 0.6);
+    p.seg(0, 5.85, 0, 0, 6.7, 0, 0.05, K.iron);
+    p.add(BOX, 0, 6.28, 0, 0.6, 0.025, 0.025, K.iron);
+    p.add(BOX, 0, 6.28, 0, 0.025, 0.025, 0.6, K.iron);
+    p.add(BOX, 0, 6.5, 0.05, 0.03, 0.03, 0.72, K.iron);
+    p.add(BOX, 0, 6.5, -0.28, 0.02, 0.18, 0.16, K.iron);
+    p.add(LUMP, 0, 6.64, 0.08, 0.06, 0.1, 0.12, K.iron);
+    p.lamp(0, 2.6, 10, 0.9);
+    p.solid(0, 0, 2.35);
+    noticeBoard(p, ...L.at(-3.6, -0.9), f + 0.3);
+    { const [x, z] = ahead(L, 1, 0.75); table(p, x, z, facing(L, 1), 1.2, 0.8); dress(p, "weather"); }
+    [[7.6, 4.8], [-8.4, 3.4], [-6.4, 6.6], [5.8, -6.6], [-7.2, -5.6], [8.6, -1.6]].forEach(([x, z], k) => heather(p, ...L.at(x, z), k + 1));
+    for (const [x, z, s, v] of [[-8.6, -1.2, 0.9, 0.3], [7.9, 1.6, 1.0, 0.7]]) { const [gx, gz] = L.at(x, z); gorse(p, { x: gx, z: gz, s, yaw: v * 7, v }); }
+    return { door: L.at(0, -0.55), keep: footprint(hx, hz, f, 2.7, 2.7) };
+  },
+  tearoom(p, st, L, f) {
+    const h = house(p, ...L.house, f, 0.55, { roof: K.thatch, roofMat: WOOL, rise: 2.2, skew: 0.1, door: K.sage, smoke: true, walls: K.cream });
+    p.add(CYL, -3.25, 4.72, 0, 0.36, 6.5, 0.36, shade(K.thatch, 0.9), WOOL, 0, 0, 0, 0, -HALF);
+    bunting(p, -3.0, 3.0, 2.52, h.front + 0.2, 0.22);
+    chalkboard(p, ...L.at(2.2, -0.2), f - 0.3);
+    teaTable(p, ...L.at(-3.6, 3.05), f);
+    { const [x, z] = ahead(L, 2, 0.75); table(p, x, z, facing(L, 2), 1.1, 0.75); dress(p, "org"); }
+    const tr = (lx, lz, s, v, pink) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }, pink); };
+    tr(-8.0, -5.8, 1.3, 0.42, true); tr(8.4, -6.6, 1.25, 0.77);
+    return h;
+  },
+  painter(p, st, L, f) {
+    const h = house(p, ...L.house, f, 0.35, { door: C("#2f5a3a"), windows: [-2, 2], winW: 1.3, winH: 1.4, smoke: true });
+    const ivy = [C("#3f6b3a"), C("#4f7a32"), C("#466f36")];
+    [[-3.1, 0.5], [-2.95, 1.3], [-3.15, 2.1], [-2.55, 2.45], [-3.0, 2.95], [2.95, 0.6], [3.1, 1.4], [2.65, 2.3]].forEach(([x, y], k) =>
+      p.add(LUMP, x, y, h.front + 0.06, 0.34, 0.38, 0.12, ivy[k % 3], LEAF, 0.08));
+    p.add(BOX, -2, 0.3, h.front + 0.03, 0.7, 0.26, 0.05, C("#c0392b"), GLOW, 0, 1);
+    p.glow(-2, 0.32, h.front + 0.4, 1.3, C("#ff5a4a"), 0.7);
+    place(p, L, -6.8, -1.4, 0, 3);
+    printLine(p, -1.6, 1.6, 0);
+    tripod(p, ...ahead(L, 1, 0.72), facing(L, 1));
+    easel(p, ...ahead(L, 2, 0.75), facing(L, 2) + PI);
+    const tr = (lx, lz, s, v) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }); };
+    tr(-8.6, -5.2, 1.3, 0.44); tr(8.2, -6.8, 1.2, 0.71);
+    return h;
+  },
+  curio(p, st, L, f) {
+    const h = house(p, ...L.house, f, 0.5, { len: 9.6, wall: 2.8, walls: K.honey, wallMat: STONE, door: null, doorX: 2.6, windows: [], flowers: false, smoke: true });
+    const z = h.front, shops = [[-3.2, K.navy, K.cream], [0, K.oxblood, C("#e9b44c")], [3.2, K.sage, C("#9a7fc4")]];
+    for (const [c, col, bloom] of shops) {
+      p.add(BOX, c, 2.35, z + 0.06, 2.9, 0.34, 0.1, col);
+      for (let k = 0; k < 5; k++) p.add(BOX, c - 0.7 + k * 0.35, 2.35, z + 0.115, 0.22, 0.1, 0.012, K.gold);
+      p.add(BOX, c - 0.6, 0.97, z + 0.03, 0.85, 1.94, 0.08, col);
+      p.add(BALL, c - 0.32, 0.97, z + 0.09, 0.03, 0.03, 0.03, K.brass);
+      shopWindow(p, c + 0.55, 1.3, z + 0.02, 1.3, 1.2, col);
+      for (let k = 0; k < 6; k++) p.add(BOX, c + 0.55 + (k - 2.5) * 0.25, 2.05, z + 0.34, 0.25, 0.02, 0.7, k % 2 ? K.cloth : col, MATTE, 0, 0, 0, 0.45);
+      p.add(BOX, c + 0.55, 0.62, z + 0.13, 1.3, 0.16, 0.2, K.wood);
+      for (let k = 0; k < 6; k++) p.add(BALL, c + 0.05 + k * 0.2, 0.75, z + 0.13, 0.07, 0.06, 0.07, k % 2 ? bloom : LEAVES[k % 4], k % 2 ? MATTE : LEAF, 0.2);
+    }
+    p.seg(-4.55, 2.05, z, -4.55, 2.05, z + 0.5, 0.05, K.iron);
+    p.seg(-4.55, 2.05, z + 0.45, -4.55, 1.98, z + 0.45, 0.03, K.iron);
+    p.add(CYL, -4.55, 1.76, z + 0.42, 0.44, 0.06, 0.44, K.cloth, MATTE, 0, 0, 0, HALF);
+    p.add(TORUS, -4.55, 1.76, z + 0.49, 0.46, 0.46, 0.3, K.gold);
+    p.add(BOX, -4.55, 1.8, z + 0.5, 0.018, 0.13, 0.01, K.ink);
+    p.add(BOX, -4.51, 1.76, z + 0.5, 0.09, 0.018, 0.01, K.ink);
+    for (const [sx, sz, r] of [[1.2, 0.5, 0.1], [0.95, 0.85, -0.2], [1.45, 0.9, 0.3]]) p.add(LUMP, sx, 0.27, z + sz, 0.24, 0.3, 0.2, C("#b59a6a"), WOOL, 0, 0, r);
+    p.lamp(0, z + 1.5, 9, 0.8);
+    { const [x, zz] = ahead(L, 0, 0.75); table(p, x, zz, facing(L, 0), 1.1, 0.7); dress(p, "watches"); }
+    { const [x, zz] = ahead(L, 1, 0.75); table(p, x, zz, facing(L, 1), 1.0, 0.7); dress(p, "pourover"); }
+    lampPost(p, ...L.at(7.6, 2.4));
     return h;
   },
 };
@@ -679,6 +1122,7 @@ function station(p, it) {
   for (let k = 0; k < 40 && laneDist(x, z) > LANE_HALF + 0.3; k++) { out.push([x, z]); x += ux * 0.74; z += uz * 0.74; }
   if (out.length > 1) flags(p, out, seed & 1023);
   const b = BUILD[st.id](p, st, L, f);
+  for (const [k, sx, sz, sy] of L.seats) (k === "bench" ? bench : chair)(p, sx, sz, sy);
   const gx = st.x + Math.sin(st.yaw) * (RING - 0.6), gz = st.z + Math.cos(st.yaw) * (RING - 0.6);
   const [dx, dz] = b.door, cx = dx + Math.sin(f) * 3.5, cz = dz + Math.cos(f) * 3.5, pts = [];
   for (let k = 0; k <= 24; k++) {
@@ -728,21 +1172,15 @@ function hat(p, kind, c) {
   }
 }
 
-// What each agent wears and does at their station.
-const STYLE = {
-  wayfarer: { hat: "bucket", work: "point" },
-  scout: { work: "read", book: C("#3f6e9e") },
-  lightkeeper: { hat: "beanie", work: "camera" },
-  wright: { apron: C("#8a6a44"), work: "plane" },
-  postie: { hat: "cap", satchel: C("#6e4a2e"), work: "sort" },
-  shepherd: { hat: "flat", work: "crook" },
-};
 const strHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+// What an agent wears and does comes from its house's content entry (look + style).
 export function lookOf(agent) {
-  const l = agent.look ?? {}, st = STYLE[agent.id] ?? {};
+  const l = agent.look ?? {}, s = agent.style ?? {}, hex = v => (v ? C(v) : null);
   return {
     jumper: C(l.jumper ?? "#c8553d"), trousers: C(l.trousers ?? "#4a4a52"), hair: C(l.hair ?? "#5a3d2b"), skin: C(l.skin ?? "#e8b48f"),
-    hatCol: l.hat ? C(l.hat) : null, shoe: C("#3a2e26"), knit: true, work: "stand", ...st, phase: (strHash(agent.id ?? "") % 1000) / 100,
+    hatCol: hex(l.hat), hat: s.hat ?? null, shoe: C("#3a2e26"), knit: true, work: s.work ?? "stand",
+    book: hex(s.book), apron: hex(s.apron), satchel: hex(s.satchel), kettle: agent.station === "curio",
+    phase: (strHash(agent.id ?? "") % 1000) / 100,
   };
 }
 // The visitor: a yellow raincoat, a hood and green wellies.
@@ -752,12 +1190,13 @@ export const PLAYER = {
 };
 
 const FOOT = [0, 0, 0, 0, 0, 0], HAND = [0, 0, 0, 0, 0, 0], KNEE = [0, 0.1, 1];
+const SPEAK = [[0.36, 1.05, 0.3], [0.3, 1.3, 0.38], [0.42, 1.2, 0.2]];
 const set6 = (a, x0, y0, z0, x1, y1, z1) => { a[0] = x0; a[1] = y0; a[2] = z0; a[3] = x1; a[4] = y1; a[5] = z1; };
 // A person facing local +z with their feet at the frame origin. A vehicle seats them through `o.rig`.
 export function person(p, x, y, z, yaw, look, o = {}) {
   const L = look, t = o.t ?? 0, ph = L.phase ?? 0, br = Math.sin(t * 1.9 + ph);
   if (o.frame !== false) p.frame(x, y, z, yaw, 1, ph);
-  let hy = 0.68 + br * 0.005, hz = 0, lean = 0.04, nod = o.nod ?? 0, turn = o.headYaw ?? 0, prop = null, pz = 0;
+  let hy = 0.68 + br * 0.005, hz = 0, lean = 0.04, nod = o.nod ?? 0, turn = o.headYaw ?? 0, prop = null, pz = 0, q = 0;
   KNEE[0] = 0; KNEE[1] = 0.1; KNEE[2] = 1;
   set6(FOOT, 0.12, 0.12, 0.02, -0.12, 0.12, 0.02);
   set6(HAND, 0.34, hy + 0.06, 0.06 + br * 0.01, -0.34, hy + 0.06, 0.06 + br * 0.01);
@@ -801,6 +1240,52 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     turn = 0.5 * Math.sin(t * 0.23 + ph);
     HAND[3] = -0.3; HAND[4] = 1.02; HAND[5] = 0.23;
     prop = "crook";
+  } else if (pose === "telescope") {
+    pz = 0.12 * Math.sin(t * 0.31 + ph);
+    hy = 0.64; lean = 0.55; nod = -0.1; turn = pz;
+    set6(FOOT, 0.15, 0.12, 0.1, -0.15, 0.12, -0.12);
+    set6(HAND, 0.13, 1.25, 0.73, -0.04, 1.23, 0.71);
+    prop = "telescope";
+  } else if (pose === "hammer") {
+    const s = (t / 1.4 + ph) % 1, u = s < 0.7 ? s / 0.7 : s < 0.85 ? 1 - ((s - 0.7) / 0.15) ** 2 : 0;
+    hy = 0.66; lean = 0.25; nod = 0.35;
+    set6(FOOT, 0.16, 0.12, 0.1, -0.14, 0.12, -0.1);
+    set6(HAND, 0.12 + 0.12 * u, 1.0 + 0.48 * u, 0.5 - 0.28 * u, -0.16, 0.95, 0.52);
+    pz = -0.43 + 2.4 * u; q = ((s + 0.15) % 1) * 1.4;
+    prop = "hammer";
+  } else if (pose === "pour") {
+    pz = 0.475 + 0.175 * Math.sin(t * 0.8 + ph);
+    lean = 0.15; nod = 0.35;
+    set6(HAND, 0.2, 1.24, 0.4, -0.1, 0.88, 0.42);
+    prop = "pour";
+  } else if (pose === "water") {
+    pz = 0.65 + 0.12 * Math.sin(t * 0.9 + ph);
+    lean = 0.2; nod = 0.45;
+    set6(HAND, 0.32, 0.8, 0.38, -0.3, 0.72, 0.1);
+    prop = "can";
+  } else if (pose === "paint") {
+    const k = t * 0.8 + ph;
+    lean = 0.1; nod = 0.05; turn = 0.1 * Math.sin(k * 0.3);
+    set6(FOOT, 0.14, 0.12, 0.05, -0.14, 0.12, -0.08);
+    set6(HAND, 0.1 + 0.06 * Math.sin(k), 1.25 + 0.05 * Math.sin(1.7 * k), 0.5, -0.3, 1.0, 0.25);
+    prop = "paint";
+  } else if (pose === "ledger") {
+    const k = (t * 0.21 + ph) % 1, up = k > 0.82 ? Math.sin(((k - 0.82) / 0.18) * PI) : 0;
+    lean = 0.12; nod = 0.4 - 0.55 * up;
+    set6(HAND, 0.06 + 0.04 * Math.sin(t * 3.1 + ph), 1.1, 0.4, -0.14, 1.02, 0.34);
+    prop = "ledger";
+  } else if (pose === "speak") {
+    const c = (t * 0.4 + ph) % 3, i = c | 0, f = c - i, e = f < 0.35 ? 0.5 - 0.5 * Math.cos((f / 0.35) * PI) : 1;
+    const A = SPEAK[i], B = SPEAK[(i + 1) % 3];
+    lean = 0.06; nod = -0.05; turn = 0.3 * Math.sin(t * 0.37 + ph);
+    set6(HAND, A[0] + (B[0] - A[0]) * e, A[1] + (B[1] - A[1]) * e, A[2] + (B[2] - A[2]) * e, -0.14, 0.99, 0.42);
+    prop = "notes";
+  } else if (pose === "net") {
+    pz = 0.7 * Math.sin(t * 0.9 + ph); q = Math.cos(t * 0.9 + ph);
+    lean = 0.2; nod = 0.1; turn = pz * 0.5;
+    const ce = Math.cos(0.35), dx = Math.sin(pz) * ce, dy = Math.sin(0.35), dz = Math.cos(pz) * ce;
+    set6(HAND, 0.12 + 0.32 * dx, 0.95 + 0.32 * dy, 0.15 + 0.32 * dz, 0.12 + 0.05 * dx, 0.95 + 0.05 * dy, 0.15 + 0.05 * dz);
+    prop = "net";
   }
   if (o.attend) { turn += ((o.attendYaw ?? 0) - turn) * o.attend; nod *= 1 - 0.8 * o.attend; }
   const mat = L.knit ? WOOL : MATTE, J = L.jumper, T = L.trousers;
@@ -852,6 +1337,72 @@ export function person(p, x, y, z, yaw, look, o = {}) {
   } else if (prop === "crook") {
     p.seg(-0.33, 0, 0.28, -0.28, 1.86, 0.18, 0.05, K.oak);
     p.add(TORUS, -0.28, 1.86, 0.33, 0.3, 0.3, 0.6, K.oak, MATTE, 0, 0, HALF);
+  } else if (prop === "telescope") {
+    for (const [lx, lz] of [[0.4, 1.3], [-0.3, 1.34], [0.06, 0.84]]) p.seg(0.05, 1.33, 1.1, lx, 0, lz, 0.035, K.oak);
+    p.add(BALL, 0.05, 1.34, 1.1, 0.05, 0.04, 0.05, K.brass);
+    p.push(0.04, 1.26, 0.72, pz, -0.32);
+    p.seg(0, 0, -0.06, 0, 0, 0.62, 0.1, K.brass);
+    p.seg(0, 0, 0.55, 0, 0, 0.95, 0.14, K.brass);
+    p.add(BALL, 0, 0, 0.95, 0.055, 0.055, 0.01, K.ink);
+    p.seg(0, 0, -0.1, 0, 0, -0.04, 0.05, K.iron);
+    p.pop();
+  } else if (prop === "hammer") {
+    p.push(HAND[0], HAND[1], HAND[2], 0, -pz);
+    p.seg(0, 0, -0.05, 0, 0, 0.38, 0.035, K.oak);
+    p.add(BOX, 0, 0, 0.34, 0.065, 0.15, 0.065, K.iron);
+    p.pop();
+    p.seg(HAND[3], HAND[4], HAND[5], 0.08, 0.83, 0.79, 0.022, K.iron);
+    p.seg(HAND[3] + 0.02, HAND[4] - 0.03, HAND[5], 0.09, 0.81, 0.8, 0.022, K.iron);
+    p.add(BALL, 0.1, 0.815, 0.8, 0.07, 0.035, 0.05, K.coal, GLOW, 0, 1);
+    if (q < 0.4) for (let k = 0; k < 6; k++) {
+      const a = k * 1.9 + ph, v = 0.9 + 0.35 * (k % 3);
+      p.add(BALL, 0.1 + Math.cos(a) * v * q, 0.84 + 1.5 * q - 4.9 * q * q, 0.8 + Math.sin(a) * v * q * 0.7, 0.014, 0.014, 0.014, K.ember, GLOW, 0, 1);
+    }
+  } else if (prop === "pour") {
+    const pot = L.kettle ? K.copper : K.oxblood, c = Math.cos(pz), s = Math.sin(pz);
+    p.push(HAND[0], HAND[1], HAND[2], 0, 0, pz);
+    p.add(BALL, -0.15, -0.05, 0, 0.12, 0.1, 0.12, pot);
+    p.add(BALL, -0.15, 0.05, 0, 0.035, 0.025, 0.035, shade(pot, 0.8));
+    p.seg(-0.25, -0.06, 0, -0.35, 0.03, 0, 0.03, pot);
+    p.add(TORUS, -0.02, -0.05, 0, 0.14, 0.14, 0.16, shade(pot, 0.85));
+    p.pop();
+    p.add(CYL, -0.1, 0.882, 0.42, 0.16, 0.012, 0.16, K.cloth);
+    p.add(CYL, -0.1, 0.894, 0.42, 0.09, 0.075, 0.09, K.cloth);
+    p.add(CYL, -0.1, 0.962, 0.42, 0.075, 0.008, 0.075, L.kettle ? K.coffee : K.tea);
+    if (pz > 0.42) p.seg(HAND[0] - 0.35 * c - 0.03 * s, HAND[1] - 0.35 * s + 0.03 * c, HAND[2], -0.1, 0.965, 0.42, 0.012, L.kettle ? K.coffee : K.tea);
+  } else if (prop === "can") {
+    const c = Math.cos(pz), s = Math.sin(pz), tx = HAND[0], ty = HAND[1] - 0.1 * c - 0.36 * s, tz = HAND[2] - 0.1 * s + 0.36 * c;
+    p.push(HAND[0], HAND[1], HAND[2], 0, pz);
+    p.add(CYL, 0, -0.33, -0.03, 0.24, 0.25, 0.22, K.verdigris);
+    p.add(TORUS, 0, -0.06, -0.03, 0.2, 0.2, 0.2, shade(K.verdigris, 0.8), MATTE, 0, 0, HALF);
+    p.seg(0, -0.28, 0.07, 0, -0.1, 0.36, 0.035, K.verdigris);
+    p.add(BALL, 0, -0.1, 0.36, 0.045, 0.045, 0.03, shade(K.verdigris, 0.8));
+    p.pop();
+    for (let k = 0; k < 4; k++) {
+      const u = (t * 1.6 + k / 4 + ph) % 1;
+      p.add(BALL, tx + 0.03 * Math.sin(k * 2.1), ty - 0.5 * u, tz + 0.04 + 0.08 * u, 0.014, 0.026, 0.014, K.water);
+    }
+  } else if (prop === "paint") {
+    p.seg(HAND[0], HAND[1] - 0.04, HAND[2] - 0.06, HAND[0] + 0.02, HAND[1] + 0.05, HAND[2] + 0.2, 0.02, K.oak);
+    p.add(BALL, HAND[0] + 0.02, HAND[1] + 0.05, HAND[2] + 0.21, 0.018, 0.018, 0.03, K.check);
+    p.add(BALL, -0.34, 1.0, 0.27, 0.17, 0.02, 0.13, K.honey);
+    for (let k = 0; k < 4; k++) p.add(BALL, -0.42 + k * 0.05, 1.02, 0.22 + (k % 2) * 0.07, 0.025, 0.012, 0.025, [K.check, K.gorse, K.sage, K.navy][k]);
+  } else if (prop === "ledger") {
+    p.push(0, 1.05, 0.36, 0, -0.6);
+    p.add(BOX, 0, 0, 0, 0.36, 0.03, 0.26, L.book ?? K.oxblood);
+    p.add(BOX, 0, 0.022, 0, 0.33, 0.02, 0.23, K.paper);
+    for (let k = 0; k < 4; k++) p.add(BOX, -0.02, 0.034, -0.08 + k * 0.05, 0.24, 0.004, 0.008, K.ink);
+    p.pop();
+    p.seg(HAND[0], HAND[1] - 0.03, HAND[2] + 0.02, HAND[0] + 0.05, HAND[1] + 0.09, HAND[2] - 0.04, 0.016, K.gorse);
+  } else if (prop === "notes") {
+    p.add(BOX, HAND[3], HAND[4] + 0.05, HAND[5] + 0.02, 0.15, 0.012, 0.11, K.cream, MATTE, 0, 0, 0, -0.9);
+  } else if (prop === "net") {
+    const ce = Math.cos(0.35), dx = Math.sin(pz) * ce, dy = Math.sin(0.35), dz = Math.cos(pz) * ce;
+    const hx = 0.12 + 1.35 * dx, hy2 = 0.95 + 1.35 * dy, hz2 = 0.15 + 1.35 * dz;
+    p.seg(0.12, 0.95, 0.15, 0.12 + 1.15 * dx, 0.95 + 1.15 * dy, 0.15 + 1.15 * dz, 0.03, K.oak);
+    p.add(TORUS, hx, hy2, hz2, 0.42, 0.42, 0.3, K.oak, MATTE, 0, 0, HALF + pz);
+    p.add(CONE, hx, hy2, hz2, 0.4, 0.12 + 0.3 * Math.abs(q), 0.4, K.cloth, MATTE, 0, 0, pz + (q > 0 ? PI : 0), 0, -HALF);
+    for (let k = 0; k < 3; k++) p.add(BALL, hx + 0.32 * Math.sin(t * 2.3 + k * 2.1), hy2 + 0.15 * Math.sin(t * 3.1 + k * 4), hz2 + 0.3 * Math.cos(t * 1.9 + k * 1.3), 0.02, 0.02, 0.02, K.bug, GLOW, 0, 1);
   }
   if (o.hand) p.world(HAND[0], HAND[1], HAND[2], o.hand);
   return p;

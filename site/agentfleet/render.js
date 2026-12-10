@@ -505,6 +505,8 @@ export class Renderer {
     this.scale = 1; this.slow = 0; this.fast = 0;
     this.win = { x: 0, y: 0, w: 1, h: 1, soft: 72 };
     this.zoom = 1;
+    // How far above and to the left of the window's middle the camera's target is drawn, in css px.
+    this.lift = 0; this.slide = 0;
     this.vp = new Float32Array(16);
     this.lost = false;
     canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
@@ -649,7 +651,7 @@ export class Renderer {
     const T = [target[0] - this.origin[0], target[1], target[2] - this.origin[1]];
     const E = [T[0], T[1] + D * s, T[2] + D * c];
     const V = [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, -E[0], -(c * E[1] - s * E[2]), -(s * E[1] + c * E[2]), 1];
-    const wx = ((win.x + win.w / 2) / W) * 2 - 1, wy = 1 - ((win.y + win.h / 2) / H) * 2;
+    const wx = ((win.x + win.w / 2 - this.slide) / W) * 2 - 1, wy = 1 - ((win.y + win.h / 2 - this.lift) / H) * 2;
     const f = 1 / TAN, n = 5, far = Math.max(220, D * 3);
     const P = [f / (W / H), 0, 0, 0, 0, f, 0, 0, -wx, -wy, (far + n) / (n - far), -1, 0, 0, (2 * far * n) / (n - far), 0];
     for (let col = 0; col < 4; col++) for (let r = 0; r < 4; r++) {

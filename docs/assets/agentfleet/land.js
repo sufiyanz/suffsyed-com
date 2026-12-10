@@ -131,13 +131,20 @@ function lochDist(x, z) {
   return (0.7 - L) / Math.max(Math.hypot(gx, gz), 0.0015);
 }
 
-// The six stations sit beside crossroads in the parish around the origin.
+// The ten houses sit beside crossroads in the parish around the origin.
 const STATION_DEFS = [
-  ["croft", 0, 0], ["library", 1, 0], ["lighthouse", 1, -1], ["workshop", 0, 1], ["post", -1, 0], ["fold", -1, -1],
+  ["garden", 0, 0], ["manor", 1, 0], ["lighthouse", 1, -1], ["smithy", 0, 1], ["press", -1, 0], ["estate", -1, -1],
+  ["observatory", 0, -1], ["tearoom", -1, 1], ["painter", 1, 1], ["curio", 2, 0],
 ];
 export const STATIONS = [];
 export const FORCED_LOCHS = [];
+// Straight-sided basins, as capsules: { x0, z0, x1, z1, r }.
+export const CANALS = [];
 let headland = null;
+function canalDist(c, x, z) {
+  const dx = c.x1 - c.x0, dz = c.z1 - c.z0, t = clamp(((x - c.x0) * dx + (z - c.z0) * dz) / (dx * dx + dz * dz), 0, 1);
+  return Math.hypot(x - c.x0 - dx * t, z - c.z0 - dz * t) - c.r;
+}
 for (const [id, i, j] of STATION_DEFS) {
   const c = crossing(i, j);
   const far = id === "lighthouse" ? 20 : 13;
@@ -162,7 +169,18 @@ for (const [id, i, j] of STATION_DEFS) {
     st.tower = [x + (dx / len) * along, z + (dz / len) * along];
     headland = { x: st.tower[0], z: st.tower[1], r: 3.4 };
   }
-  if (id === "library") FORCED_LOCHS.push({ x: x + bestQ[0] * 14.5, z: z + bestQ[1] * 14.5, r: 8 });
+  // The manor library looks over a small loch; the painter's cottage sits above a larger, misty one.
+  if (id === "manor" || id === "painter") {
+    const off = id === "manor" ? 14.5 : 17, lk = { x: x + bestQ[0] * off, z: z + bestQ[1] * off, r: id === "manor" ? 8 : 11 };
+    FORCED_LOCHS.push(lk);
+    st.loch = lk;
+  }
+  // The printing house backs onto a straight canal basin, across the yard from its crossroads.
+  if (id === "press") {
+    const bx = x - c[0], bz = z - c[1], bl = Math.hypot(bx, bz), ux = bx / bl, uz = bz / bl, mx = x + ux * 17, mz = z + uz * 17, half = 17;
+    st.canal = { x0: mx - uz * half, z0: mz + ux * half, x1: mx + uz * half, z1: mz - ux * half, r: 2.6, ux, uz };
+    CANALS.push(st.canal);
+  }
 }
 export const stationById = id => STATIONS.find(s => s.id === id);
 function nearestStation(x, z) {
@@ -191,6 +209,7 @@ function pondAt(i, j) {
       if (d < r + 17 || (d < 48 && Math.cos(off) > 0.6)) ok = false;
     }
     for (const lk of FORCED_LOCHS) if (Math.hypot(x - lk.x, z - lk.z) < lk.r + r + 10) ok = false;
+    for (const cn of CANALS) if (canalDist(cn, x, z) < r + 10) ok = false;
     if (ok) pd = { x, z, r };
   }
   if (ponds.size > 20000) ponds.clear();
@@ -242,6 +261,7 @@ function water(x, z, F, gx, gz, L, lx, lz, sv, sh) {
       wl = Math.min(wl, Math.max(d - lk.r - wob, LANE_HALF + 4 - lane));
     }
   }
+  for (const cn of CANALS) wl = Math.min(wl, Math.max(canalDist(cn, x, z), LANE_HALF + 4 - lane));
   wl = Math.min(wl, Math.max(pondDist(x, z), LANE_HALF + 4 - lane));
   if (headland) wl = Math.max(wl, headland.r - Math.hypot(x - headland.x, z - headland.z));
   const W = Math.min(Math.abs(rs) - rw, wl);
@@ -384,8 +404,9 @@ function bridgesFor(out, ox, oz) {
 
 // Each station keeps a herd or two where visitors arrive: one in sight of a wide window, one of a tall one.
 const HERDS = {
-  croft: [["sheep", 6], ["cow", 3]], library: [["sheep", 5], ["cow", 2]], lighthouse: [["sheep", 5], ["pony", 2]],
-  workshop: [["cow", 3], ["pony", 2]], post: [["cow", 3], ["sheep", 5]], fold: [["sheep", 7], ["sheep", 5]],
+  garden: [["sheep", 6], ["cow", 3]], manor: [["sheep", 5], ["cow", 2]], lighthouse: [["sheep", 5], ["pony", 2]],
+  smithy: [["cow", 3], ["pony", 2]], press: [["cow", 3], ["sheep", 5]], estate: [["sheep", 7], ["sheep", 5]],
+  observatory: [["cow", 3], ["pony", 2]], tearoom: [["sheep", 5], ["cow", 2]], painter: [["sheep", 6], ["pony", 2]], curio: [["sheep", 5], ["cow", 2]],
 };
 // How far a point lies from the flagstone path that runs from a station out to its crossroads.
 function pathDist(st, x, z) {
@@ -397,7 +418,7 @@ function stationHerds() {
   if (herds) return herds;
   herds = [];
   STATIONS.forEach((st, si) => {
-    const hill = st.id === "workshop" ? 1 : 0.5, spots = [];
+    const hill = st.id === "smithy" || st.id === "observatory" ? 1 : 0.5, spots = [];
     const fits = (x, z, id) => {
       const g = sample(x, z);
       return g.lane > 3.2 && g.W > 3.2 && g.yard < 0.01 && g.high < hill && pathDist(st, x, z) > 2.5 && field(x, z).id === id;
@@ -544,8 +565,8 @@ export function regionName(x, z) {
   return `${FIRST[h % FIRST.length]} ${SECOND[(h >>> 8) % SECOND.length]}`;
 }
 
-// Where a visitor first stands depends on their local hour.
-const SPAWN_BY_HOUR = [[5, "post"], [9, "fold"], [13, "workshop"], [17, "library"], [20, "croft"], [23, "lighthouse"]];
+// Where a visitor first stands depends on their local hour: the press at dawn, the lighthouse late at night.
+const SPAWN_BY_HOUR = [[5, "press"], [7, "garden"], [9, "estate"], [11, "observatory"], [13, "smithy"], [15, "tearoom"], [17, "painter"], [19, "curio"], [21, "manor"], [23, "lighthouse"]];
 export function spawnStation(hour) {
   let id = "lighthouse";
   for (const [from, station] of SPAWN_BY_HOUR) if (hour >= from) id = station;

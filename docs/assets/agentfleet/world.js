@@ -66,20 +66,26 @@ class Solids {
   }
 }
 
-// The roster lives in the page as a plain list; the world reads it rather than fetching it again.
-function readRoster(root) {
-  return [...root.querySelectorAll("[data-fleet-agent]")].map(el => {
-    const text = sel => el.querySelector(sel)?.textContent.trim() ?? "";
-    const items = sel => [...el.querySelectorAll(`${sel} li`)].map(li => li.textContent.trim());
-    const link = el.querySelector("[data-fleet-link]");
-    return {
-      id: el.dataset.fleetAgent, station: el.dataset.station, paper: el.dataset.paper, look: JSON.parse(el.dataset.look || "{}"),
-      name: text("[data-fleet-name]"), role: text("[data-fleet-role]"), place: text("[data-fleet-where]"),
-      now: items("[data-fleet-now]"), log: items("[data-fleet-log]"),
-      link: link ? { href: link.getAttribute("href"), label: link.textContent.trim() } : null,
-    };
-  });
+// The houses ride along in the page as a little JSON island; the world reads them rather than fetching them again.
+function readHouses(root) {
+  try {
+    const list = JSON.parse(root.querySelector("[data-fleet-houses]")?.textContent || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
 }
+const seedOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const quiet = n => { n.setAttribute("aria-hidden", "true"); return n; };
+// A dot to the eye, a pause to the ear.
+const dot = () => [quiet(make("span", null, " · ")), make("span", "sr-only", ", ")];
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
+const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
+const AGO = { h: "hour", d: "day", w: "week" };
+const ago = w => { const m = /^(\d+)([hdw])$/.exec(w); return m ? `${plural(+m[1], AGO[m[2]])} ago` : w; };
+// A session types at a steady clip, then works a while: each step takes four to six seconds, however short.
+const TYPE = 28;
+const due = (s, step) => (step ? Math.max(4 + s.R() * 2, step[1].length / TYPE + 1.2) : 0);
 
 export class World {
   constructor(root, opts = {}) {
@@ -88,11 +94,13 @@ export class World {
     this.el = {
       stage: $("[data-fleet-stage]") ?? root, canvas: $("[data-fleet-canvas]"), window: $("[data-fleet-window]"), region: $("[data-fleet-region]"),
       time: $("[data-fleet-time]"), hint: $("[data-fleet-hint]"), tags: $("[data-fleet-tags]"), card: $("[data-fleet-card]"), status: $("[data-fleet-status]"),
-      full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"),
+      full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"), tools: $("[data-fleet-tools]"),
     };
     this.slips = [...root.querySelectorAll("[data-fleet-visit]")];
     this.zooms = [...root.querySelectorAll("[data-fleet-zoom]")];
-    this.roster = readRoster(root);
+    // Every house's agents in one list, each knowing their house and their slot in its yard.
+    this.houses = new Map(readHouses(root).map(h => [h.id, h]));
+    this.roster = [...this.houses.values()].flatMap(h => (h.agents ?? []).map((a, slot) => ({ ...a, station: h.id, slot, house: h })));
     this.r = new Renderer(this.el.canvas);
     this.opts = opts;
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -107,13 +115,13 @@ export class World {
     this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r) });
     this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0 };
     this.cam = { x: 0, y: 0, z: 0, bx: 0, bz: 0, bias: 0 };
-    this.t = opts.t ?? 0; this.zoomTo = 1;
+    this.t = opts.t ?? 0; this.zoomTo = 1; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
     this.held = new Set(); this.target = null; this.pointer = null; this.started = false; this.frozen = false;
-    this.card = null; this.dismissed = new Set(); this.still = 0; this.nowClock = 0;
+    this.card = null; this.dismissed = new Set(); this.still = 0; this.sessions = new Map(); this.sv = null;
     this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
     this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
     this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
-    this.hourNow = 12; this.hintClock = 0; this.nowIndex = 0; this.sayTimer = 0; this.offs = [];
+    this.hourNow = 12; this.hintClock = 0; this.sayTimer = 0; this.offs = [];
     this.tick = this.tick.bind(this);
   }
 
@@ -397,7 +405,10 @@ export class World {
     if (this.card) {
       const a = this.agent(this.card);
       if (!a || a.near > 6) this.closeCard();
-    } else if (near && near.near < (P.mode === "walk" ? 3.2 : 4.2) && this.still > 0.35 && !this.dismissed.has(near.id)) this.openCard(near);
+    } else if (near && near.near < (P.mode === "walk" ? 3.2 : 4.2) && this.still > 0.35 && !this.dismissed.has(near.id)) {
+      // On the way over to someone, their neighbours let you pass; on the way to another house, no one stops you.
+      if (!this.frozen && (this.target?.agent ?? near.id) === near.id) this.openCard(near);
+    }
   }
   // Head over to an agent (from their name tag), or open their card if they're already close.
   approach(id) {
@@ -408,21 +419,36 @@ export class World {
     this.target = { x: a.x, z: a.z, stop: 2.3, agent: id, best: Infinity, since: 0 };
     this.started = true;
   }
+  // A house is met through whoever works nearest its gate, its first agent; anyone else is just themselves.
+  who(id) {
+    const house = this.houses.has(id);
+    return this.roster.find(r => (house ? r.station === id && r.slot === 0 : r.id === id));
+  }
   // From a name slip or the roster: walk over to someone in sight, or go to their place first and then up to them.
-  // (Someone whose part of the glen hasn't been laid down yet is, by definition, a long way off.)
+  // (Someone whose part of the glen hasn't been laid down yet is, by definition, a long way off; so is anyone behind a wall.)
   async visit(id) {
     if (!this.ready || this.frozen) return;
-    const a = this.agent(id);
-    if (!a || a.near > 16) { if (!(await this.travel(id))) return; }
-    else this.reveal();
-    this.approach(id);
+    const d = this.who(id);
+    if (!d) return;
+    const a = this.agent(d.id);
+    if (a && a.near <= 16 && this.clear(a.x, a.z, 2.3)) { this.reveal(); this.approach(d.id); }
+    else await this.travel(d.id);
+  }
+  // Whether the visitor could walk straight to within `short` of (x, z), with no wall, house or water in between.
+  clear(x, z, short = 0) {
+    const P = this.P, d = Math.hypot(x - P.x, z - P.z), r = MODES.walk.r;
+    for (let s = 0.5; s < d - short; s += 0.5) {
+      const px = P.x + ((x - P.x) / d) * s, pz = P.z + ((z - P.z) / d) * s;
+      if (this.footing("walk", px, pz) == null || this.solids.hit(px, pz, r)) return false;
+    }
+    return true;
   }
   // Bring the glen into view and the keys back to walking.
   reveal() {
     if (!this.full) this.el.stage.scrollIntoView({ behavior: this.reduced.matches ? "auto" : "smooth", block: "start" });
     this.el.canvas.focus({ preventScroll: true });
   }
-  markHere(id) { for (const b of this.slips) b.classList.toggle("is-here", b.dataset.fleetVisit === id); }
+  markHere(house) { for (const b of this.slips) b.classList.toggle("is-here", b.dataset.fleetVisit === house); }
 
   // ---- the window's own controls ----
   zoomBy(dir) {
@@ -483,62 +509,172 @@ export class World {
     clearTimeout(this.sayTimer);
     this.sayTimer = setTimeout(() => { s.textContent = text; }, 60);
   }
+  // The card you get when you meet someone: their house, who they are, and the research they're in the middle of.
   openCard(a) {
-    const box = this.el.card, d = a.data;
+    const box = this.el.card, d = a.data, h = d.house;
     if (!box || this.card === a.id) return;
-    this.card = a.id; this.nowIndex = 0; this.nowClock = 0;
-    const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    const paper = make("div", "fleet-card__paper"), close = make("button", "fleet-card__close", "Close");
+    this.card = a.id;
+    const paper = make("div", "fleet-card__paper"), close = make("button", "fleet-card__close", `Leave ${d.name} to it`);
     close.type = "button";
-    close.setAttribute("aria-label", `Leave ${d.name} to it`);
     close.addEventListener("click", () => { this.closeCard(true); this.el.canvas.focus({ preventScroll: true }); });
-    paper.append(close, make("p", "fleet-card__where", d.place), make("h2", "fleet-card__name", d.name), make("p", "fleet-card__role", d.role));
-    if (d.now.length) {
-      const now = make("p", "fleet-card__now");
-      now.append(make("span", "fleet-card__label", "Just now"), make("span", "fleet-card__line", d.now[0]));
-      paper.append(now);
+    const house = make("p", "fleet-card__house");
+    house.append(make("span", "fleet-card__house-name", h.name), ...dot(), plural(h.count, "agent"));
+    paper.append(close, house, make("p", "fleet-card__where", h.place), make("h2", "fleet-card__name", d.name), make("p", "fleet-card__role", d.role));
+    // The session: the command they were set, then each step as it goes, and what they've gathered so far.
+    const session = make("div", "fleet-session"), cmd = make("p", "fleet-session__cmd");
+    const steps = make("ol", "fleet-session__steps"), foot = make("p", "fleet-session__foot");
+    session.setAttribute("role", "group");
+    session.setAttribute("aria-label", `${d.name}’s session`);
+    cmd.append(quiet(make("span", "fleet-session__prompt", "$")), d.session?.cmd ?? "");
+    session.append(cmd, steps, foot);
+    paper.append(session);
+    this.sv = { steps, foot, run: null, typed: null, shown: -1 };
+    this.drawSession(d);
+    const mates = (h.agents ?? []).filter(o => o.id !== d.id);
+    if (mates.length) {
+      const list = make("ul", "fleet-card__crew");
+      for (const o of mates) {
+        const li = make("li"), go = make("button", "fleet-card__mate", o.name);
+        go.type = "button";
+        // Someone close by turns to talk straight away, and the keys stay on the card; anyone further off is a short walk.
+        go.addEventListener("click", () => {
+          this.approach(o.id);
+          (this.card === o.id ? box.querySelector(".fleet-card__close") : this.el.canvas)?.focus({ preventScroll: true });
+        });
+        li.append(go, make("span", "fleet-card__doing", this.doing(o)));
+        list.append(li);
+      }
+      paper.append(make("p", "fleet-card__label", "Also here"), list);
     }
-    if (d.log.length) {
+    if (h.lately?.length) {
       const log = make("ul", "fleet-card__log");
-      for (const line of d.log) log.append(make("li", null, line));
+      for (const [when, text] of h.lately) {
+        const li = make("li");
+        li.append(quiet(make("span", "fleet-card__when", when)), make("span", "sr-only", `${ago(when)}: `), text);
+        log.append(li);
+      }
       paper.append(make("p", "fleet-card__label", "Lately"), log);
     }
-    if (d.link) { const l = make("a", "fleet-card__link", d.link.label); l.href = d.link.href; paper.append(l); }
+    if (h.link) { const l = make("a", "fleet-card__link", h.link.label); l.href = h.link.href; paper.append(l); }
     box.replaceChildren(paper);
-    box.style.setProperty("--paper", d.paper);
+    box.style.setProperty("--paper", h.paper);
     box.style.setProperty("--tilt", `${((a.id.charCodeAt(0) * 7 + a.id.length * 13) % 9 - 4) * 0.4}deg`);
     box.hidden = false;
-    this.markHere(a.id);
-    this.say(`${d.name}, ${d.role.toLowerCase()}. ${d.now[0] ?? ""}`);
+    paper.addEventListener("scroll", () => this.more(), { passive: true });
+    this.more();
+    this.markHere(h.id);
+    this.say(`${d.name}, ${lower(d.role)}. ${upper(this.doing(d))}.`);
+  }
+  // Where someone's session has got to: kept per agent, so leaving and coming back finds them where they were.
+  session(d) {
+    let s = this.sessions.get(d.id);
+    if (!s) {
+      const steps = d.session?.steps ?? [], at = steps.findIndex(([k]) => k !== "done");
+      s = { at: at < 0 ? steps.length : at, clock: 0, due: 0, sources: d.session?.sources ?? 0, notes: d.session?.notes ?? 0, R: rng(seedOf(d.id)) };
+      s.due = due(s, steps[s.at]);
+      this.sessions.set(d.id, s);
+    }
+    return s;
+  }
+  // What someone is doing right now, as far as their session has got.
+  doing(o) {
+    const steps = o.session?.steps ?? [], s = this.sessions.get(o.id), at = s ? s.at : steps.findIndex(([k]) => k !== "done");
+    return at >= 0 && at < steps.length ? steps[at][1] : "ready for review";
+  }
+  // Lay the session out as it stands: steps ticked off, the one under way typing itself out, what's next, and the tally.
+  drawSession(d, more = null) {
+    const v = this.sv;
+    if (!v) return;
+    const s = this.session(d), steps = d.session?.steps ?? [], still = this.reduced.matches;
+    const cursor = () => quiet(make("span", "fleet-session__cursor"));
+    v.run = v.typed = null; v.shown = -1;
+    const items = steps.map(([, text], i) => {
+      const k = i < s.at ? 0 : i === s.at ? 1 : 2, li = make("li", ["is-done", "is-run", "is-next"][k]);
+      li.append(quiet(make("span", "fleet-session__mark", ["✓", "›", "·"][k])), make("span", "sr-only", ["Done: ", "Now: ", "Next: "][k]));
+      if (k !== 1) li.append(text);
+      else {
+        // Read whole by a screen reader; typed out, a few letters at a time, for the eye.
+        const n = still ? text.length : Math.min(text.length, Math.floor(s.clock * TYPE));
+        v.run = li; v.typed = quiet(make("span", "fleet-session__typed", text.slice(0, n))); v.shown = n;
+        if (n < text.length) li.classList.add("is-typing");
+        li.append(make("span", "sr-only", text), v.typed, cursor());
+      }
+      return li;
+    });
+    if (s.at >= steps.length) {
+      const li = make("li", "is-wait");
+      li.append(quiet(make("span", "fleet-session__mark", "›")), "ready for review", ...dot(), "waiting for my say-so", cursor());
+      items.push(li);
+    }
+    v.steps.replaceChildren(...items);
+    const tally = (n, word, fresh) => { const t = make("span", "fleet-session__n", plural(n, word)); if (fresh) t.classList.add("is-new"); return t; };
+    v.foot.replaceChildren(tally(s.sources, "source", more?.[0]), ...dot(), tally(s.notes, "note", more?.[1]));
+    this.more();
+  }
+  // With more on the card than shows, its foot fades into the paper (fleet.css) until it's read to the end.
+  more() {
+    const box = this.el.card, p = box?.firstElementChild;
+    if (!p || box.hidden) return;
+    box.classList.toggle("is-more", p.scrollHeight - p.scrollTop - p.clientHeight > 4);
+    box.style.setProperty("--gutter", `${p.offsetWidth - p.clientWidth}px`);
+    this.clear();
+  }
+  // A card over the window would hide the meeting, so the view moves to keep it in the clear: up above a phone's
+  // sheet, or left of a card that crowds it from the side (one that leaves room enough isn't followed).
+  clear() {
+    const box = this.el.card, win = this.el.window?.getBoundingClientRect();
+    let up = 0, left = 0, cover = null;
+    if (box && !box.hidden && win && win.height > 1) {
+      const c = box.getBoundingClientRect(), x = win.left + win.width / 2, k = this.el.canvas.getBoundingClientRect();
+      cover = [c.left - k.left, c.top - k.top, c.right - k.left, c.bottom - k.top];
+      if (c.left < x && c.right > x) up = clamp(win.height / 2 - (c.top - win.top) * 0.6, 0, win.height * 0.3);
+      else if (c.left >= x) left = clamp(x + Math.min((c.left - win.left) / 2, 10 * this.r.ppu) - c.left, 0, win.width * 0.3);
+    }
+    this.liftTo = up; this.slideTo = left; this.cardBox = cover;
+    // A phone's tools step aside while its sheet is up (fleet.css), leaving their corner to the names it rose to.
+    this.toolsAway = !!(cover && this.el.tools && getComputedStyle(this.el.tools).visibility === "hidden");
   }
   closeCard(dismiss = false) {
     if (dismiss && this.card) this.dismissed.add(this.card);
     if (this.card) this.markHere(null);
-    this.card = null;
+    this.card = null; this.sv = null; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
     const box = this.el.card;
-    if (box && !box.hidden) { box.hidden = true; box.replaceChildren(); }
+    if (box && !box.hidden) { box.hidden = true; box.replaceChildren(); box.classList.remove("is-more"); }
   }
-  // The agent's latest errand turns over every few seconds while their card is open.
+  // While a card is open its session runs on: the step under way types itself out and works a while, then it's ticked
+  // off, a source or a note may turn up, and the next begins. With reduced motion it holds still, shown in full.
   turnCard(dt) {
-    if (!this.card || this.reduced.matches || (this.nowClock += dt) < 4) return;
-    this.nowClock = 0;
-    const d = this.agent(this.card)?.data, line = this.el.card?.querySelector(".fleet-card__line");
-    if (!d || !line || d.now.length < 2) return;
-    this.nowIndex = (this.nowIndex + 1) % d.now.length;
-    line.textContent = d.now[this.nowIndex];
+    const a = this.card && this.agent(this.card), v = this.sv;
+    if (!a || !v || this.reduced.matches) return;
+    const d = a.data, steps = d.session?.steps ?? [], s = this.session(d);
+    if (s.at >= steps.length) return;
+    const text = steps[s.at][1];
+    s.clock += dt;
+    const n = Math.min(text.length, Math.floor(s.clock * TYPE));
+    if (n !== v.shown && v.typed) {
+      v.shown = n;
+      v.typed.textContent = text.slice(0, n);
+      if (n === text.length) { v.run.classList.remove("is-typing"); this.more(); }
+    }
+    if (s.clock < s.due) return;
+    const more = [Math.floor(s.R() * 3), s.R() < 0.55 ? 1 : 0];
+    s.at++; s.clock = 0; s.sources += more[0]; s.notes += more[1];
+    s.due = due(s, steps[s.at]);
+    this.drawSession(d, more);
   }
-  // Name tags float over the agents in view; each one is a way to go and say hello.
-  tags() {
+  // Name tags float over the agents in view; each one is a way to go and say hello. Up to three people share a yard, so
+  // a tag that would cover a nearer one's rises clear of it on a longer string, and one with nowhere to go waits its turn.
+  tags(dt = 0) {
     const box = this.el.tags;
     if (!box) return;
-    const w = this.r.win, pt = this.pt, seen = new Set(), f = w.soft / 2, mx = Math.max(24, f);
+    const w = this.r.win, pt = this.pt, seen = new Set(), f = w.soft / 2, mx = Math.max(24, f), up = [];
     for (const a of this.life.agents) {
       let el = this.tagEls.get(a.id);
       if (!el) {
-        el = document.createElement("button");
-        el.type = "button"; el.className = "fleet-tag"; el.textContent = a.data.name; el.hidden = true;
-        el.style.setProperty("--paper", a.data.paper);
-        el.setAttribute("aria-label", `Go over to ${a.data.name}, who ${a.data.role.charAt(0).toLowerCase()}${a.data.role.slice(1)}`);
+        el = make("button", "fleet-tag", a.data.name);
+        el.type = "button"; el.hidden = true; el.lift = 0;
+        el.style.setProperty("--paper", a.data.house.paper);
+        el.setAttribute("aria-label", `Go over to ${a.data.name}, who ${lower(a.data.role)}`);
         const id = a.id;
         el.addEventListener("click", () => { this.approach(id); this.el.canvas.focus({ preventScroll: true }); });
         box.append(el);
@@ -548,8 +684,30 @@ export class World {
       this.r.project(a.x, a.y + a.head + 0.45, a.z, pt);
       // Only over someone standing clear of the window's fading edge.
       const show = this.winScale > 0.98 && this.card !== a.id && pt.w > 0 && pt.x > w.x + mx && pt.x < w.x + w.w - mx && pt.y > w.y + Math.max(30, f) && pt.y < w.y + w.h - f;
-      if (show) el.style.transform = `translate(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px)`;
-      if (el.hidden === show) el.hidden = !show;
+      if (show) up.push({ a, el, x: pt.x, y: pt.y });
+      else if (!el.hidden) el.hidden = true;
+    }
+    // Nearest first: each tag keeps its own place unless a nearer one is there already.
+    up.sort((p, q) => p.a.near - q.a.near);
+    const placed = [], over = [this.toolsAway ? null : this.toolsBox, this.cardBox].filter(Boolean);
+    for (const { el, x, y } of up) {
+      if (el.hidden) { el.hidden = false; el.lift = -1; }
+      const tw = (el.tw ||= el.offsetWidth), th = (el.th ||= el.offsetHeight);
+      let foot = y - 7;
+      for (let k = 0; k <= placed.length; k++) {
+        const r = placed.find(r => x - tw / 2 < r[2] + 6 && x + tw / 2 > r[0] - 6 && foot > r[1] - 3 && foot - th < r[3] + 3);
+        if (!r) break;
+        foot = r[1] - 4;
+      }
+      const lift = y - 7 - foot;
+      // Nor does one hang half under the window's tools or an open card; it waits its turn.
+      const under = over.some(b => x - tw / 2 < b[2] + 6 && x + tw / 2 > b[0] - 6 && foot - th < b[3] + 4 && foot > b[1] - 4);
+      if (lift > 84 || !(tw > 0) || under) { el.hidden = true; continue; }
+      placed.push([x - tw / 2, foot - th, x + tw / 2, foot]);
+      el.lift = el.lift < 0 ? lift : el.lift + (lift - el.lift) * Math.min(1, dt * 10);
+      const l = el.lift.toFixed(1);
+      if (l !== el.l) { el.l = l; el.style.setProperty("--lift", `${l}px`); }
+      el.style.transform = `translate(${x.toFixed(1)}px, ${(y - el.lift).toFixed(1)}px)`;
     }
     for (const [id, el] of this.tagEls) if (!seen.has(id)) { el.remove(); this.tagEls.delete(id); }
   }
@@ -640,6 +798,8 @@ export class World {
       b.hidden = false;
       on(b, "click", () => this.visit(b.dataset.fleetGo));
     }
+    // Asking for less motion part-way through settles an open session where it stands.
+    on(this.reduced, "change", () => { const a = this.card && this.agent(this.card); if (a) this.drawSession(a.data); });
     on(document, "visibilitychange", () => this.wake());
     this.ro = new ResizeObserver(() => this.layout());
     this.ro.observe(this.el.stage);
@@ -735,6 +895,10 @@ export class World {
     // A big window, stepped right back, can see past the usual ring of land; stream a wider one for it.
     const near = clamp(Math.ceil((this.r.reach(ZOOM[0]) + 14) / CHUNK), NEAR, NEAR + 1);
     if (near !== this.near) { this.near = near; this.cx = NaN; this.recentre(); }
+    // On a phone the window's tools sit over its top corner; a name tag doesn't slip under them, or a card (tags()).
+    const t = this.el.tools?.getBoundingClientRect();
+    this.toolsBox = t && t.width > 0 ? [t.left - box.left, t.top - box.top, t.right - box.left, t.bottom - box.top] : null;
+    this.more();
   }
 
   // ---- painting ----
@@ -765,15 +929,15 @@ export class World {
     r.setLights(L);
     r.frame({ target: [this.cam.x, this.cam.y, this.cam.z], hour: this.hourNow, time: this.t, now, winScale: this.winScale, wind: WIND, sway: this.reduced.matches ? 0 : 1, busy: this.busy });
   }
-  hud(dt) {
-    this.tags();
-    this.turnCard(dt);
+  hud(dt, wall = dt) {
+    this.tags(dt);
+    this.turnCard(wall);
     if ((this.hintClock -= dt) <= 0) { this.hintClock = 0.2; this.hint(); }
     if ((this.placeClock -= dt) <= 0) { this.placeClock = 1; this.place(); }
   }
 
   // ---- the loop ----
-  step(dt, now, show = true) {
+  step(dt, now, show = true, wall = dt) {
     this.t += dt;
     this.recentre();
     let busy = false;
@@ -785,6 +949,8 @@ export class World {
     if (this.dirty && (!this.queue.length || this.pending >= 4 || this.nearDirty)) { this.merge(); busy = true; }
     this.busy = busy;
     this.r.zoom = damp(this.r.zoom, this.zoomTo, 6, dt);
+    this.r.lift = this.reduced.matches ? this.liftTo : damp(this.r.lift, this.liftTo, 4, dt);
+    this.r.slide = this.reduced.matches ? this.slideTo : damp(this.r.slide, this.slideTo, 4, dt);
     this.bodyList = this.life.bodies(this.P.x, this.P.z, 8, this.bodyList);
     this.control(dt);
     this.meet(dt);
@@ -793,14 +959,15 @@ export class World {
     this.stepFade();
     if (!show) return;
     this.paint(now, dt);
-    this.hud(dt);
+    this.hud(dt, wall);
   }
   tick(now) {
     this.raf = 0;
     if (!this.alive || this.paused) return;
-    const dt = Math.min((now - (this.last ?? now)) / 1000, 0.05);
+    const gap = (now - (this.last ?? now)) / 1000;
     this.last = now;
-    this.step(dt, now);
+    // The world steps at most a twentieth of a second a frame; the card's session keeps to the clock on the wall.
+    this.step(Math.min(gap, 0.05), now, true, Math.min(gap, 0.25));
     this.wake();
   }
   // Keep painting while the world is on screen; rest when it isn't.
@@ -883,20 +1050,21 @@ export class World {
     }
     return null;
   }
-  // From the roster: close the window, carry the visitor to an agent's gate and open it again there.
+  // From the roster: close the window, carry the visitor to a house's gate (or an agent's) and open it again there.
   async travel(id) {
-    const a = this.roster.find(r => r.id === id), st = a && stationById(a.station);
+    const a = this.who(id), st = a && stationById(a.station);
     if (!st || this.frozen || !this.ready) return false;
     this.frozen = true;
     this.closeCard();
     this.reveal();
     await this.fade(0, 0.45);
-    const L = stationLayout(st);
-    this.teleport(L.gate[0] + Math.sin(st.yaw) * 2.2, L.gate[1] + Math.cos(st.yaw) * 2.2);
+    // Just outside the gate, wherever in the wall it is.
+    const L = stationLayout(st), out = L.gateA ?? st.yaw;
+    this.teleport(L.gate[0] + Math.sin(out) * 2.2, L.gate[1] + Math.cos(out) * 2.2);
     this.paused = true; this.wake();
     await this.settle();
     // Set down a few steps short of them, on the side the gate is, so the last of the way is a short walk up.
-    const near = this.agent(id);
+    const near = this.agent(a.id);
     let x = this.P.x, z = this.P.z;
     if (near) { const d = Math.hypot(x - near.x, z - near.z) || 1; x = near.x + ((x - near.x) / d) * 4.4; z = near.z + ((z - near.z) / d) * 4.4; }
     [x, z] = this.free(x, z);
@@ -906,10 +1074,13 @@ export class World {
     this.follow(0, true);
     await this.settleView();
     this.place();
+    // Already on the way up to them as the window opens, so no one else in the yard stops the visitor first.
+    this.life.step(0, this.t, this.P);
+    this.approach(a.id);
     this.paused = false; this.frozen = false; this.started = true;
     this.wake();
     await this.fade(1, 0.9);
-    this.say(`You're by ${a.place}.`);
+    this.say(`You're by ${a.house.place}.`);
     return true;
   }
 
@@ -918,12 +1089,16 @@ export class World {
     const P = this.P, r = this.r, num = v => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
     return {
       x: num(P.x), y: num(P.y), z: num(P.z), yaw: num(P.yaw), mode: P.mode, speed: num(P.speed),
-      card: this.card, hint: this.hintText, region: this.regionName, chunks: this.built.size, queued: this.queue.length,
+      card: this.card, session: this.sessionState(), hint: this.hintText, region: this.regionName, chunks: this.built.size, queued: this.queue.length,
       winScale: num(this.winScale), tags: [...this.tagEls.values()].filter(e => !e.hidden).map(e => e.textContent),
       agents: this.life.agents.map(a => [a.id, num(a.near)]), parts: this.merged.counts.reduce((s, n) => s + n, 0),
       dyn: this.dyn.total, glows: r.glows.count, ppu: num(r.ppuNow), scale: num(r.scale), zoom: num(this.zoomTo), full: this.full,
       win: [num(r.win.x), num(r.win.y), num(r.win.w), num(r.win.h)], near: this.near,
     };
+  }
+  sessionState() {
+    const a = this.card && this.agent(this.card), s = a && this.sessions.get(a.id);
+    return s ? { at: s.at, of: a.data.session?.steps?.length ?? 0, typed: this.sv?.shown ?? null, sources: s.sources, notes: s.notes } : null;
   }
   // Run the world on a fixed clock, as if someone were holding keys or had clicked somewhere.
   sim(secs, { keys = [], target = null, hold = false } = {}) {

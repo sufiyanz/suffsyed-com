@@ -108,7 +108,7 @@
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px;
 }
 .fleet-down:focus-visible, .fleet-hint:focus-visible, .fleet-tag:focus-visible, .fleet-slip:focus-visible, .fleet-tool:focus-visible,
-.fleet-card :is(button, a):focus-visible, .fleet-agent :is(button, a):focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+.fleet-card :is(button, a):focus-visible, .fleet-house :is(button, a):focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
 
 /* What E would do, on a slip tucked under the window's edge. */
 .fleet-hint {
@@ -179,77 +179,138 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   background: var(--paper); box-shadow: 0 1px 0 #2927201f, 0 8px 16px -10px #292720a6;
   transition: rotate .25s ease;
 }
-.fleet-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 7px; background: var(--site-ink); opacity: .4; }
+/* A tag lifted clear of a nearer one's keeps its string down to the head it names. */
+.fleet-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: calc(7px + var(--lift, 0px)); background: var(--site-ink); opacity: .4; }
 .fleet-tag:is(:hover, :focus-visible)::before { rotate: 0deg; }
 
-/* The card you get when you meet someone: their place, what they're at, and what they've done lately. */
+/* The card you get when you meet someone: their house, who they are, and the research they're in the middle of,
+   kept like a session at a terminal but written on a lighter slip pinned to their own paper. */
 .fleet-card {
   position: absolute; z-index: 5; top: calc(var(--fleet-top) + 32px); right: calc(var(--page-right) + 32px);
-  width: min(360px, 34vw); rotate: var(--tilt, -1deg); transform-origin: 70% 0;
+  width: min(400px, 36vw); rotate: var(--tilt, -1deg); transform-origin: 70% 0;
   animation: fleet-card-in .5s cubic-bezier(.2, .7, .2, 1) both;
 }
 @keyframes fleet-card-in { from { opacity: 0; translate: 0 -12px; } }
 .fleet-card__paper {
   position: relative; max-height: calc(100vh - var(--fleet-top) - var(--fleet-foot) - 72px); overflow: auto; overscroll-behavior: contain;
-  padding: 26px 28px 24px; background: var(--fleet-fibre) 0 0 / 180px 180px, var(--paper, #efe3c8); color: var(--site-ink);
+  padding: 14px 26px 22px; background: var(--fleet-fibre) 0 0 / 180px 180px, var(--paper, #efe3c8); color: var(--site-ink);
   box-shadow: 0 1px 0 #2927201a, 0 4px 10px -6px #29272059, 0 30px 50px -32px #292720d9;
+  scrollbar-width: thin; scrollbar-color: #2927203d transparent;
 }
+/* With more on the card than shows, its foot fades into the paper until it's read to the end. */
+.fleet-card::after {
+  content: ""; position: absolute; right: var(--gutter, 0px); bottom: 0; left: 0; height: 44px; pointer-events: none;
+  background: var(--fleet-fibre) 0 0 / 180px 180px, var(--paper, #efe3c8);
+  -webkit-mask: linear-gradient(#0000, #000 72%); mask: linear-gradient(#0000, #000 72%);
+  opacity: 0; transition: opacity .25s ease;
+}
+.fleet-card.is-more::after { opacity: 1; }
 .fleet-card__close {
-  position: absolute; top: 12px; right: 12px; min-height: 36px; padding: 0 8px; border: 0; background: none; cursor: pointer;
-  font: 400 11px/1 var(--font-technical); letter-spacing: .06em; text-transform: uppercase; color: var(--site-muted);
+  display: flex; align-items: center; width: fit-content; max-width: 100%; min-height: 36px; margin: 0 -8px 4px auto; padding: 0 8px;
+  border: 0; background: none; cursor: pointer; text-align: right; text-wrap: balance;
+  font: 400 11px/1.3 var(--font-technical); letter-spacing: .06em; text-transform: uppercase; color: var(--site-muted);
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
 }
 .fleet-card__close:hover { color: var(--site-ink); }
-:is(.fleet-card__where, .fleet-card__label, .fleet-agent__where, .fleet-agent__label) {
-  margin: 0; font: 400 11px/1.4 var(--font-technical); letter-spacing: .06em; text-transform: uppercase; color: var(--site-muted);
+:is(.fleet-card__house, .fleet-card__label, .fleet-house__where, .fleet-house__count, .fleet-house__label) {
+  margin: 0; font: 400 11px/1.4 var(--font-technical); letter-spacing: .06em; color: var(--site-muted);
 }
-.fleet-card__where { margin-right: 72px; }
-.fleet-card__name { margin: 14px 0 0; font: 400 36px/1 var(--font-editorial); letter-spacing: -.03em; }
-.fleet-card__role { margin: 8px 0 0; font: 400 15px/1.4 var(--font-body); color: var(--site-muted); }
-.fleet-card__now { display: grid; gap: 6px; margin: 22px 0 0; padding-top: 14px; border-top: 1px solid #29272029; }
-.fleet-card__line { font: 400 19px/1.35 var(--font-editorial); text-wrap: pretty; }
+:is(.fleet-card__house-name, .fleet-card__label, .fleet-house__where, .fleet-house__label) { text-transform: uppercase; }
+.fleet-card__where { margin: 6px 0 0; font: 400 17px/1.3 var(--font-editorial); color: var(--site-muted); text-wrap: balance; }
+.fleet-card__name { margin: 16px 0 0; font: 400 36px/1 var(--font-editorial); letter-spacing: -.03em; text-wrap: balance; }
+.fleet-card__role { margin: 8px 0 0; font: 400 15px/1.4 var(--font-body); color: var(--site-muted); text-wrap: pretty; }
 .fleet-card__paper > .fleet-card__label { margin-top: 20px; }
-:is(.fleet-card__log, .fleet-agent__now, .fleet-agent__log) { margin: 8px 0 0; padding: 0; list-style: none; }
-.fleet-card__log { font: 400 14px/1.45 var(--font-body); }
-:is(.fleet-card__log, .fleet-agent__now, .fleet-agent__log) li { position: relative; padding-left: 16px; text-wrap: pretty; }
-:is(.fleet-card__log, .fleet-agent__now, .fleet-agent__log) li + li { margin-top: 5px; }
-:is(.fleet-card__log, .fleet-agent__now, .fleet-agent__log) li::before { content: "–"; position: absolute; left: 0; color: var(--site-muted); }
-:is(.fleet-card__link, .fleet-agent__link, .fleet-agent__go) {
+
+/* The session: the command they were set, each step ticked off as it's done, the one under way typing itself out, what's
+   next waiting in pencil, and a tally of what they've gathered. world.js keeps it running while the card is open. */
+.fleet-session {
+  margin: 20px 0 0; padding: 12px 14px 10px; border-radius: 2px;
+  background: #faf8f1c2; box-shadow: inset 0 0 0 1px #29272017, 0 1px 0 #ffffff6b;
+  font: 400 12.5px/1.6 var(--font-technical); color: var(--site-muted); font-variant-ligatures: none;
+}
+.fleet-session__cmd { margin: 0 0 6px; padding-left: 2ch; text-indent: -2ch; color: var(--site-ink); overflow-wrap: anywhere; }
+.fleet-session__prompt { display: inline-block; width: 2ch; text-indent: 0; color: var(--site-muted); }
+.fleet-session__steps { margin: 0; padding: 0; list-style: none; }
+.fleet-session__steps li { position: relative; padding-left: 2ch; overflow-wrap: anywhere; text-wrap: pretty; }
+.fleet-session__steps li + li { margin-top: 2px; }
+.fleet-session__mark { position: absolute; left: 0; }
+.fleet-session .is-done .fleet-session__mark { color: #3f6a43; }
+.fleet-session :is(.is-run, .is-wait) { color: var(--site-ink); }
+.fleet-session .is-next { opacity: .55; }
+.fleet-session .is-wait { margin-top: 6px; }
+/* A block cursor: steady while it types, blinking while it works. */
+.fleet-session__cursor {
+  display: inline-block; width: .6em; height: 1.1em; margin-left: 2px; vertical-align: -.2em;
+  background: currentColor; opacity: .78; animation: fleet-blink 1.06s steps(1, end) infinite;
+}
+.is-typing > .fleet-session__cursor { animation: none; }
+@keyframes fleet-blink { 50% { opacity: 0; } }
+.fleet-session__foot { margin: 10px 0 0; padding-top: 7px; border-top: 1px dashed #2927202e; font-size: 11px; letter-spacing: .04em; }
+.fleet-session__n.is-new { animation: fleet-tally 1.6s ease-out; }
+@keyframes fleet-tally { from { color: var(--site-ink); } }
+
+/* Also here: the others in the house, each a short walk away, with what they're on. */
+.fleet-card__crew { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.fleet-card__crew li { display: grid; min-width: 0; }
+.fleet-card__mate {
+  justify-self: start; min-height: 28px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font: 400 15px/1.35 var(--font-body); color: var(--site-ink);
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+}
+.fleet-card__mate:hover { text-decoration-thickness: 2px; }
+.fleet-card__mate::after { content: "\2009→"; content: "\2009→" / ""; }
+.fleet-card__doing { overflow: hidden; font: 400 11.5px/1.5 var(--font-technical); color: var(--site-muted); white-space: nowrap; text-overflow: ellipsis; }
+.fleet-card__doing::before { content: "› "; content: "› " / ""; }
+
+/* Lately: what the house has sent over, newest first, dated the way a note would be. */
+:is(.fleet-card__log, .fleet-house__log) { margin: 8px 0 0; padding: 0; list-style: none; font: 400 14px/20px var(--font-body); }
+:is(.fleet-card__log, .fleet-house__log) li { display: grid; grid-template-columns: 3.2ch minmax(0, 1fr); gap: 8px; text-wrap: pretty; }
+:is(.fleet-card__log, .fleet-house__log) li + li { margin-top: 4px; }
+:is(.fleet-card__when, .fleet-house__when) { font: 400 11px/20px var(--font-technical); letter-spacing: .04em; color: var(--site-muted); }
+:is(.fleet-card__link, .fleet-house__link, .fleet-house__go) {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
   font: 400 15px/1.35 var(--font-body); color: var(--site-ink);
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px;
 }
-.fleet-card__link { margin-top: 14px; }
-:is(.fleet-card__link, .fleet-agent__link)::after { content: "\2009↗"; content: "\2009↗" / ""; }
-.fleet-agent__go::after { content: "\2009→"; content: "\2009→" / ""; }
+.fleet-card__link { margin-top: 12px; }
+:is(.fleet-card__link, .fleet-house__link)::after { content: "\2009↗"; content: "\2009↗" / ""; }
+.fleet-house__go::after { content: "\2009→"; content: "\2009→" / ""; }
 
-/* Who's about: everyone's card, laid on the table below the window. */
+/* Who's about: every house's card, laid on the table below the window. */
 .fleet-roster { padding: 112px var(--page-right) 136px var(--page-left); }
 .fleet-roster__head { display: grid; grid-template-columns: .9fr 1.1fr; align-items: end; gap: 64px; margin: 0 0 88px; }
 .fleet-roster__head h2 { margin: 0; font: 400 clamp(48px, 6.5vw, 100px)/.96 var(--font-body); letter-spacing: -.045em; }
 .fleet-roster__deck { max-width: 44ch; margin: 0; font: 400 18px/1.5 var(--font-body); color: var(--site-muted); text-wrap: pretty; }
 .fleet-roster__note { margin: 16px 0 0; font: 400 11px/1.5 var(--font-technical); letter-spacing: .06em; text-transform: uppercase; color: var(--site-muted); }
 .fleet-roster__list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 72px clamp(28px, 3vw, 52px); margin: 0; padding: 0; list-style: none; }
-.fleet-agent {
-  position: relative; display: flex; flex-direction: column; padding: 30px 30px 20px;
+.fleet-house {
+  position: relative; display: flex; flex-direction: column; padding: 28px 30px 20px;
   background: var(--fleet-fibre) 0 0 / 180px 180px, var(--paper); color: var(--site-ink);
   rotate: var(--tilt); translate: 0 var(--drop); scroll-margin-top: calc(var(--masthead-height) + 32px);
   box-shadow: 0 1px 0 #2927201a, 0 3px 8px -5px #29272052, 0 32px 52px -38px #292720cc;
   transition: rotate .45s cubic-bezier(.2, .7, .2, 1), translate .45s cubic-bezier(.2, .7, .2, 1);
 }
-.fleet-agent:is(:hover, :focus-within) { rotate: calc(var(--tilt) * .25); translate: 0 calc(var(--drop) - 6px); }
-.fleet-agent__view { display: block; width: calc(100% + 60px); max-width: none; height: auto; margin: -30px -30px 24px; }
-.fleet-agent__name { margin: 16px 0 0; font: 400 clamp(32px, 2.7vw, 42px)/1 var(--font-editorial); letter-spacing: -.03em; }
-.fleet-agent__role { margin: 8px 0 0; font: 400 16px/1.4 var(--font-body); color: var(--site-muted); }
-.fleet-agent__label { margin-top: 24px; padding-top: 14px; border-top: 1px solid #29272029; }
-.fleet-agent__now { font: 400 18px/1.35 var(--font-editorial); }
-.fleet-agent__log { font: 400 14px/1.45 var(--font-body); color: var(--site-muted); }
-.fleet-agent__actions { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 16px; }
-.fleet-agent__actions:empty { display: none; }
+.fleet-house:is(:hover, :focus-within) { rotate: calc(var(--tilt) * .25); translate: 0 calc(var(--drop) - 6px); }
+/* Ten houses laid in threes leave one over, and it goes in the middle. */
+.fleet-house:last-child:nth-child(3n + 1) { grid-column: 2; }
+.fleet-house__name { margin: 14px 0 0; font: 400 clamp(30px, 2.5vw, 38px)/1.02 var(--font-editorial); letter-spacing: -.03em; text-wrap: balance; }
+.fleet-house__count { margin-top: 8px; }
+.fleet-house__blurb { margin: 18px 0 0; font: 400 16px/1.45 var(--font-body); text-wrap: pretty; }
+.fleet-house__brief { margin: 8px 0 0; font: 400 14px/1.45 var(--font-body); color: var(--site-muted); text-wrap: pretty; }
+.fleet-house__label { margin-top: 22px; padding-top: 14px; border-top: 1px solid #29272029; }
+.fleet-house__crew { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.fleet-house__crew li { display: grid; gap: 1px; }
+.fleet-house__agent { font: 400 18px/1.3 var(--font-editorial); }
+.fleet-house__now { position: relative; padding-left: 2ch; font: 400 12px/1.55 var(--font-technical); color: var(--site-muted); text-wrap: pretty; }
+.fleet-house__mark { position: absolute; left: 0; color: var(--site-ink); }
+.fleet-house__log { color: var(--site-muted); }
+.fleet-house__actions { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 14px; }
+.fleet-house__actions:not(:has(> :not([hidden]))) { display: none; }
 
 @media (max-width: 1050px) {
   .fleet-margin { gap: 8px 32px; }
   .fleet-roster__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fleet-house:last-child:nth-child(3n + 1) { grid-column: auto; }
 }
 @media (max-width: 700px) {
   .fleet {
@@ -284,30 +345,43 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   }
   .fleet-tool kbd { display: none; }
   .fleet-down { grid-column: 2; grid-row: 1; min-height: 32px; }
-  .fleet-card { top: auto; right: 16px; bottom: calc(var(--fleet-foot) + 34px); left: 16px; width: auto; rotate: calc(var(--tilt, -1deg) * .5); }
-  .fleet-card__paper { max-height: 48vh; padding: 22px 22px 18px; }
-  .fleet-card__name { font-size: 30px; }
+  /* A sheet at the foot of the screen, over the names; the view rises clear of it (world.js) to keep the meeting in sight. */
+  .fleet-card {
+    top: auto; right: 12px; bottom: 12px; bottom: calc(100% - 100svh + 12px); left: 12px; width: auto;
+    rotate: calc(var(--tilt, -1deg) * .5);
+  }
+  .fleet-card__paper { max-height: 48vh; max-height: min(50svh, 440px); padding: 10px 20px 18px; }
+  /* What the sheet covers steps out of the way while it's open, so nothing peeks past its edges or takes focus unseen;
+     the window's tools go too, leaving their corner to the names of the meeting the view rises to (world.js). */
+  .fleet-stage:has(> .fleet-card:not([hidden])) :is(.fleet-controls, .fleet-down, .fleet-hint, .fleet-tools) { visibility: hidden; }
+  .fleet-card__name { margin-top: 12px; font-size: 30px; }
+  .fleet-session { padding: 10px 12px 9px; font-size: 12px; }
   .fleet-roster { padding-block: 72px 96px; }
   .fleet-roster__head { display: block; margin-bottom: 48px; }
   .fleet-roster__head h2 { margin-bottom: 24px; font-size: clamp(48px, 14vw, 72px); }
   .fleet-roster__list { grid-template-columns: minmax(0, 1fr); gap: 40px; }
-  .fleet-agent { translate: none; rotate: calc(var(--tilt) * .6); padding: 26px 24px 16px; }
-  .fleet-agent:is(:hover, :focus-within) { translate: none; }
+  .fleet-house { translate: none; rotate: calc(var(--tilt) * .6); padding: 24px 22px 16px; }
+  .fleet-house:is(:hover, :focus-within) { translate: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fleet-poster, .fleet-agent, .fleet-tag::before, .fleet-slip, .fleet-slip::before { transition: none; }
-  .fleet-card { animation: none; }
+  .fleet-poster, .fleet-house, .fleet-tag::before, .fleet-slip, .fleet-slip::before, .fleet-card::after { transition: none; }
+  .fleet-card, .fleet-session__cursor, .fleet-session__n.is-new { animation: none; }
 }
 @media (forced-colors: active) {
-  .fleet-agent, .fleet-card__paper, .fleet-hint, .fleet-tag::before, .fleet-slip::before, .fleet-tool { border: 1px solid CanvasText; background: Canvas; }
+  .fleet-house, .fleet-card__paper, .fleet-hint, .fleet-tag::before, .fleet-slip::before, .fleet-tool { border: 1px solid CanvasText; background: Canvas; }
+  .fleet-session { border: 1px solid CanvasText; }
+  .fleet-card::after { background: Canvas; }
+  .fleet-session .is-next { opacity: 1; color: GrayText; }
+  .fleet-session__cursor, .fleet-tag::after { forced-color-adjust: none; background: CanvasText; }
   .fleet-tool[aria-disabled="true"] { color: GrayText; }
   .fleet-slip.is-here::after { background: CanvasText; }
   .fleet-canvas:focus-visible ~ .fleet-ring { outline-color: Highlight; }
 }
 @media print {
   .fleet-stage { height: auto; min-height: 0; overflow: visible; }
-  .fleet-canvas, .fleet-tags, .fleet-hint, .fleet-card, .fleet-down, .fleet-controls, .fleet-tools, .fleet-agent__actions { display: none !important; }
+  .fleet-canvas, .fleet-tags, .fleet-hint, .fleet-card, .fleet-down, .fleet-controls, .fleet-tools, .fleet-house__actions { display: none !important; }
   .fleet-poster { position: static; width: 100%; height: auto; opacity: 1; visibility: visible; -webkit-mask: none; mask: none; }
   .fleet-margin { position: static; display: block; height: auto; }
-  .fleet-agent { rotate: none; translate: none; box-shadow: none; border: 1px solid; break-inside: avoid; }
+  .fleet-roster__list { gap: 24px; }
+  .fleet-house { rotate: none; translate: none; box-shadow: none; border: 1px solid; break-inside: avoid; }
 }

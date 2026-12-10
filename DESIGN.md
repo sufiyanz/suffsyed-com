@@ -198,10 +198,17 @@ unavailable program and asset recovery.
 ## agent(fleet): a glen beyond the home page
 
 `/agentfleet/` is a walkable, endless Scottish glen in the clean, grainy painted
-style of the approved concept, where the author's agents go about their errands:
-the Wayfarer plans the holidays, the Scout researches the next essay, the Wright
-builds and mends this site. `content/agentfleet.json` holds each agent's station,
-look, what it is doing now and what it did. It is a page of its own, not an essay
+style of the approved concept, where the author's agents go about their work.
+They live in ten houses, one per kind of work, each a place in the British
+countryside: Strategy & Market Intel keeps the Observatory on the Moor, Executive
+Narrative the Manor House Library, Prototype Forge the Village Smithy, People &
+Org the Tea Room on the green, the future(memo) Newsroom the Printing House by
+the canal, Frontier Watch the Lighthouse, Creative Studio the Painter's Cottage,
+Wealth & Property the Estate Office, Home & Family Ops the Walled Garden and
+Taste & Pursuits the Curiosity Shop. `content/agentfleet.json` holds each house
+(place, brief, how many agents work there, paper colour, what it did lately) and
+the three agents a visitor can meet in it: their look, their working style and
+the session they are running now. It is a page of its own, not an essay
 environment, so it never weighs on the home page or the reader.
 
 - **The land** (`site/agentfleet/land.js`) is a pure function of position, so
@@ -211,6 +218,14 @@ environment, so it never weighs on the home page or the reader.
 - **Life** (`life.js`, `models.js`, `render.js`): agents at their stations, sheep,
   cows, ponies and collies, bikes and boats to borrow and chimney smoke, built
   from seven instanced shapes and painted by a small WebGL2 renderer.
+- **The houses** (`STATION_DEFS` in `land.js`, `BUILD` in `models.js`): each house
+  has its own builder and furniture, from the observatory's brass telescope to
+  the press's narrowboat. `stationLayout(st)` is the one source for where things
+  stand (`agents[slot] = [x, z, yaw, seated]`, seats, the estate's pen and collie,
+  the curio's bike), shared by the statics and the living world. An agent's
+  `style.work` picks the pose `person()` draws live with its prop: telescope,
+  hammer, pour, water, paint, ledger, speak, net, read, point, sort, camera,
+  crook or plane.
 - **Fallbacks**: without WebGL2 or JavaScript the poster stays as a postcard and
   the roster below lists everyone. The no-JS note's `<noscript>` joins the margin
   grid (`display: contents`) only under `@media (scripting: none)`: with scripting
@@ -234,9 +249,32 @@ environment, so it never weighs on the home page or the reader.
   footer and doorway only. Beside the window sit paper tools: full screen (F;
   the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
   the API is missing, with Escape to leave) and zoom (− and +, `aria-disabled` at
-  the limits). Under the heading, "Drop in on" slips travel to an agent from
-  anywhere in the glen: an agent far away is not loaded yet, so `visit()` lands
-  the visitor a few steps from its station before walking up.
+  the limits). Under the heading, ten "Drop in on" slips, one per house (a row to
+  swipe along at 700 px and below), travel to a house from anywhere in the glen:
+  `visit()` walks over when the house is close and the way is clear, and otherwise
+  lands the visitor a few steps from its first agent (a house far away is not
+  loaded yet) before walking up.
+- **The card** (`openCard` in `world.js`): meeting an agent opens a note in its
+  house's paper colour with the house, the place, who they are and the research
+  session they are running, set out like a terminal's but on light note paper: the
+  `$` command, steps ticked off, the one under way typing itself out at 28
+  characters a second behind a block cursor (screen readers get the whole line
+  once), the rest pencilled in, and a tally of sources and notes. While the card is
+  open a step finishes every four to six seconds of wall-clock time, a source or
+  note may turn up, and the last leaves the agent "ready for review · waiting for
+  my say-so"; progress is kept per agent, so coming back finds them where they
+  were. Under it are the house's other two agents, what it did lately and its
+  `link`, if it has one; the card's foot fades into the paper while there is more
+  below. Reduced motion shows the session as it stands, with no typing or
+  blinking. Up to three agents share a yard, so a name tag that would cover a
+  nearer one's rises clear of it on a longer string. On a phone the card is a
+  sheet at the foot of the screen, over the names and hints (hidden while it is
+  open, and the window's tools with them, leaving their corner to the meeting's
+  names), and the view rises clear of it (`clear()` sets the renderer's `lift`),
+  so the meeting stays in sight above the sheet; where a card at the side would
+  crowd the meeting, in a narrower window, the view slides left of it instead
+  (`slide`). No name tag hangs half under an open card or the tools at the
+  window's corner (`cardBox`, `toolsBox`); it waits its turn.
 
 The home page carries the world only as a painted doorway (`render_doorway` in
 `tools/agentfleet.py`) with no script of its own, and every footer links to it.

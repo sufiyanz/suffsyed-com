@@ -8,7 +8,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const ease = (a, b, k) => a + (b - a) * Math.min(k, 1);
 const seedOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-const WARM = C("#ffcf7a"), POST_RED = C("#b23a48");
+const WARM = C("#ffcf7a");
 export const WIND = [1, -0.3];
 
 // Walking pace, fleeing pace, gait radians per metre, body radius, how far each beast wanders, and whether it shies from people.
@@ -71,12 +71,18 @@ function wake(m, env) {
   return m;
 }
 
+// Each agent keeps their own spot in the yard; the estate's collie and the curio shop's bike belong to whoever's slot they name.
 function agentAt(data, st, env) {
-  const L = stationLayout(st), look = lookOf(data), [x, z, yaw] = L.agent;
-  const a = { id: data.id, data, st, L, look, x, z, yaw, y: env.ground(x, z), pose: look.work, attend: 0, attendYaw: 0, near: Infinity };
-  a.head = a.pose === "read" ? 1.55 : 2.05;
-  if (L.dog) a.dog = { x: L.dog[0], z: L.dog[1], yaw: L.dog[2], y: env.ground(L.dog[0], L.dog[1]), sit: false, look: 0 };
-  if (L.bike) a.bike = { x: L.bike[0], z: L.bike[1], yaw: L.bike[2], y: env.ground(L.bike[0], L.bike[1]) };
+  const L = stationLayout(st), slot = data.slot ?? 0, spot = L.agents?.[slot] ?? (slot === 0 ? L.agent : null);
+  if (!spot) return null;
+  const look = lookOf(data), [x, z, yaw, seated = false] = spot, mine = o => o && (o[3] ?? 0) === slot;
+  const a = { id: data.id, data, st, L, look, x, z, yaw, seated: !!seated, y: env.ground(x, z), pose: look.work, attend: 0, attendYaw: 0, near: Infinity };
+  a.head = a.seated ? 1.55 : 2.05;
+  if (mine(L.dog)) a.dog = { x: L.dog[0], z: L.dog[1], yaw: L.dog[2], y: env.ground(L.dog[0], L.dog[1]), sit: false, look: 0 };
+  if (mine(L.bike)) {
+    const [bx, bz, byaw, , col, basket] = L.bike;
+    a.bike = { x: bx, z: bz, yaw: byaw, y: env.ground(bx, bz), col: typeof col === "string" ? C(col) : col ?? BIKES[seedOf(data.id) % BIKES.length], basket: basket ?? true };
+  }
   return a;
 }
 
@@ -136,7 +142,7 @@ function swim(m, dt) {
   if (Math.hypot(x - m.x, z - m.z) > 1e-5) m.yaw = Math.atan2(x - m.x, z - m.z);
   m.x = x; m.z = z;
 }
-// Agents look up from their work when someone comes by; the fold's collie sits up to say hello.
+// Agents look up from their work when someone comes by; the estate's collie sits up to say hello.
 function attend(a, dt, P) {
   a.near = P ? Math.hypot(P.x - a.x, P.z - a.z) : Infinity;
   if (a.near < 5.5) a.attendYaw = clamp(wrap(Math.atan2(P.x - a.x, P.z - a.z) - a.yaw), -1.1, 1.1);
@@ -175,9 +181,9 @@ export class Life {
       movers.push(m);
       if (BEAST[m.k]) { const k = m.home.join(); if (!herds.has(k)) herds.set(k, []); herds.get(k).push(m); }
     }
-    for (const st of s.stations) {
-      const data = this.roster.find(a => a.station === st.id);
-      if (data) agents.push(agentAt(data, st, this.env));
+    for (const st of s.stations) for (const data of this.roster) {
+      const a = data.station === st.id && agentAt(data, st, this.env);
+      if (a) agents.push(a);
     }
     this.agents.push(...agents);
     this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, smoke: s.smoke });
@@ -224,7 +230,7 @@ export class Life {
     const add = (bx, bz, r) => { if (Math.abs(bx - x) < reach && Math.abs(bz - z) < reach) out.push([bx, bz, r]); };
     for (const m of this.each()) if (BEAST[m.k]) add(m.x, m.z, BEAST[m.k].r * 0.8); else if (m.k === "bike") add(m.x, m.z, 0.35);
     for (const a of this.agents) {
-      add(a.x, a.z, a.pose === "read" ? 0.5 : 0.38);
+      add(a.x, a.z, a.seated ? 0.5 : 0.38);
       if (a.dog) add(a.dog.x, a.dog.z, 0.35);
       if (a.bike) add(a.bike.x, a.bike.z, 0.4);
     }
@@ -250,10 +256,10 @@ export class Life {
     for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
     for (const a of this.agents) {
       if (!seen(a.x, a.z)) continue;
-      person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, attend: a.attend, attendYaw: a.attendYaw });
+      person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, night, attend: a.attend, attendYaw: a.attendYaw });
       const g = a.dog;
       if (g) collie(p, g.x, g.y, g.z, g.yaw, { t, pose: g.sit ? "sit" : "lie", happy: g.sit, headYaw: g.sit ? g.look : undefined });
-      if (a.bike) bike(p, a.bike.x, a.bike.y, a.bike.z, a.bike.yaw, { col: POST_RED, basket: "letters" });
+      if (a.bike) bike(p, a.bike.x, a.bike.y, a.bike.z, a.bike.yaw, { col: a.bike.col, basket: a.bike.basket });
     }
     return P ? this.visitor(p, t, night, P) : null;
   }
