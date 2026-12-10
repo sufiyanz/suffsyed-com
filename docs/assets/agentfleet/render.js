@@ -118,7 +118,7 @@ const COMMON = `
 const int OFF = 1048576;
 uniform vec4 uWin;   // window centre and half size, css px, y up
 uniform vec4 uView;  // css width, css height, device px per css px, css px per world unit
-uniform float uWinScale, uBand;
+uniform float uWinScale, uFeather;  // the window's zoom; how deep its edge fades into the page, css px
 uniform mat4 uVP;
 uint hash3(uint a, uint b, uint c) {
   uint h = (a * 0x27d4eb2du) ^ (b * 0x165667b1u) ^ (c * 0x9e3779b1u) ^ 0x5c07u;
@@ -140,19 +140,6 @@ float winSD(vec2 p) {
   vec2 g = vec2(n4.x / h.x, n4.y / h.y) * pow(f, -.8);
   return (pow(f, .2) - 1. - wob) / max(length(g), 1e-6);
 }
-// A dry-brush edge with paint spatter beyond it. Screen space, so it stays put as the land moves.
-// Things standing up are lifted a little past the ground's edge before they thin into the paper too.
-float keep(vec2 p, float lift) {
-  float d = winSD(p) - lift, b = uBand;
-  if (d < -b) return 1.;
-  if (d + (vnoise(p / 7., 93u) - .5) * .7 * b + (vnoise(p / 2.3, 94u) - .5) * .3 * b < 0.) return 1.;
-  float t = clamp(d / (2.6 * b), 0., 1.), dens = (1. - t) * (1. - t);
-  vec2 c = floor(p / 8.), o = (c + .15 + .7 * vec2(hashf(c, 96u), hashf(c, 97u))) * 8.;
-  if (hashf(c, 98u) < .7 * dens && distance(p, o) < mix(.6, 3., pow(hashf(c, 95u), 3.))) return 1.;
-  vec2 C = floor(p / 29.), O = (C + .25 + .5 * vec2(hashf(C, 99u), hashf(C, 100u))) * 29.;
-  if (hashf(C, 102u) < .35 * dens && distance(p, O) < mix(2., 5.5, hashf(C, 101u))) return 1.;
-  return 0.;
-}
 // Things grow out of the paper as the window reaches them.
 float grow(vec3 A) {
   vec4 c = uVP * vec4(A, 1);
@@ -163,6 +150,20 @@ float grow(vec3 A) {
 }
 #ifdef FRAG
 float grain() { return hashf(floor(gl_FragCoord.xy / uView.z), 5u) - .5; }
+vec3 paper(vec2 p) {
+  float fibre = vnoise(p * vec2(.035, .5), 7u) - .5, tooth = vnoise(p / 2.5, 8u) - .5;
+  return vec3(.953, .941, .906) + fibre * .018 + tooth * .022 + grain() * .03;
+}
+// How much of the painting shows: all of it inside the window, thinning into the page across the feather with a
+// little tooth, so the edge reads as paint soaking into paper. The CSS masks on the postcards share this falloff.
+float veil(vec2 p) {
+  float a = smoothstep(0., uFeather, -winSD(p));
+  return clamp(a + (hashf(p, 6u) - .5) * a * (1. - a) * .3, 0., 1.);
+}
+vec4 onPaper(vec2 p, vec3 col, float vis) {
+  col += grain() * .045;
+  return vec4(vis < 1. ? mix(paper(p), col, vis) : col, 1);
+}
 #endif
 `;
 const LIGHT = `
@@ -226,7 +227,8 @@ void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
 }
 void main() {
   vec2 sp = gl_FragCoord.xy / uView.z;
-  if (keep(sp, 0.) < .5) discard;
+  float vis = veil(sp);
+  if (vis <= 0.) discard;
   vec2 w = vW;
   float px = max(fwidth(w.x), fwidth(w.y)), jump = 3. * px + .05;
   // Interpolated fields jump where the nearest lane or burn changes; such texels are treated as far away.
@@ -294,7 +296,7 @@ void main() {
   float diff = clamp((dot(N, uSun) + .25) / 1.25, 0., 1.);
   vec3 col = g * (uAmb + uSunCol * diff * (1. - .65 * sh)) * mix(vec3(1), vec3(.88, .94, 1.06), sh * .6);
   col += g * lamps(vP);
-  o = vec4(col + grain() * .045, 1);
+  o = onPaper(sp, col, vis);
 }`;
 const PART_IN = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
@@ -321,7 +323,9 @@ in vec3 vP, vN, vL; in vec4 vC; flat in int vMat; in float vH;
 uniform vec3 uEye;
 out vec4 o;
 void main() {
-  if (keep(gl_FragCoord.xy / uView.z, .35 * uBand) < .5) discard;
+  vec2 sp = gl_FragCoord.xy / uView.z;
+  float vis = veil(sp);
+  if (vis <= 0.) discard;
   vec3 N = normalize(vN), c = vC.rgb;
   if (vMat == 1) {
     float n = vnoise(vL.xz * 1.6 + vL.y, 50u), m = vnoise(vL.xy * 1.6 - vL.z, 51u);
@@ -337,7 +341,7 @@ void main() {
   vec3 col = c * (uAmb * ao + uSunCol * (diff + rim)) + c * lamps(vP) * .6;
   if (vMat == 4) col = mix(col, vec3(1., .8, .48) * 1.15, uNight * vC.a);
   if (vMat == 5) col = mix(c, col, .45);
-  o = vec4(col + grain() * .045, 1);
+  o = onPaper(sp, col, vis);
 }`;
 const SHADOW_VS = HEAD + COMMON + PART_IN + `
 uniform vec3 uSun; uniform vec3 uShadowP;
@@ -361,12 +365,8 @@ void main() {
   o = vec4(r / ws, g, texture(uSrc, uv).b, 1);
 }`;
 const PAPER_FS = HEAD_FS + COMMON + `
-uniform vec3 uPaper; out vec4 o;
-void main() {
-  vec2 p = gl_FragCoord.xy / uView.z;
-  float fibre = vnoise(p * vec2(.035, .5), 7u) - .5, tooth = vnoise(p / 2.5, 8u) - .5;
-  o = vec4(uPaper + fibre * .018 + tooth * .022 + grain() * .03, 1);
-}`;
+out vec4 o;
+void main() { o = vec4(paper(gl_FragCoord.xy / uView.z), 1); }`;
 const GLOW_VS = HEAD + COMMON + `
 layout(location=0) in vec2 aCorner; layout(location=1) in vec4 iP; layout(location=2) in vec4 iC;
 uniform vec3 uRight, uUp;
@@ -378,7 +378,7 @@ void main() {
 const GLOW_FS = HEAD_FS + COMMON + `
 in vec2 vUV; in vec4 vC; out vec4 o;
 void main() {
-  float r = dot(vUV, vUV), edge = 1. - smoothstep(0., 1.4 * uBand, winSD(gl_FragCoord.xy / uView.z));
+  float r = dot(vUV, vUV), edge = veil(gl_FragCoord.xy / uView.z);
   o = vec4(vC.rgb * vC.a * exp(-r * 4.5) * (1. - smoothstep(.7, 1., r)) * edge, 1);
 }`;
 const CLOUD_VS = HEAD + `
@@ -503,7 +503,7 @@ export class Renderer {
     this.origin = [0, 0];
     this.size = { W: 1, H: 1, dpr: 1 };
     this.scale = 1; this.slow = 0; this.fast = 0;
-    this.win = { x: 0, y: 0, w: 1, h: 1 };
+    this.win = { x: 0, y: 0, w: 1, h: 1, soft: 72 };
     this.zoom = 1;
     this.vp = new Float32Array(16);
     this.lost = false;
@@ -624,7 +624,7 @@ export class Renderer {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
   }
   // The painted window, in css px from the top left of the canvas.
-  setWindow(x, y, w, h) { this.win = { x, y, w: Math.max(w, 1), h: Math.max(h, 1) }; }
+  setWindow(x, y, w, h, soft = 72) { this.win = { x, y, w: Math.max(w, 1), h: Math.max(h, 1), soft }; }
   setOrigin(x, z) { this.origin = [x, z]; }
   setLights(list) {
     this.lights.fill(0);
@@ -735,7 +735,7 @@ export class Renderer {
     const shadowP = [T[0] - (sun[0] / sun[1]) * T[1], T[2] - (sun[2] / sun[1]) * T[1], 1 / S];
     const common = {
       uVP: this.vp, uWin: [this.win.x + this.win.w / 2, H - (this.win.y + this.win.h / 2), this.win.w / 2, this.win.h / 2],
-      uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uBand: Math.min(Math.max(1.1 * this.ppuNow, 18), 40),
+      uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uFeather: this.win.soft,
     };
     const light = { uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uTime: clock, uShadowP: shadowP, uLight: this.lights };
     const motion = { uWind: wind, uSway: sway, uClock: clock };
@@ -767,7 +767,7 @@ export class Renderer {
     gl.viewport(0, 0, cw, ch);
     gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.prog.paper.p);
-    this.uni(this.prog.paper, { ...common, uPaper: [0.953, 0.941, 0.906] });
+    this.uni(this.prog.paper, common);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, this.targets[0].tex);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);

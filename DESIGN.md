@@ -220,6 +220,15 @@ environment, so it never weighs on the home page or the reader.
 - **The poster**, `site/agentfleet/glen.webp` (2400×1260), is a capture from the
   world's own renderer: the lighthouse at 15:00, seed 7. The build copies it,
   writes the 640, 1280 and 1920 px srcset widths beside it and derives `share.jpg`.
+- **The window's edge** is soft and diffused, never a hard frame: the renderer's
+  superellipse (exponent 5) fades into the paper over a 72 px feather (40 px at
+  700 px and below) as `smoothstep(0, feather, depth)`, with a faint dither so the
+  falloff never bands. `veil()` in `render.js` paints it; the poster and the home
+  doorway wear the same edge as a CSS mask (`--fleet-window`, `--doorway-window`),
+  a blurred superellipse (σ = feather / 1.8) whose alpha table remaps the blur to
+  that smoothstep, so postcard, painting and doorway dissolve alike. `world.js`
+  reads `--fleet-feather` so the two stay in step. Leave the mask filter's region
+  at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
 
 The home page carries the world only as a painted doorway (`render_doorway` in
 `tools/agentfleet.py`) with no script of its own, and every footer links to it.

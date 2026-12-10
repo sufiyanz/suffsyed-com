@@ -454,7 +454,7 @@ export class World {
   tags() {
     const box = this.el.tags;
     if (!box) return;
-    const w = this.r.win, pt = this.pt, seen = new Set();
+    const w = this.r.win, pt = this.pt, seen = new Set(), f = w.soft / 2, mx = Math.max(24, f);
     for (const a of this.life.agents) {
       let el = this.tagEls.get(a.id);
       if (!el) {
@@ -469,7 +469,8 @@ export class World {
       }
       seen.add(a.id);
       this.r.project(a.x, a.y + a.head + 0.45, a.z, pt);
-      const show = this.winScale > 0.98 && this.card !== a.id && pt.w > 0 && pt.x > w.x + 24 && pt.x < w.x + w.w - 24 && pt.y > w.y + 30 && pt.y < w.y + w.h - 8;
+      // Only over someone standing clear of the window's fading edge.
+      const show = this.winScale > 0.98 && this.card !== a.id && pt.w > 0 && pt.x > w.x + mx && pt.x < w.x + w.w - mx && pt.y > w.y + Math.max(30, f) && pt.y < w.y + w.h - f;
       if (show) el.style.transform = `translate(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px)`;
       if (el.hidden === show) el.hidden = !show;
     }
@@ -627,11 +628,13 @@ export class World {
   }
   layout() {
     const c = this.el.canvas, box = c.getBoundingClientRect(), win = this.el.window?.getBoundingClientRect();
+    // The window's edge fades into the page as deep as the postcard's mask does (--fleet-feather in fleet.css).
+    const soft = parseFloat(getComputedStyle(c).getPropertyValue("--fleet-feather")) || 72;
     this.r.resize(box.width, box.height, devicePixelRatio);
-    if (win && win.width > 1 && win.height > 1) this.r.setWindow(win.left - box.left, win.top - box.top, win.width, win.height);
+    if (win && win.width > 1 && win.height > 1) this.r.setWindow(win.left - box.left, win.top - box.top, win.width, win.height, soft);
     else {
       const mx = Math.max(box.width * 0.05, 18), my = Math.max(box.height * 0.09, 40);
-      this.r.setWindow(mx, my, box.width - 2 * mx, box.height - 2 * my);
+      this.r.setWindow(mx, my, box.width - 2 * mx, box.height - 2 * my, soft);
     }
     // A big window, stepped right back, can see past the usual ring of land; stream a wider one for it.
     const near = clamp(Math.ceil((this.r.reach(ZOOM[0]) + 14) / CHUNK), NEAR, NEAR + 1);
