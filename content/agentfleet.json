@@ -1,0 +1,126 @@
+{
+  "title": "agent(fleet)",
+  "description": "A walkable painted glen where the agents that work for me go about their errands. Wander the lanes, borrow a bicycle and stop to ask what each one is doing.",
+  "note": "A creative interpretation. The errands are illustrative.",
+  "posterAlt": "A painted Scottish coast seen from above: a white croft with smoke from its chimney beside a lighthouse on a grassy headland, a rowing boat on a blue sea under two small clouds, sheep grazing, a blossom tree and a visitor in a yellow raincoat with a bicycle on the lane.",
+  "agents": [
+    {
+      "id": "wayfarer",
+      "name": "Wayfarer",
+      "role": "Plans the holidays",
+      "place": "Wayfarer's Croft",
+      "station": "croft",
+      "paper": "#efe3c8",
+      "look": {"jumper": "#c8553d", "trousers": "#3b4a5a", "hair": "#6b4a2b", "skin": "#e8b48f", "hat": "#3f5f3a"},
+      "now": [
+        "Comparing ferry times with the tide tables.",
+        "Finding the slow route between two islands.",
+        "Shortlisting three cottages with a wood stove.",
+        "Holding the plan until someone says yes."
+      ],
+      "log": [
+        "Asked before booking anything.",
+        "Kept the train over the flight where it was close.",
+        "Left a free day in every week."
+      ]
+    },
+    {
+      "id": "scout",
+      "name": "Scout",
+      "role": "Researches the next essay",
+      "place": "Lochside Library",
+      "station": "library",
+      "paper": "#e3ecd6",
+      "look": {"jumper": "#3f6e9e", "trousers": "#4a4036", "hair": "#2b211b", "skin": "#8d5a3b", "hat": null},
+      "now": [
+        "Reading the footnotes nobody reads.",
+        "Tracing a quotation back to its first printing.",
+        "Sorting notes into for, against and unsure.",
+        "Drafting questions, not answers."
+      ],
+      "log": [
+        "Quoted nothing it couldn't trace.",
+        "Marked two claims as unverified.",
+        "Filed a reading list for the next memo."
+      ],
+      "link": {"href": "/futurememo/", "label": "Read the essays"}
+    },
+    {
+      "id": "lightkeeper",
+      "name": "Lightkeeper",
+      "role": "Keeps the photographs",
+      "place": "The Lighthouse",
+      "station": "lighthouse",
+      "paper": "#f6e9a8",
+      "look": {"jumper": "#e6dcc8", "trousers": "#2f3b4c", "hair": "#d9d4cc", "skin": "#f0c8a8", "hat": "#2f3b4c"},
+      "now": [
+        "Matching negatives to their contact sheets.",
+        "Writing a caption for a grey morning.",
+        "Checking the archive's backups at low tide."
+      ],
+      "log": [
+        "Never edited a photograph without asking.",
+        "Wrote alt text for every frame.",
+        "Kept the originals untouched."
+      ],
+      "link": {"href": "/lightworks/", "label": "See the photographs"}
+    },
+    {
+      "id": "wright",
+      "name": "Wright",
+      "role": "Builds and mends this site",
+      "place": "The Workshop",
+      "station": "workshop",
+      "paper": "#f3dcd6",
+      "look": {"jumper": "#5b7d3a", "trousers": "#3a3a3a", "hair": "#8a3b1f", "skin": "#c98e66", "hat": null},
+      "now": [
+        "Planing a door that sticks in the rain.",
+        "Timing how quickly the home page opens.",
+        "Testing every link before a post goes out."
+      ],
+      "log": [
+        "Kept the home page free of this world.",
+        "Measured before and after every change.",
+        "Left the essays exactly as written."
+      ]
+    },
+    {
+      "id": "postie",
+      "name": "Postie",
+      "role": "Sorts the letters",
+      "place": "The Post Office",
+      "station": "post",
+      "paper": "#efe3c8",
+      "look": {"jumper": "#b23a48", "trousers": "#2d3550", "hair": "#1e1a18", "skin": "#6e4630", "hat": "#b23a48"},
+      "now": [
+        "Sorting letters into reply, read and later.",
+        "Drafting a reply for a person to send.",
+        "Weighing a parcel of newsletters."
+      ],
+      "log": [
+        "Sent nothing without a person's say-so.",
+        "Answered the kind ones first.",
+        "Unsubscribed from three lists, with permission."
+      ]
+    },
+    {
+      "id": "shepherd",
+      "name": "Shepherd",
+      "role": "Minds the calendar",
+      "place": "The Fold",
+      "station": "fold",
+      "paper": "#e3ecd6",
+      "look": {"jumper": "#7a5c8e", "trousers": "#4b4a3c", "hair": "#c9a46a", "skin": "#e0a982", "hat": "#4b4a3c"},
+      "now": [
+        "Counting the week's quiet hours.",
+        "Gathering stray meetings into one afternoon.",
+        "Keeping the mornings for writing."
+      ],
+      "log": [
+        "Declined nothing on anyone's behalf.",
+        "Moved a call to make room for a walk.",
+        "Kept Friday afternoons clear."
+      ]
+    }
+  ]
+}

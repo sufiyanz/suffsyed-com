@@ -1,0 +1,566 @@
+// The endless glen. Every value is a pure function of position, so every visitor walks the same land.
+export const CHUNK = 32;
+export const LANE = 112;
+export const LANE_HALF = 1.15;
+export const WATER_Y = -0.12;
+export const FIELD_CELL = 22;
+export const VERT_FLOATS = 15;
+export const OFF = 1048576;
+export const PALETTE = ["#9cc25a", "#a9c65c", "#86b054", "#95bb62", "#b4c95c", "#8db65e", "#cfc35a", "#d8c67c", "#a3c258"];
+
+export function hash3(a, b, c) {
+  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1) ^ 0x5c07;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+export const unit = (a, b, c) => hash3(a, b, c) / 4294967296;
+export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export function smoothstep(a, b, x) {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+export function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+export function vnoise(x, z, s) {
+  const ix = Math.floor(x), iz = Math.floor(z), u = fade(x - ix), v = fade(z - iz);
+  const a = unit(ix + OFF, iz + OFF, s), b = unit(ix + 1 + OFF, iz + OFF, s);
+  const c = unit(ix + OFF, iz + 1 + OFF, s), d = unit(ix + 1 + OFF, iz + 1 + OFF, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+export function fbm(x, z, oct, s) {
+  let sum = 0, amp = 0.5, norm = 0;
+  for (let i = 0; i < oct; i++) {
+    sum += amp * vnoise(x, z, s + i * 17);
+    norm += amp; amp *= 0.5;
+    x = x * 2.03 + 7.1; z = z * 2.03 - 3.7;
+  }
+  return sum / norm;
+}
+function n1(x, s) {
+  const i = Math.floor(x), f = x - i, a = unit(i + OFF, s, 3), b = unit(i + 1 + OFF, s, 3);
+  return [(a + (b - a) * fade(f)) * 2 - 1, (b - a) * 60 * f * f * (f - 1) * (f - 1)];
+}
+
+// Lanes: a loose grid of sandy roads that wander, with some stretches never built.
+const W_V = 101, W_H = 211;
+function wiggle(i, t, base) {
+  const [a, da] = n1(t / 80, i * 7 + base), [b, db] = n1(t / 36, i * 7 + base + 3);
+  return [16 * a + 4 * b, (16 * da) / 80 + (4 * db) / 36];
+}
+export const vCentre = (i, z) => i * LANE + wiggle(i, z, W_V)[0];
+export const hCentre = (j, x) => j * LANE + wiggle(j, x, W_H)[0];
+export const vSlope = (i, z) => wiggle(i, z, W_V)[1];
+export const hSlope = (j, x) => wiggle(j, x, W_H)[1];
+const crossings = new Map();
+export function crossing(i, j) {
+  const key = (i + 4096) * 8192 + (j + 4096);
+  let c = crossings.get(key);
+  if (!c) {
+    let x = i * LANE, z = j * LANE;
+    for (let k = 0; k < 8; k++) { x = vCentre(i, z); z = hCentre(j, x); }
+    c = [x, z];
+    if (crossings.size > 40000) crossings.clear();
+    crossings.set(key, c);
+  }
+  return c;
+}
+const parish = (i, j) => Math.abs(i) <= 2 && Math.abs(j) <= 2;
+export const vOpen = (i, j) => parish(i, j) || unit(i + OFF, j + OFF, 700) < 0.8;
+export const hOpen = (i, j) => parish(i, j) || unit(i + OFF, j + OFF, 701) < 0.8;
+const vCross = (i, j) => crossing(i, j);
+const hCross = (j, i) => { const c = crossing(i, j); return [c[1], c[0]]; };
+const hOpenT = (j, i) => hOpen(i, j);
+
+// Signed across an open lane so vertex interpolation finds the exact centreline; positive elsewhere.
+// Where the nearest lane switches the value jumps, and the terrain shader ignores such steep jumps.
+function laneSigned(u, t, base, open, crossAt) {
+  const i0 = Math.round(u / LANE);
+  let best = Infinity, sd = 0, bi = i0;
+  for (let i = i0 - 1; i <= i0 + 1; i++) {
+    const [w, s] = wiggle(i, t, base);
+    const d = (u - i * LANE - w) / Math.sqrt(1 + s * s);
+    if (Math.abs(d) < best) { best = Math.abs(d); sd = d; bi = i; }
+  }
+  if (best > 40) return best;
+  let j = Math.floor(t / LANE), a = crossAt(bi, j), b = crossAt(bi, j + 1);
+  if (t < a[1]) { j--; b = a; a = crossAt(bi, j); } else if (t >= b[1]) { j++; a = b; b = crossAt(bi, j + 1); }
+  if (open(bi, j)) return sd;
+  return Math.max(best, Math.min(Math.hypot(u - a[0], t - a[1]), Math.hypot(u - b[0], t - b[1])));
+}
+export const vLane = (x, z) => laneSigned(x, z, W_V, vOpen, vCross);
+export const hLane = (x, z) => laneSigned(z, x, W_H, hOpenT, hCross);
+export const laneDist = (x, z) => Math.min(Math.abs(vLane(x, z)), Math.abs(hLane(x, z)));
+
+const RIVER_SHIFT = [0.37, -0.71];
+// Burns follow one contour of a warped noise field; lochs pool where a second field runs high.
+// The field is stretched along a diagonal so burns cut across the lanes instead of shadowing them.
+function riverF(x, z) {
+  const wx = x + 60 * (fbm(x / 180 + 3.1, z / 180 - 8.4, 2, 31) - 0.5) + 22 * (vnoise(x / 55 + 1.7, z / 55 - 4.2, 33) - 0.5);
+  const wz = z + 60 * (fbm(x / 180 - 5.2, z / 180 + 1.3, 2, 37) - 0.5) + 22 * (vnoise(x / 55 - 6.3, z / 55 + 2.9, 39) - 0.5);
+  return fbm((wx + wz) / 700 + RIVER_SHIFT[0], (wx - wz) / 290 + RIVER_SHIFT[1], 3, 41);
+}
+const riverWidth = (x, z) => 0.75 + 2.2 * smoothstep(0.3, 0.72, vnoise(x / 240 + 9.1, z / 240 + 2.3, 43));
+const lochL = (x, z) => fbm(x * 0.0068 + 11.3, z * 0.0068 - 4.1, 3, 53);
+
+// Heights: rolling lowland with heathery hills where the highland mask rises.
+export const highMask = (x, z) => smoothstep(0.55, 0.68, fbm(x / 300 + 5.3, z / 300 - 7.7, 2, 67));
+function landHeight(x, z) {
+  const roll = fbm(x / 95, z / 95, 3, 61);
+  const hills = highMask(x, z) * 11 * Math.max(0, fbm(x / 38, z / 38, 3, 71) - 0.32);
+  return 0.3 + roll * 2 + hills;
+}
+
+function riverDist(x, z) {
+  const F = riverF(x, z), gx = (riverF(x + 1, z) - riverF(x - 1, z)) / 2, gz = (riverF(x, z + 1) - riverF(x, z - 1)) / 2;
+  return Math.abs(F - 0.5) / Math.max(Math.hypot(gx, gz), 0.0025) - riverWidth(x, z);
+}
+function lochDist(x, z) {
+  const L = lochL(x, z), gx = (lochL(x + 1, z) - lochL(x - 1, z)) / 2, gz = (lochL(x, z + 1) - lochL(x, z - 1)) / 2;
+  return (0.7 - L) / Math.max(Math.hypot(gx, gz), 0.0015);
+}
+
+// The six stations sit beside crossroads in the parish around the origin.
+const STATION_DEFS = [
+  ["croft", 0, 0], ["library", 1, 0], ["lighthouse", 1, -1], ["workshop", 0, 1], ["post", -1, 0], ["fold", -1, -1],
+];
+export const STATIONS = [];
+export const FORCED_LOCHS = [];
+let headland = null;
+for (const [id, i, j] of STATION_DEFS) {
+  const c = crossing(i, j);
+  const far = id === "lighthouse" ? 20 : 13;
+  let bestQ = null, bestScore = -Infinity;
+  for (const q of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    let score = Infinity;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 8) * Math.PI * 2, r = k ? 16 : 0, x = c[0] + q[0] * far + Math.cos(a) * r, z = c[1] + q[1] * far + Math.sin(a) * r;
+      score = Math.min(score, riverDist(x, z), lochDist(x, z));
+    }
+    if (id === "lighthouse") score = Math.min(score, 24) + 6 * Math.min(laneDist(c[0] + q[0] * 42, c[1] + q[1] * 42), 40) / 40;
+    if (score > bestScore) { bestScore = score; bestQ = q; }
+  }
+  let x = c[0] + bestQ[0] * far, z = c[1] + bestQ[1] * far;
+  for (let k = 0; k < 12 && laneDist(x, z) < 12.5; k++) { x += bestQ[0]; z += bestQ[1]; }
+  const st = { id, x, z, q: bestQ, junction: c, h: Math.max(landHeight(x, z), 0.5), yaw: Math.atan2(c[0] - x, c[1] - z), clear: bestScore };
+  STATIONS.push(st);
+  if (id === "lighthouse") {
+    const lk = { x: c[0] + bestQ[0] * 42, z: c[1] + bestQ[1] * 42, r: 25 };
+    FORCED_LOCHS.push(lk);
+    const dx = lk.x - x, dz = lk.z - z, len = Math.hypot(dx, dz), along = len - lk.r + 2;
+    st.tower = [x + (dx / len) * along, z + (dz / len) * along];
+    headland = { x: st.tower[0], z: st.tower[1], r: 3.4 };
+  }
+  if (id === "library") FORCED_LOCHS.push({ x: x + bestQ[0] * 14.5, z: z + bestQ[1] * 14.5, r: 8 });
+}
+export const stationById = id => STATIONS.find(s => s.id === id);
+function nearestStation(x, z) {
+  let best = null, bd = Infinity;
+  for (const st of STATIONS) {
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d < bd) { bd = d; best = st; }
+  }
+  return [best, bd];
+}
+
+// Lochans: small ponds dotted about the fields, clear of lanes, burns, lochs, the hills and every station's yard and path.
+const POND = 56;
+const ponds = new Map();
+function pondAt(i, j) {
+  const key = (i + 4096) * 8192 + (j + 4096);
+  if (ponds.has(key)) return ponds.get(key);
+  let pd = null;
+  const h = hash3(i + OFF, j + OFF, 801);
+  if ((h & 0xff) < 190) {
+    const x = (i + 0.15 + (((h >>> 8) & 0xff) / 255) * 0.7) * POND, z = (j + 0.15 + (((h >>> 16) & 0xff) / 255) * 0.7) * POND;
+    const r = 3.4 + ((h >>> 24) / 255) * 2.4;
+    let ok = laneDist(x, z) > r + LANE_HALF + 6 && highMask(x, z) < 0.3 && riverDist(x, z) > r + 7 && lochDist(x, z) > r + 7;
+    for (const st of STATIONS) {
+      const d = Math.hypot(x - st.x, z - st.z), off = Math.atan2(x - st.x, z - st.z) - st.yaw;
+      if (d < r + 17 || (d < 48 && Math.cos(off) > 0.6)) ok = false;
+    }
+    for (const lk of FORCED_LOCHS) if (Math.hypot(x - lk.x, z - lk.z) < lk.r + r + 10) ok = false;
+    if (ok) pd = { x, z, r };
+  }
+  if (ponds.size > 20000) ponds.clear();
+  ponds.set(key, pd);
+  return pd;
+}
+function pondDist(x, z) {
+  const i = Math.floor(x / POND), j = Math.floor(z / POND);
+  let best = Infinity;
+  for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
+    const p = pondAt(a, b);
+    if (!p) continue;
+    const d = Math.hypot(x - p.x, z - p.z) - p.r;
+    if (d > 16) { best = Math.min(best, d); continue; }
+    best = Math.min(best, d - (vnoise(x / 3.2 + p.x, z / 3.2 - p.z, 63) - 0.5) * p.r * 0.32);
+  }
+  return best;
+}
+// The ponds whose middles fall in a box, for the ducks that live on them.
+function pondsIn(x0, z0, x1, z1) {
+  const out = [];
+  for (let j = Math.floor(z0 / POND); j <= Math.floor(z1 / POND); j++) for (let i = Math.floor(x0 / POND); i <= Math.floor(x1 / POND); i++) {
+    const p = pondAt(i, j);
+    if (p && p.x >= x0 && p.x < x1 && p.z >= z0 && p.z < z1) out.push(p);
+  }
+  return out;
+}
+
+// rs is the signed distance to a burn's centreline, rw its half-width, wl the distance to a loch shore.
+function water(x, z, F, gx, gz, L, lx, lz, sv, sh) {
+  const gl = Math.max(Math.hypot(gx, gz), 0.0025), lane = Math.min(Math.abs(sv), Math.abs(sh));
+  const fx = -gz / gl, fz = gx / gl;
+  let rs = (F - 0.5) / gl, rw = riverWidth(x, z);
+  // A burn that runs along a lane slips underground rather than flooding it.
+  const along = smoothstep(0.8, 0.97, Math.abs(sv) < Math.abs(sh) ? Math.abs(fz) : Math.abs(fx));
+  rw -= along * Math.max(0, LANE_HALF + rw + 4 - lane);
+  let wl = Math.max((0.7 - L) / Math.max(Math.hypot(lx, lz), 0.0015), LANE_HALF + 7 - lane);
+  for (const st of STATIONS) {
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d < 40) {
+      wl = Math.max(wl, 21 - d);
+      if (Math.abs(rs) - rw < 21 - d) rs = (rs < 0 ? -1 : 1) * (21 - d + rw);
+    }
+  }
+  for (const lk of FORCED_LOCHS) {
+    const d = Math.hypot(x - lk.x, z - lk.z);
+    if (d < lk.r + 20) {
+      const wob = (vnoise(x / 11 + lk.x, z / 11 - lk.z, 59) - 0.5) * lk.r * 0.3;
+      wl = Math.min(wl, Math.max(d - lk.r - wob, LANE_HALF + 4 - lane));
+    }
+  }
+  wl = Math.min(wl, Math.max(pondDist(x, z), LANE_HALF + 4 - lane));
+  if (headland) wl = Math.max(wl, headland.r - Math.hypot(x - headland.x, z - headland.z));
+  const W = Math.min(Math.abs(rs) - rw, wl);
+  return { rs, rw, wl, W, fx, fz, lane };
+}
+function heightAt(x, z, W) {
+  let h = landHeight(x, z);
+  const [st, d] = nearestStation(x, z);
+  if (d < 30) h = lerp(st.h, h, smoothstep(13, 26, d));
+  return lerp(WATER_Y + 0.22 * smoothstep(-0.6, 0.6, W), h, smoothstep(0, 12, W));
+}
+function yardAt(x, z) {
+  const [, d] = nearestStation(x, z);
+  return 1 - smoothstep(10.6, 12.6, d);
+}
+
+// One point, from scratch. Chunks repeat this arithmetic on a grid.
+export function sample(x, z) {
+  const sv = vLane(x, z), sh = hLane(x, z), lane = Math.min(Math.abs(sv), Math.abs(sh));
+  const F = riverF(x, z), gx = (riverF(x + 1, z) - riverF(x - 1, z)) / 2, gz = (riverF(x, z + 1) - riverF(x, z - 1)) / 2;
+  const L = lochL(x, z), lx = (lochL(x + 1, z) - lochL(x - 1, z)) / 2, lz = (lochL(x, z + 1) - lochL(x, z - 1)) / 2;
+  const w = water(x, z, F, gx, gz, L, lx, lz, sv, sh);
+  return { h: heightAt(x, z, w.W), W: w.W, Wr: Math.abs(w.rs) - w.rw, Wl: w.wl, lane, sv, sh, yard: yardAt(x, z), high: highMask(x, z) };
+}
+
+// Fields: warped Voronoi patches. The terrain shader repeats this arithmetic exactly.
+const warpX = (x, z) => x + 5 * Math.sin(z * 0.07 + 2 * Math.sin(x * 0.031));
+const warpZ = (x, z) => z + 5 * Math.sin(x * 0.06 - 2 * Math.sin(z * 0.027));
+export const FIELD = { NONE: 0, HEDGE: 1, WALL: 2 };
+export function field(x, z) {
+  const px = warpX(x, z) / FIELD_CELL, pz = warpZ(x, z) / FIELD_CELL;
+  const ix = Math.floor(px), iz = Math.floor(pz);
+  let best = 1e9, bx = 0, bz = 0, mx = 0, mz = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const h = hash3(ix + i + OFF, iz + j + OFF, 11);
+    const dx = ix + i + ((h & 0xffff) / 65535) * 0.8 + 0.1 - px, dz = iz + j + ((h >>> 16) / 65535) * 0.8 + 0.1 - pz;
+    const d = dx * dx + dz * dz;
+    if (d < best) { best = d; bx = ix + i; bz = iz + j; mx = dx; mz = dz; }
+  }
+  let border = 1e9, ox = 0, oz = 0, ex = 0, ez = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    if (!i && !j) continue;
+    const cx = bx + i, cz = bz + j, h = hash3(cx + OFF, cz + OFF, 11);
+    const dx = cx + ((h & 0xffff) / 65535) * 0.8 + 0.1 - px, dz = cz + ((h >>> 16) / 65535) * 0.8 + 0.1 - pz;
+    const vx = dx - mx, vz = dz - mz, len = Math.hypot(vx, vz);
+    const d = ((mx + dx) * 0.5 * vx + (mz + dz) * 0.5 * vz) / len;
+    if (d < border) { border = d; ox = cx; oz = cz; ex = vx / len; ez = vz / len; }
+  }
+  const id = hash3(bx + OFF, bz + OFF, 12);
+  const u = (hash3(bx + ox + 2 * OFF, bz + oz + 2 * OFF, 14 + (bx - ox) * (bz - oz)) & 0xffff) / 65535;
+  return { id, pal: id % 9, border: border * FIELD_CELL, type: u < 0.68 ? FIELD.HEDGE : u < 0.9 ? FIELD.WALL : FIELD.NONE, dirX: ex, dirZ: ez };
+}
+
+// Chunks: a 33 x 33 vertex grid, plus aprons for normals and river gradients.
+const N = CHUNK + 1, M = N + 2, G = M + 2;
+const KEYS = ["h", "W", "Wr", "Wl", "lane", "yard", "high"];
+export class Grid {
+  constructor(ox, oz) {
+    this.ox = ox; this.oz = oz;
+    for (const k of KEYS) this[k] = new Float32Array(N * N);
+  }
+  at(x, z, out = {}) {
+    const u = x - this.ox, v = z - this.oz;
+    if (!(u >= 0 && v >= 0 && u <= CHUNK && v <= CHUNK)) return null;
+    const i = Math.min(Math.floor(u), CHUNK - 1), j = Math.min(Math.floor(v), CHUNK - 1), fu = u - i, fv = v - j;
+    const a = j * N + i, b = a + 1, c = a + N, d = c + 1;
+    for (const k of KEYS) {
+      const f = this[k];
+      out[k] = (f[a] * (1 - fu) + f[b] * fu) * (1 - fv) + (f[c] * (1 - fu) + f[d] * fu) * fv;
+    }
+    return out;
+  }
+}
+
+export function buildChunk(cx, cz) {
+  const ox = cx * CHUNK, oz = cz * CHUNK;
+  const F = new Float64Array(G * G), L = new Float64Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const x = ox + i - 2, z = oz + j - 2;
+    F[j * G + i] = riverF(x, z); L[j * G + i] = lochL(x, z);
+  }
+  const H = new Float64Array(M * M), info = new Array(M * M);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const x = ox + i - 1, z = oz + j - 1, g = (j + 1) * G + (i + 1);
+    const sv = vLane(x, z), sh = hLane(x, z);
+    const w = water(x, z, F[g], (F[g + 1] - F[g - 1]) / 2, (F[g + G] - F[g - G]) / 2, L[g], (L[g + 1] - L[g - 1]) / 2, (L[g + G] - L[g - G]) / 2, sv, sh);
+    H[j * M + i] = heightAt(x, z, w.W);
+    w.sv = sv; w.sh = sh;
+    info[j * M + i] = w;
+  }
+  const grid = new Grid(ox, oz);
+  const verts = new Float32Array(N * N * VERT_FLOATS);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = (j + 1) * M + (i + 1), o = (j * N + i) * VERT_FLOATS, x = ox + i, z = oz + j, w = info[k];
+    const nx = H[k - 1] - H[k + 1], nz = H[k - M] - H[k + M], nl = Math.hypot(nx, 2, nz);
+    const high = highMask(x, z), yard = yardAt(x, z);
+    verts[o] = i; verts[o + 1] = H[k]; verts[o + 2] = j;
+    verts[o + 3] = nx / nl; verts[o + 4] = 2 / nl; verts[o + 5] = nz / nl;
+    verts[o + 6] = clamp(w.rs, -60, 60); verts[o + 7] = clamp(w.sv, -60, 60); verts[o + 8] = clamp(w.sh, -60, 60); verts[o + 9] = high;
+    verts[o + 10] = w.rw; verts[o + 11] = clamp(w.wl, -60, 60); verts[o + 12] = w.fx; verts[o + 13] = w.fz; verts[o + 14] = yard;
+    const g = j * N + i;
+    grid.h[g] = H[k]; grid.W[g] = w.W; grid.Wr[g] = Math.abs(w.rs) - w.rw; grid.Wl[g] = w.wl;
+    grid.lane[g] = w.lane; grid.yard[g] = yard; grid.high[g] = high;
+  }
+  return { cx, cz, ox, oz, verts, grid };
+}
+
+// Stone bridges wherever an open lane meets a burn.
+function bridgesFor(out, ox, oz) {
+  const inside = (x, z) => x >= ox && z >= oz && x < ox + CHUNK && z < oz + CHUNK;
+  const scan = (lanes, centre, slope, along, toXZ, yawOf) => {
+    for (const i of lanes) {
+      let wet = null;
+      for (let t = along - 14; t <= along + CHUNK + 14; t += 0.5) {
+        const [x, z] = toXZ(centre(i, t), t);
+        const dry = sample(x, z).Wr >= 0.3;
+        if (!dry && wet === null) wet = t;
+        if (dry && wet !== null) {
+          const tc = (wet + t) / 2, [bx, bz] = toXZ(centre(i, tc), tc);
+          if (inside(bx, bz) && t - wet < 16 && laneDist(bx, bz) < 0.6) {
+            const s = slope(i, tc);
+            out.push({ k: "bridge", x: bx, z: bz, yaw: yawOf(s), len: (t - wet) * Math.sqrt(1 + s * s) + 4.5 });
+          }
+          wet = null;
+        }
+      }
+    }
+  };
+  const near = (from, centre, mid) => {
+    const out = [];
+    for (let i = Math.floor(from / LANE) - 1; i <= Math.ceil((from + CHUNK) / LANE) + 1; i++) {
+      const c = centre(i, mid);
+      if (c > from - 30 && c < from + CHUNK + 30) out.push(i);
+    }
+    return out;
+  };
+  scan(near(ox, vCentre, oz + CHUNK / 2), vCentre, vSlope, oz, (u, t) => [u, t], s => Math.atan2(s, 1));
+  scan(near(oz, hCentre, ox + CHUNK / 2), hCentre, hSlope, ox, (u, t) => [t, u], s => Math.atan2(1, s));
+}
+
+// Each station keeps a herd or two where visitors arrive: one in sight of a wide window, one of a tall one.
+const HERDS = {
+  croft: [["sheep", 6], ["cow", 3]], library: [["sheep", 5], ["cow", 2]], lighthouse: [["sheep", 5], ["pony", 2]],
+  workshop: [["cow", 3], ["pony", 2]], post: [["cow", 3], ["sheep", 5]], fold: [["sheep", 7], ["sheep", 5]],
+};
+// How far a point lies from the flagstone path that runs from a station out to its crossroads.
+function pathDist(st, x, z) {
+  const dx = st.junction[0] - st.x, dz = st.junction[1] - st.z, t = clamp(((x - st.x) * dx + (z - st.z) * dz) / (dx * dx + dz * dz), 0, 1);
+  return Math.hypot(x - st.x - dx * t, z - st.z - dz * t);
+}
+let herds = null;
+function stationHerds() {
+  if (herds) return herds;
+  herds = [];
+  STATIONS.forEach((st, si) => {
+    const hill = st.id === "workshop" ? 1 : 0.5, spots = [];
+    const fits = (x, z, id) => {
+      const g = sample(x, z);
+      return g.lane > 3.2 && g.W > 3.2 && g.yard < 0.01 && g.high < hill && pathDist(st, x, z) > 2.5 && field(x, z).id === id;
+    };
+    for (let ri = 0; ri < 5; ri++) for (let ai = 0; ai < 18; ai++) {
+      const a = (ai / 18) * Math.PI * 2 + ri * 0.35, rad = 15 + ri * 3, x = st.x + Math.sin(a) * rad, z = st.z + Math.cos(a) * rad;
+      if (pathDist(st, x, z) < 6) continue;
+      const g = sample(x, z);
+      if (g.lane > 6 && g.W > 6 && g.yard < 0.01 && g.high < hill) spots.push({ x, z, id: field(x, z).id });
+    }
+    const views = [[st.x - st.q[0] * 6, st.z, 24, 15], [st.x, st.z - st.q[1] * 6, 10, 25]], taken = [];
+    HERDS[st.id].forEach(([k, n], hi) => {
+      const [vx, vz, ex, ez] = views[hi], R = rng(hash3(si + OFF, hi + OFF, 950));
+      const seen = c => 1 - ((c.x - vx) / ex) ** 2 - ((c.z - vz) / ez) ** 2;
+      const ranked = spots.filter(c => taken.every(t => Math.hypot(c.x - t.x, c.z - t.z) > 10)).sort((a, b) => seen(b) - seen(a));
+      let best = null, members = [];
+      for (const c of ranked.slice(0, 6)) {
+        const got = [];
+        for (let m = 0; m < n * 4 && got.length < n; m++) {
+          const a = R() * Math.PI * 2, d = 1.2 + R() * 4.6, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d;
+          if (got.every(o => Math.hypot(o.x - x, o.z - z) > 1.4) && fits(x, z, c.id)) got.push({ x, z });
+        }
+        if (got.length > members.length) { best = c; members = got; }
+        if (members.length >= n) break;
+      }
+      if (!best || members.length < 2) return;
+      taken.push(best);
+      members.forEach((m, i) => herds.push({ k, x: m.x, z: m.z, yaw: R() * 6.28, field: best.id, home: [best.x, best.z], v: R(), lamb: k === "sheep" && i > 1 && R() < 0.35 }));
+    });
+  });
+  return herds;
+}
+
+// What grows, grazes and stands in a chunk, in world coordinates.
+export function chunkContent(chunk) {
+  const { cx, cz, ox, oz, grid } = chunk;
+  const out = [], r = rng(hash3(cx + OFF, cz + OFF, 900)), s = {};
+  const at = (x, z) => grid.at(x, z, s);
+  const ok = (x, z, lane = LANE_HALF + 1.8, wet = 1.6) => {
+    const g = at(x, z);
+    return !!g && g.lane > lane && g.W > wet && g.yard < 0.01;
+  };
+  const inside = (x, z) => x >= ox && z >= oz && x < ox + CHUNK && z < oz + CHUNK;
+
+  for (let gz = 0; gz < 16; gz++) for (let gx = 0; gx < 16; gx++) {
+    const x = ox + gx * 2 + r() * 2, z = oz + gz * 2 + r() * 2, roll = r(), v = r();
+    if (roll > 0.42 || !ok(x, z)) continue;
+    if (s.high > 0.5) continue;
+    const f = field(x, z);
+    if (f.type !== FIELD.HEDGE || f.border > 0.85) continue;
+    out.push({ k: v < 0.05 ? "blossom" : "tree", x, z, s: 0.75 + r() * 0.45, yaw: r() * 6.28, v });
+  }
+  if (r() < 0.6) {
+    const x = ox + 3 + r() * 26, z = oz + 3 + r() * 26, v = r(), sc = 1 + r() * 0.4;
+    if (ok(x, z, 4, 3) && s.high < 0.35) {
+      const f = field(x, z);
+      if (f.border > 4 && f.pal !== 7) out.push({ k: v < 0.1 ? "blossom" : "tree", x, z, s: sc, yaw: r() * 6.28, v });
+    }
+  }
+  if (r() < 0.4) {
+    const x0 = ox + 6 + r() * 20, z0 = oz + 6 + r() * 20, n = 4 + Math.floor(r() * 5);
+    for (let k = 0; k < n; k++) {
+      const a = r() * 6.28, d = 1.5 + r() * 5, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, v = r();
+      if (inside(x, z) && ok(x, z)) out.push({ k: v < 0.06 ? "blossom" : s.high > 0.4 ? "pine" : "tree", x, z, s: 0.8 + r() * 0.5, yaw: r() * 6.28, v });
+    }
+  }
+  for (let k = 0; k < 14; k++) {
+    const x = ox + r() * CHUNK, z = oz + r() * CHUNK, roll = r(), v = r();
+    if (!ok(x, z)) continue;
+    if (s.high > 0.45 && roll < 0.45) out.push({ k: "pine", x, z, s: 0.8 + v * 0.5, yaw: v * 6.28, v });
+    else if ((s.high > 0.2 && roll < 0.6) || roll < 0.1) out.push({ k: "gorse", x, z, s: 0.7 + v * 0.6, yaw: v * 6.28, v });
+    else if (s.high > 0.5 && roll < 0.75) out.push({ k: "rock", x, z, s: 0.6 + v, yaw: v * 6.28, v });
+  }
+  for (let k = 0; k < 4; k++) {
+    const x = ox + 4 + r() * 24, z = oz + 4 + r() * 24, yaw = r() * 3.14;
+    if (!ok(x, z, 4, 4)) continue;
+    const f = field(x, z);
+    if (f.pal !== 7 || f.border < 3) continue;
+    for (let b = 0; b < 3; b++) {
+      const bx = x + Math.cos(yaw) * b * 3.2, bz = z + Math.sin(yaw) * b * 3.2;
+      if (inside(bx, bz) && ok(bx, bz, 3, 3) && field(bx, bz).id === f.id) out.push({ k: "bale", x: bx, z: bz, yaw: yaw + r() * 0.6 });
+    }
+  }
+  if (r() < 0.45) {
+    const vertical = r() < 0.5, side = r() < 0.5 ? -1 : 1, t = 8 + r() * 16;
+    const i = Math.round((vertical ? ox + 16 : oz + 16) / LANE);
+    const u = vertical ? vCentre(i, oz + t) : hCentre(i, ox + t);
+    const x = vertical ? u + side * 7.5 : ox + t, z = vertical ? oz + t : u + side * 7.5;
+    if (inside(x, z) && ok(x, z, 5, 5) && laneDist(vertical ? u : x, vertical ? z : u) < 0.5) {
+      const yaw = vertical ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : side > 0 ? Math.PI : 0;
+      out.push({ k: "cottage", x, z, yaw, v: r() });
+      if (r() < 0.6) out.push({ k: "bike", x: x + Math.cos(yaw) * 3.75 + Math.sin(yaw) * 0.5, z: z - Math.sin(yaw) * 3.75 + Math.cos(yaw) * 0.5, yaw });
+    }
+  }
+  if (r() < 0.035) {
+    const x0 = ox + 8 + r() * 16, z0 = oz + 8 + r() * 16;
+    if (ok(x0, z0, 9, 8)) for (let k = 0, n = 7 + Math.floor(r() * 3); k < n; k++) {
+      const a = (k / n) * 6.28 + r() * 0.3;
+      out.push({ k: "stone", x: x0 + Math.cos(a) * 4.2, z: z0 + Math.sin(a) * 4.2, s: 0.8 + r() * 0.5, yaw: a + r() });
+    }
+  }
+  const herd = (kind, n, spread) => {
+    for (let t = 0; t < 4; t++) {
+      const x0 = ox + 5 + r() * 22, z0 = oz + 5 + r() * 22;
+      if (!ok(x0, z0, 4, 4)) continue;
+      const f = field(x0, z0);
+      for (let k = 0; k < n; k++) {
+        const a = r() * 6.28, d = r() * spread, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, v = r(), lamb = kind === "sheep" && k > 1 && r() < 0.25;
+        if (inside(x, z) && ok(x, z, 3, 3) && field(x, z).id === f.id) out.push({ k: kind, x, z, yaw: r() * 6.28, field: f.id, home: [x0, z0], v, lamb });
+      }
+      return;
+    }
+  };
+  if (r() < 0.58) herd("sheep", 4 + Math.floor(r() * 6), 7);
+  if (r() < 0.18) herd("cow", 2 + Math.floor(r() * 3), 6);
+  if (r() < 0.1) herd("pony", 1 + Math.floor(r() * 2), 5);
+  for (const m of stationHerds()) if (inside(m.x, m.z)) out.push({ ...m, home: [...m.home] });
+  for (let k = 0; k < 12; k++) {
+    const x = ox + r() * CHUNK, z = oz + r() * CHUNK, g = at(x, z);
+    if (g && g.Wl < -3 && g.W < -3 && g.W > -9 && pondDist(x, z) > 3) {
+      if (r() < 0.7) out.push({ k: "boat", x, z, yaw: r() * 6.28 });
+      break;
+    }
+  }
+  for (const pd of pondsIn(ox, oz, ox + CHUNK, oz + CHUNK)) {
+    if (r() < 0.65) for (let d = 0, n = 2 + Math.floor(r() * 2); d < n; d++) out.push({ k: "duck", x: pd.x + (r() - 0.5) * 2, z: pd.z + (r() - 0.5) * 2, yaw: r() * 6.28, home: [pd.x, pd.z], v: r() });
+  }
+  for (let k = 0; k < 10; k++) {
+    const x = ox + r() * CHUNK, z = oz + r() * CHUNK, g = at(x, z);
+    if (g && g.W < -0.8 && pondDist(x, z) > 3) {
+      if (r() < 0.45) for (let d = 0, n = 2 + Math.floor(r() * 3); d < n; d++) out.push({ k: "duck", x: x + (r() - 0.5) * 2, z: z + (r() - 0.5) * 2, yaw: r() * 6.28, home: [x, z], v: r() });
+      break;
+    }
+  }
+  bridgesFor(out, ox, oz);
+  for (const st of STATIONS) if (inside(st.x, st.z)) out.push({ k: "station", id: st.id, x: st.x, z: st.z, yaw: st.yaw, st });
+  return out;
+}
+
+const FIRST = ["Whin", "Gowan", "Rowan", "Birk", "Craw", "Hazel", "Lang", "Bonnie", "Mavis", "Tod", "Linn", "Brock", "Heather", "Bramble", "Lintie"];
+const SECOND = ["Brae", "Burn", "Haugh", "Muir", "Moss", "Knowe", "Glen", "Howe", "Rig", "Shaw", "Dykes", "Lea"];
+export function regionName(x, z) {
+  const h = hash3(Math.round(x / LANE) + OFF, Math.round(z / LANE) + OFF, 77);
+  return `${FIRST[h % FIRST.length]} ${SECOND[(h >>> 8) % SECOND.length]}`;
+}
+
+// Where a visitor first stands depends on their local hour.
+const SPAWN_BY_HOUR = [[5, "post"], [9, "fold"], [13, "workshop"], [17, "library"], [20, "croft"], [23, "lighthouse"]];
+export function spawnStation(hour) {
+  let id = "lighthouse";
+  for (const [from, station] of SPAWN_BY_HOUR) if (hour >= from) id = station;
+  return stationById(id);
+}
+export function spawnPoint(station, random, tall = null) {
+  const [jx, jz] = station.junction;
+  for (let k = 0; k < 24; k++) {
+    // Prefer the two arms that run past the station, so the visitor arrives within sight of it:
+    // beside it in a wide window (the lane running north and south), below or above it in a tall one.
+    const roll = random() < 0.5, vertical = tall == null || k >= 8 ? roll : !tall, side = k < 16 ? (vertical ? station.q[1] : station.q[0]) : random() < 0.5 ? -1 : 1;
+    const d = side * (7 + random() * 9);
+    const x = vertical ? vCentre(Math.round(jx / LANE), jz + d) : jx + d, z = vertical ? jz + d : hCentre(Math.round(jz / LANE), jx + d);
+    const p = sample(x, z);
+    if (p.W > 1 && p.lane < 1) return [x, z];
+  }
+  return [jx, jz];
+}

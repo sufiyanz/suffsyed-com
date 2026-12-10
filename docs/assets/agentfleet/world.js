@@ -1,0 +1,896 @@
+// agent(fleet): a walkable glen. Streams the land around the visitor, moves them about and paints each frame.
+import { Renderer, sky, makeClouds, GLOW_FLOATS } from "./render.js";
+import { buildChunk, sample, CHUNK, WATER_Y, spawnStation, spawnPoint, stationById, regionName, rng } from "./land.js";
+import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, BIKES } from "./models.js";
+import { Life, RIDES, WIND, local } from "./life.js";
+
+const PI = Math.PI, TAU = PI * 2;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const damp = (a, b, rate, dt) => b + (a - b) * Math.exp(-rate * dt);
+const keyOf = (cx, cz) => `${cx},${cz}`;
+const nextFrame = () => new Promise(r => requestAnimationFrame(r));
+const NEAR = 2;
+const ZOOM = [0.8, 1.4];
+// Top speed (m/s), acceleration, turning (rad/s) and body radius for each way of getting about.
+const MODES = {
+  walk: { top: 4.2, acc: 14, turn: 9, r: 0.35 },
+  bike: { top: 9.5, acc: 6, turn: 3.2, r: 0.5 },
+  pony: { top: 7, acc: 5, turn: 3.4, r: 0.7 },
+  boat: { top: 3.6, acc: 2.2, turn: 1.6, r: 1.1 },
+};
+const MOUNT = { bike: "Ride the bicycle", pony: "Ride the pony", boat: "Take the boat" };
+const DISMOUNT = { bike: "Get off the bicycle", pony: "Climb down", boat: "Step ashore" };
+// Screen right is +x and screen up is -z.
+// Ways round an obstacle: the move itself, then glancing angles, then sliding along an axis.
+const SLIDES = [[0, 1], [0.45, Math.cos(0.45)], [-0.45, Math.cos(0.45)], ["x", 1], ["z", 1], [0.9, Math.cos(0.9)], [-0.9, Math.cos(0.9)]];
+const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+
+// Distance from a point to a solid's edge: circles are [x, z, r], blocks [x, z, half width, half depth, yaw].
+function gap(s, x, z) {
+  const dx = x - s[0], dz = z - s[1];
+  if (s.length < 4) return Math.hypot(dx, dz) - s[2];
+  const c = Math.cos(s[4]), sn = Math.sin(s[4]), qx = Math.abs(c * dx - sn * dz) - s[2], qz = Math.abs(sn * dx + c * dz) - s[3];
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0);
+}
+const cell = (i, j) => (i + 32768) * 65536 + (j + 32768);
+// Solids bucketed into 4 m cells.
+class Solids {
+  constructor() { this.cells = new Map(); this.out = []; }
+  reset(lists) {
+    this.cells.clear();
+    for (const list of lists) for (const s of list) {
+      const r = s.length < 4 ? s[2] : Math.hypot(s[2], s[3]);
+      for (let i = Math.floor((s[0] - r) / 4); i <= Math.floor((s[0] + r) / 4); i++)
+        for (let j = Math.floor((s[1] - r) / 4); j <= Math.floor((s[1] + r) / 4); j++) {
+          const k = cell(i, j);
+          let c = this.cells.get(k);
+          if (!c) this.cells.set(k, (c = []));
+          c.push(s);
+        }
+    }
+  }
+  near(x, z, r) {
+    const out = this.out;
+    out.length = 0;
+    for (let i = Math.floor((x - r) / 4); i <= Math.floor((x + r) / 4); i++)
+      for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++) {
+        const c = this.cells.get(cell(i, j));
+        if (c) for (const s of c) if (!out.includes(s)) out.push(s);
+      }
+    return out;
+  }
+  hit(x, z, r) {
+    for (const s of this.near(x, z, r)) if (gap(s, x, z) < r) return true;
+    return false;
+  }
+}
+
+// The roster lives in the page as a plain list; the world reads it rather than fetching it again.
+function readRoster(root) {
+  return [...root.querySelectorAll("[data-fleet-agent]")].map(el => {
+    const text = sel => el.querySelector(sel)?.textContent.trim() ?? "";
+    const items = sel => [...el.querySelectorAll(`${sel} li`)].map(li => li.textContent.trim());
+    const link = el.querySelector("[data-fleet-link]");
+    return {
+      id: el.dataset.fleetAgent, station: el.dataset.station, paper: el.dataset.paper, look: JSON.parse(el.dataset.look || "{}"),
+      name: text("[data-fleet-name]"), role: text("[data-fleet-role]"), place: text("[data-fleet-where]"),
+      now: items("[data-fleet-now]"), log: items("[data-fleet-log]"),
+      link: link ? { href: link.getAttribute("href"), label: link.textContent.trim() } : null,
+    };
+  });
+}
+
+export class World {
+  constructor(root, opts = {}) {
+    const $ = s => root.querySelector(s);
+    this.root = root;
+    this.el = {
+      stage: $("[data-fleet-stage]") ?? root, canvas: $("[data-fleet-canvas]"), window: $("[data-fleet-window]"), region: $("[data-fleet-region]"),
+      time: $("[data-fleet-time]"), hint: $("[data-fleet-hint]"), tags: $("[data-fleet-tags]"), card: $("[data-fleet-card]"), status: $("[data-fleet-status]"),
+    };
+    this.roster = readRoster(root);
+    this.r = new Renderer(this.el.canvas);
+    this.opts = opts;
+    this.reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    this.clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+    this.built = new Map(); this.grids = new Map(); this.queue = [];
+    this.cx = NaN; this.cz = NaN; this.ox = 0; this.oz = 0; this.near = NEAR; this.view = null;
+    this.dirty = false; this.pending = 0; this.nearDirty = false;
+    this.solids = new Solids(); this.bridges = []; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
+    this.merged = new Merged(); this.dyn = new Parts(1024);
+    this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
+    this.gs = {}; this.bodyList = []; this.pt = {};
+    this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r) });
+    this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0 };
+    this.cam = { x: 0, y: 0, z: 0, bx: 0, bz: 0, bias: 0 };
+    this.t = opts.t ?? 0; this.zoomTo = 1;
+    this.held = new Set(); this.target = null; this.pointer = null; this.started = false; this.frozen = false;
+    this.card = null; this.dismissed = new Set(); this.still = 0; this.nowClock = 0;
+    this.winScale = 1; this.fadeAnim = null;
+    this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
+    this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
+    this.hourNow = 12; this.hintClock = 0; this.nowIndex = 0; this.sayTimer = 0; this.offs = [];
+    this.tick = this.tick.bind(this);
+  }
+
+  // ---- the ground underfoot ----
+  at(x, z) {
+    const g = this.grids.get(keyOf(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
+    return (g && g.at(x, z, this.gs)) || sample(x, z);
+  }
+  ground(x, z) { return this.at(x, z).h; }
+  deck(x, z) {
+    for (const b of this.bridges) { const y = bridgeDeck(b, x, z); if (y != null) return y; }
+    return null;
+  }
+  // The height at which someone travelling this way could be here, or null if they can't.
+  footing(mode, x, z) {
+    const deck = this.deck(x, z);
+    if (mode === "boat") {
+      if (deck != null || this.at(x, z).W > -0.9) return null;
+      for (let k = 0; k < 4; k++) if (this.deck(x + Math.sin(k * PI / 2) * 1.1, z + Math.cos(k * PI / 2) * 1.1) != null) return null;
+      return WATER_Y;
+    }
+    if (deck != null) return deck;
+    const g = this.at(x, z);
+    return g.W >= 0.3 ? g.h : null;
+  }
+  // How far a body of radius r overlaps anything solid, in metres.
+  depth(x, z, r) {
+    let d = 0;
+    for (const s of this.solids.near(x, z, r)) d = Math.max(d, r - gap(s, x, z));
+    for (const b of this.bodyList) d = Math.max(d, r + b[2] - Math.hypot(x - b[0], z - b[1]));
+    return d;
+  }
+
+  // ---- streaming the land ----
+  // Queue what the visitor will need, nearest first, and let go of what they've left behind.
+  recentre() {
+    const cx = Math.floor(this.P.x / CHUNK), cz = Math.floor(this.P.z / CHUNK);
+    if (cx === this.cx && cz === this.cz) return false;
+    this.cx = cx; this.cz = cz;
+    const want = [];
+    const n = this.near;
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++)
+      if (!this.built.has(keyOf(cx + i, cz + j))) want.push([Math.max(Math.abs(i), Math.abs(j)) + Math.hypot(i, j) * 0.01, cx + i, cz + j]);
+    this.queue = want.sort((a, b) => a[0] - b[0]).map(w => [w[1], w[2]]);
+    for (const [k, c] of this.built) if (this.ring(c.chunk) > n + 1) this.drop(k);
+    this.dirty = true;
+    return true;
+  }
+  ring(c) { return Math.max(Math.abs(c.cx - this.cx), Math.abs(c.cz - this.cz)); }
+  buildOne() {
+    const next = this.queue.shift();
+    if (!next) return false;
+    const k = keyOf(next[0], next[1]);
+    if (this.built.has(k)) return true;
+    const chunk = buildChunk(next[0], next[1]), statics = buildStatic(chunk);
+    this.built.set(k, { chunk, statics });
+    this.grids.set(k, chunk.grid);
+    this.r.addChunk(chunk);
+    this.life.addChunk(statics);
+    this.dirty = true; this.pending++;
+    if (this.ring(chunk) <= 1) this.nearDirty = true;
+    return true;
+  }
+  drop(k) {
+    this.built.delete(k); this.grids.delete(k);
+    this.r.dropChunk(k); this.life.dropChunk(k);
+  }
+  // Gather the dressed chunks around the visitor into one set, rebased on their chunk.
+  merge() {
+    const ox = this.cx * CHUNK, oz = this.cz * CHUNK, list = [], solids = [];
+    this.bridges = []; this.lamps = [];
+    for (const { chunk, statics } of this.built.values()) {
+      solids.push(statics.solids);
+      this.bridges.push(...statics.bridges);
+      if (this.ring(chunk) > this.near) continue;
+      list.push(statics);
+      this.lamps.push(...statics.lamps);
+    }
+    this.solids.reset(solids);
+    this.merged.build(list, ox, oz, 1);
+    this.ox = ox; this.oz = oz;
+    this.r.setOrigin(ox, oz);
+    this.r.upload("static", this.merged);
+    this.dirty = false; this.nearDirty = false; this.pending = 0; this.lampClock = 0;
+  }
+  // The chunks within reach of the visitor's eye are ready, and any the window is about to open onto.
+  get settled() {
+    const v = this.view;
+    return !this.queue.some(([cx, cz]) => Math.max(Math.abs(cx - this.cx), Math.abs(cz - this.cz)) <= 1 || (v && cx >= v[0] && cx <= v[1] && cz >= v[2] && cz <= v[3]));
+  }
+  // The chunks under the window as the camera stands now, with room for a tree on the brink.
+  sight() {
+    const r = this.r, c = this.cam, w = r.win, m = 6;
+    r.camera([c.x, c.y, c.z]);
+    const pts = [[w.x, w.y], [w.x + w.w, w.y], [w.x, w.y + w.h], [w.x + w.w, w.y + w.h]].map(([x, y]) => r.unproject(x, y, (a, b) => this.ground(a, b)));
+    const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]), f = v => Math.floor(v / CHUNK);
+    return [f(Math.min(...xs) - m), f(Math.max(...xs) + m), f(Math.min(...zs) - m), f(Math.max(...zs) + m)];
+  }
+
+  // ---- the visitor ----
+  // Which way the visitor wants to go, as a unit direction and an eagerness from 0 to 1.
+  intent(dt) {
+    const P = this.P;
+    let ix = 0, iz = 0;
+    for (const k of this.held) { const v = KEYS[k]; if (v) { ix += v[0]; iz += v[1]; } }
+    if (ix || iz) { this.target = null; const l = Math.hypot(ix, iz); return [ix / l, iz / l, 1]; }
+    const T = this.target;
+    if (!T) return [0, 0, 0];
+    if (T.ride) {
+      if (P.mode !== "walk") { this.target = null; return [0, 0, 0]; }
+      T.x = T.ride.x; T.z = T.ride.z;
+    }
+    const dx = T.x - P.x, dz = T.z - P.z, d = Math.hypot(dx, dz);
+    const stop = T.stop ?? (P.mode === "walk" ? 0.25 : 1.2);
+    if (T.ride && d < RIDES[T.ride.k]) { this.target = null; this.mount(T.ride); return [0, 0, 0]; }
+    if (d < stop) { this.target = null; if (T.agent) this.approach(T.agent); return [0, 0, 0]; }
+    // Give up on somewhere that can't be reached.
+    if (d < T.best - 0.05) { T.best = d; T.since = 0; } else if ((T.since += dt) > 1.4) { this.target = null; return [0, 0, 0]; }
+    return [dx / d, dz / d, clamp((d - stop) / (P.mode === "walk" ? 1.2 : 3) + 0.15, 0, 1)];
+  }
+  control(dt) {
+    const P = this.P;
+    const [ix, iz, mag] = this.frozen ? [0, 0, 0] : this.intent(dt);
+    const x0 = P.x, z0 = P.z;
+    if (P.mode === "walk") this.walk(dt, ix, iz, mag);
+    else this.steer(dt, ix, iz, mag);
+    const dist = Math.hypot(P.x - x0, P.z - z0);
+    P.speed = P.mode === "walk" ? dist / Math.max(dt, 1e-4) : P.speed;
+    P.y = damp(P.y, P.ty, 18, dt);
+    if (P.mode === "walk") { P.gait += dist * 2.6; P.amp = damp(P.amp, clamp(P.speed / 2, 0, 1), 10, dt); }
+    else if (P.mode === "bike") {
+      P.wheel += dist / 0.33; P.crank += dist * 1.2;
+      P.lean = damp(P.lean, clamp(-P.yawRate * P.speed * 0.04, -0.3, 0.3), 6, dt);
+    } else if (P.mode === "pony") { P.gait += dist * 2.2; P.amp = damp(P.amp, clamp(P.speed / 2.5, 0, 1), 6, dt); }
+    else {
+      P.rowing = P.speed > 0.2 || Math.abs(P.yawRate) > 0.1 || mag > 0;
+      if (P.rowing) P.row += dt * TAU * 0.9;
+    }
+    // Glance at whoever is close by.
+    let look = 0, best = 6;
+    for (const a of this.life.agents) {
+      const d = Math.hypot(a.x - P.x, a.z - P.z), rel = wrap(Math.atan2(a.x - P.x, a.z - P.z) - P.yaw);
+      if (d < best && Math.abs(rel) < 1.7) { best = d; look = clamp(rel, -0.9, 0.9); }
+    }
+    P.headYaw = damp(P.headYaw, look, 5, dt);
+    return mag > 0;
+  }
+  // On foot: steer the velocity itself, so stops and turns are quick.
+  walk(dt, ix, iz, mag) {
+    const P = this.P, M = MODES.walk, wx = ix * mag * M.top, wz = iz * mag * M.top;
+    const ax = wx - P.vx, az = wz - P.vz, al = Math.hypot(ax, az), lim = M.acc * dt;
+    if (al > lim) { P.vx += (ax / al) * lim; P.vz += (az / al) * lim; } else { P.vx = wx; P.vz = wz; }
+    const sp = Math.hypot(P.vx, P.vz);
+    if (sp < 1e-3) { P.vx = P.vz = 0; return; }
+    P.yaw = wrap(P.yaw + clamp(wrap(Math.atan2(P.vx, P.vz) - P.yaw), -M.turn * dt, M.turn * dt));
+    const x0 = P.x, z0 = P.z;
+    this.move(P.vx * dt, P.vz * dt);
+    P.vx = (P.x - x0) / dt; P.vz = (P.z - z0) / dt;
+  }
+  // Bicycles, ponies and boats keep a heading and turn towards where the visitor points them.
+  steer(dt, ix, iz, mag) {
+    const P = this.P, M = MODES[P.mode];
+    let want = 0;
+    P.yawRate = 0;
+    if (mag > 0.01) {
+      const err = wrap(Math.atan2(ix, iz) - P.yaw);
+      const rate = M.turn * (P.mode === "boat" ? clamp(0.45 + P.speed / 2, 0.45, 1) : clamp(P.speed / 2.2, 0.3, 1));
+      const turn = clamp(err, -rate * dt, rate * dt);
+      P.yaw = wrap(P.yaw + turn); P.yawRate = turn / dt;
+      want = M.top * mag * clamp(Math.cos(err), 0.15, 1);
+    }
+    const acc = want < P.speed ? M.acc * 2 : M.acc;
+    P.speed += clamp(want - P.speed, -acc * dt, acc * dt);
+    const step = P.speed * dt;
+    if (step < 1e-5) return;
+    const f = this.move(Math.sin(P.yaw) * step, Math.cos(P.yaw) * step);
+    if (f < 0.999) P.speed *= f > 0 ? 0.6 + 0.4 * f : 0.3;
+  }
+  // Move by (dx, dz), sliding round whatever is in the way. Returns how much of the move was made.
+  move(dx, dz) {
+    const P = this.P, r = MODES[P.mode].r, here = this.depth(P.x, P.z, r), full = Math.hypot(dx, dz) || 1;
+    const lost = this.footing(P.mode, P.x, P.z) == null, wet = lost ? this.at(P.x, P.z).W : 0;
+    for (let k = 0; k < SLIDES.length; k++) {
+      const [a, s] = SLIDES[k];
+      let mx, mz;
+      if (a === "x") { mx = dx; mz = 0; } else if (a === "z") { mx = 0; mz = dz; }
+      else { const c = Math.cos(a), sn = Math.sin(a); mx = (dx * c + dz * sn) * s; mz = (dz * c - dx * sn) * s; }
+      const x = P.x + mx, z = P.z + mz;
+      let y = this.footing(P.mode, x, z);
+      // Somewhere they shouldn't be (a teleport, a lost bridge): let them make for safer ground.
+      if (y == null && lost) { const W = this.at(x, z).W; if (P.mode === "boat" ? W < wet : W > wet) y = P.mode === "boat" ? WATER_Y : this.ground(x, z); }
+      if (y == null) continue;
+      const d = this.depth(x, z, r);
+      if (d > 1e-3 && d > here - 1e-4) continue;
+      P.x = x; P.z = z; P.ty = y;
+      return Math.hypot(mx, mz) / full;
+    }
+    return 0;
+  }
+
+  // ---- borrowing things ----
+  mount(m) {
+    const P = this.P;
+    this.life.take(m);
+    Object.assign(P, { mode: m.k, ride: m, x: m.x, z: m.z, yaw: m.yaw, speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, yawRate: 0, rowing: false });
+    P.ty = this.footing(m.k, m.x, m.z) ?? (m.k === "boat" ? WATER_Y : this.ground(m.x, m.z));
+    P.y = P.ty;
+    this.target = null;
+    this.say(m.k === "boat" ? "You take the oars." : m.k === "pony" ? "You climb onto the pony." : "You borrow the bicycle.");
+  }
+  dismount(spot) {
+    const P = this.P, m = P.ride;
+    if (!m) return;
+    if (!spot) spot = P.mode === "boat" ? this.shore() : this.aside();
+    if (!spot) return;
+    this.life.leave(m, P.x, P.z, P.yaw);
+    Object.assign(P, { mode: "walk", ride: null, x: spot[0], z: spot[1], speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, yawRate: 0, rowing: false });
+    P.ty = this.footing("walk", P.x, P.z) ?? this.ground(P.x, P.z);
+    if (m.k === "boat") P.y = P.ty;
+    this.say(m.k === "boat" ? "You step ashore." : "You're on foot again.");
+  }
+  // A clear spot beside the visitor to step off onto.
+  aside() {
+    const P = this.P;
+    for (const [lx, lz] of [[-1.1, 0], [1.1, 0], [-1.1, -0.7], [1.1, -0.7], [0, -1.5], [-1.5, 0.6], [1.5, 0.6]]) {
+      const [x, z] = local(P, lx, lz);
+      if (this.footing("walk", x, z) != null && this.depth(x, z, MODES.walk.r) < 1e-3) return [x, z];
+    }
+    return local(P, -1, 0);
+  }
+  // Dry land within a stride of the boat, preferring the way it points.
+  shore() {
+    const P = this.P;
+    for (const r of [1.3, 1.9, 2.5, 3.1, 3.7]) {
+      let best = null, cost = Infinity;
+      for (let k = 0; k < 16; k++) {
+        const a = P.yaw + (k / 16) * TAU, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r;
+        if (this.footing("walk", x, z) == null || this.solids.hit(x, z, MODES.walk.r)) continue;
+        const c = Math.abs(wrap(a - P.yaw));
+        if (c < cost) { cost = c; best = [x, z]; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  // What E (or the button in the margin) would do just now.
+  action() {
+    const P = this.P;
+    if (P.mode === "walk") {
+      const m = this.life.rideNear(P.x, P.z);
+      return m ? [MOUNT[m.k], () => this.mount(m)] : null;
+    }
+    if (P.mode === "boat") {
+      const spot = this.shore();
+      return spot ? [DISMOUNT.boat, () => this.dismount(spot)] : ["Row closer to the shore", null];
+    }
+    return [DISMOUNT[P.mode], () => this.dismount()];
+  }
+  act() {
+    const a = this.action();
+    if (a && a[1]) { a[1](); this.started = true; }
+  }
+
+  // ---- meeting the agents ----
+  agent(id) { return this.life.agents.find(a => a.id === id); }
+  // Stop beside an agent for a moment and they tell you what they're up to.
+  meet(dt) {
+    const P = this.P;
+    this.still = P.speed < 0.6 ? this.still + dt : 0;
+    let near = null;
+    for (const a of this.life.agents) {
+      if (a.near > 6) this.dismissed.delete(a.id);
+      if (!near || a.near < near.near) near = a;
+    }
+    if (this.card) {
+      const a = this.agent(this.card);
+      if (!a || a.near > 6) this.closeCard();
+    } else if (near && near.near < (P.mode === "walk" ? 3.2 : 4.2) && this.still > 0.35 && !this.dismissed.has(near.id)) this.openCard(near);
+  }
+  // Head over to an agent (from their name tag), or open their card if they're already close.
+  approach(id) {
+    const a = this.agent(id);
+    if (!a) return;
+    this.dismissed.delete(id);
+    if (a.near < 3.6) { this.openCard(a); return; }
+    this.target = { x: a.x, z: a.z, stop: 2.3, agent: id, best: Infinity, since: 0 };
+    this.started = true;
+  }
+
+  // ---- the margins ----
+  say(text) {
+    const s = this.el.status;
+    if (!s) return;
+    s.textContent = "";
+    clearTimeout(this.sayTimer);
+    this.sayTimer = setTimeout(() => { s.textContent = text; }, 60);
+  }
+  openCard(a) {
+    const box = this.el.card, d = a.data;
+    if (!box || this.card === a.id) return;
+    this.card = a.id; this.nowIndex = 0; this.nowClock = 0;
+    const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const paper = make("div", "fleet-card__paper"), close = make("button", "fleet-card__close", "Close");
+    close.type = "button";
+    close.setAttribute("aria-label", `Leave ${d.name} to it`);
+    close.addEventListener("click", () => { this.closeCard(true); this.el.canvas.focus({ preventScroll: true }); });
+    paper.append(close, make("p", "fleet-card__where", d.place), make("h2", "fleet-card__name", d.name), make("p", "fleet-card__role", d.role));
+    if (d.now.length) {
+      const now = make("p", "fleet-card__now");
+      now.append(make("span", "fleet-card__label", "Just now"), make("span", "fleet-card__line", d.now[0]));
+      paper.append(now);
+    }
+    if (d.log.length) {
+      const log = make("ul", "fleet-card__log");
+      for (const line of d.log) log.append(make("li", null, line));
+      paper.append(make("p", "fleet-card__label", "Lately"), log);
+    }
+    if (d.link) { const l = make("a", "fleet-card__link", d.link.label); l.href = d.link.href; paper.append(l); }
+    box.replaceChildren(paper);
+    box.style.setProperty("--paper", d.paper);
+    box.style.setProperty("--tilt", `${((a.id.charCodeAt(0) * 7 + a.id.length * 13) % 9 - 4) * 0.4}deg`);
+    box.hidden = false;
+    this.say(`${d.name}, ${d.role.toLowerCase()}. ${d.now[0] ?? ""}`);
+  }
+  closeCard(dismiss = false) {
+    if (dismiss && this.card) this.dismissed.add(this.card);
+    this.card = null;
+    const box = this.el.card;
+    if (box && !box.hidden) { box.hidden = true; box.replaceChildren(); }
+  }
+  // The agent's latest errand turns over every few seconds while their card is open.
+  turnCard(dt) {
+    if (!this.card || this.reduced.matches || (this.nowClock += dt) < 4) return;
+    this.nowClock = 0;
+    const d = this.agent(this.card)?.data, line = this.el.card?.querySelector(".fleet-card__line");
+    if (!d || !line || d.now.length < 2) return;
+    this.nowIndex = (this.nowIndex + 1) % d.now.length;
+    line.textContent = d.now[this.nowIndex];
+  }
+  // Name tags float over the agents in view; each one is a way to go and say hello.
+  tags() {
+    const box = this.el.tags;
+    if (!box) return;
+    const w = this.r.win, pt = this.pt, seen = new Set();
+    for (const a of this.life.agents) {
+      let el = this.tagEls.get(a.id);
+      if (!el) {
+        el = document.createElement("button");
+        el.type = "button"; el.className = "fleet-tag"; el.textContent = a.data.name; el.hidden = true;
+        el.style.setProperty("--paper", a.data.paper);
+        el.setAttribute("aria-label", `Go over to ${a.data.name}, who ${a.data.role.charAt(0).toLowerCase()}${a.data.role.slice(1)}`);
+        const id = a.id;
+        el.addEventListener("click", () => { this.approach(id); this.el.canvas.focus({ preventScroll: true }); });
+        box.append(el);
+        this.tagEls.set(a.id, el);
+      }
+      seen.add(a.id);
+      this.r.project(a.x, a.y + a.head + 0.45, a.z, pt);
+      const show = this.winScale > 0.98 && this.card !== a.id && pt.w > 0 && pt.x > w.x + 24 && pt.x < w.x + w.w - 24 && pt.y > w.y + 30 && pt.y < w.y + w.h - 8;
+      if (show) el.style.transform = `translate(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px)`;
+      if (el.hidden === show) el.hidden = !show;
+    }
+    for (const [id, el] of this.tagEls) if (!seen.has(id)) { el.remove(); this.tagEls.delete(id); }
+  }
+  // The button in the bottom margin says what E would do.
+  hint() {
+    const el = this.el.hint;
+    if (!el) return;
+    const a = this.frozen ? null : this.action(), text = a ? a[0] : null;
+    if (text === this.hintText) return;
+    this.hintText = text;
+    el.hidden = !text;
+    if (!text) return;
+    const key = document.createElement("kbd");
+    key.textContent = "E";
+    el.replaceChildren(text, " ", key);
+    el.disabled = !a[1];
+  }
+  hour() {
+    if (this.opts.hour != null) return this.opts.hour;
+    const d = new Date();
+    return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+  }
+  // Where the visitor is and what time it is for them.
+  place() {
+    this.hourNow = this.hour();
+    const name = regionName(this.P.x, this.P.z);
+    if (name !== this.regionName) { this.regionName = name; if (this.el.region) this.el.region.textContent = name; }
+    if (this.el.time) {
+      const d = new Date(), h = this.hourNow;
+      if (this.opts.hour != null) d.setHours(Math.floor(h), Math.round((h % 1) * 60) % 60, 0, 0);
+      const text = this.clock.format(d);
+      if (this.el.time.textContent !== text) this.el.time.textContent = text;
+    }
+  }
+
+  // ---- input ----
+  listen() {
+    const c = this.el.canvas, on = (t, ev, f, o) => { t.addEventListener(ev, f, o); this.offs.push(() => t.removeEventListener(ev, f, o)); };
+    on(c, "keydown", e => {
+      if (e.altKey || e.metaKey || e.ctrlKey) return;
+      if (KEYS[e.code]) { this.held.add(e.code); this.started = true; e.preventDefault(); }
+      else if (e.code === "KeyE" || e.code === "Enter" || e.code === "Space") { if (!e.repeat) this.act(); e.preventDefault(); }
+      else if (e.key === "+" || e.key === "=") this.zoomTo = clamp(this.zoomTo * 1.12, ...ZOOM);
+      else if (e.key === "-" || e.key === "_") this.zoomTo = clamp(this.zoomTo / 1.12, ...ZOOM);
+    });
+    on(c, "keyup", e => this.held.delete(e.code));
+    on(c, "blur", () => this.held.clear());
+    on(this.root, "keydown", e => { if (e.key === "Escape" && this.card) { this.closeCard(true); c.focus({ preventScroll: true }); } });
+    on(c, "pointerdown", e => {
+      if (e.button !== 0) return;
+      c.focus({ preventScroll: true });
+      this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse" };
+      if (this.pointer.mouse) { c.setPointerCapture(e.pointerId); this.aim(e, false); }
+    });
+    on(c, "pointermove", e => {
+      const p = this.pointer;
+      if (p && p.mouse && p.id === e.pointerId && e.buttons & 1 && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) this.aim(e, true);
+    });
+    on(c, "pointerup", e => {
+      const p = this.pointer;
+      this.pointer = null;
+      if (p && !p.mouse && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 10) this.aim(e, false);
+    });
+    on(c, "pointercancel", () => { this.pointer = null; });
+    // A pinch on a trackpad arrives as a wheel with ctrl held; an ordinary wheel scrolls the page.
+    on(c, "wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); this.zoomTo = clamp(this.zoomTo * Math.exp(-e.deltaY * 0.01), ...ZOOM); }, { passive: false });
+    if (this.el.hint) on(this.el.hint, "click", () => { this.act(); c.focus({ preventScroll: true }); });
+    for (const b of this.root.querySelectorAll("[data-fleet-go]")) {
+      b.hidden = false;
+      on(b, "click", () => this.travel(b.dataset.fleetGo));
+    }
+    on(document, "visibilitychange", () => this.wake());
+    this.ro = new ResizeObserver(() => this.layout());
+    this.ro.observe(this.el.stage);
+    this.io = new IntersectionObserver(([e]) => { this.inView = e.isIntersecting; this.wake(); });
+    this.io.observe(this.el.stage);
+  }
+  // A click or tap: walk there, or go to whoever or whatever was under it.
+  aim(e, drag) {
+    const rect = this.el.canvas.getBoundingClientRect(), sx = e.clientX - rect.left, sy = e.clientY - rect.top, w = this.r.win;
+    if (this.frozen || (!drag && (sx < w.x || sx > w.x + w.w || sy < w.y || sy > w.y + w.h))) return;
+    const hit = this.r.unproject(sx, sy, (x, z) => this.ground(x, z));
+    if (!hit) return;
+    const [x, z] = hit;
+    this.started = true;
+    if (!drag) {
+      let near = null, nd = 1.3;
+      for (const a of this.life.agents) { const d = Math.hypot(a.x - x, a.z - z); if (d < nd) { nd = d; near = a; } }
+      if (near) { this.approach(near.id); return; }
+      if (this.P.mode === "walk") {
+        let ride = null, rd = 1.4;
+        for (const m of this.life.each()) if (RIDES[m.k]) { const d = Math.hypot(m.x - x, m.z - z); if (d < rd) { rd = d; ride = m; } }
+        if (ride) { this.target = { x: ride.x, z: ride.z, ride, stop: 0, best: Infinity, since: 0 }; return; }
+      }
+    }
+    this.target = { x, z, best: Infinity, since: 0 };
+  }
+
+  // ---- moving the visitor by fiat ----
+  // Leave whatever they're riding where it is.
+  release() {
+    const P = this.P, m = P.ride;
+    if (!m) return;
+    this.life.leave(m, P.x, P.z, P.yaw);
+    Object.assign(P, { mode: "walk", ride: null, speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, yawRate: 0, rowing: false });
+  }
+  // The nearest spot around (x, z) where someone on foot can stand.
+  free(x, z) {
+    const ok = (px, pz) => this.footing("walk", px, pz) != null && this.depth(px, pz, MODES.walk.r) < 1e-3;
+    if (ok(x, z)) return [x, z];
+    for (let r = 0.6; r < 8; r += 0.6) for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * TAU + r, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+      if (ok(px, pz)) return [px, pz];
+    }
+    return [x, z];
+  }
+  teleport(x, z, yaw = this.P.yaw) {
+    const P = this.P;
+    this.release();
+    Object.assign(P, { x, z, yaw, speed: 0, vx: 0, vz: 0, yawRate: 0, amp: 0 });
+    P.ty = P.y = this.footing("walk", x, z) ?? this.ground(x, z);
+    this.target = null; this.still = 0;
+    this.closeCard();
+    this.recentre();
+  }
+
+  // ---- the camera and the window ----
+  follow(dt, snap = false) {
+    const P = this.P, c = this.cam, walk = P.mode === "walk";
+    let lx = (walk ? P.vx : Math.sin(P.yaw) * P.speed) * 0.35, lz = (walk ? P.vz : Math.cos(P.yaw) * P.speed) * 0.35;
+    const l = Math.hypot(lx, lz);
+    if (l > 3) { lx *= 3 / l; lz *= 3 / l; }
+    if (this.started) c.bias = damp(c.bias, 0, 0.7, dt);
+    const tx = P.x + lx + c.bx * c.bias, tz = P.z + lz + c.bz * c.bias;
+    if (snap) { c.x = tx; c.y = P.y; c.z = tz; return; }
+    c.x = damp(c.x, tx, 3, dt); c.z = damp(c.z, tz, 3, dt); c.y = damp(c.y, P.y, 3, dt);
+  }
+  // The painted window closes to nothing and opens again, in seconds of world time.
+  fade(to, secs) {
+    if (this.fadeAnim) this.fadeAnim.done();
+    return new Promise(done => {
+      if (this.reduced.matches || secs <= 0) { this.winScale = to; done(); return; }
+      this.fadeAnim = { from: this.winScale, to, t0: this.t, secs, done };
+      this.wake();
+    });
+  }
+  stepFade() {
+    const f = this.fadeAnim;
+    if (!f) return;
+    const k = clamp((this.t - f.t0) / f.secs, 0, 1);
+    this.winScale = f.from + (f.to - f.from) * k * k * (3 - 2 * k);
+    if (k >= 1) { this.fadeAnim = null; f.done(); }
+  }
+  layout() {
+    const c = this.el.canvas, box = c.getBoundingClientRect(), win = this.el.window?.getBoundingClientRect();
+    this.r.resize(box.width, box.height, devicePixelRatio);
+    if (win && win.width > 1 && win.height > 1) this.r.setWindow(win.left - box.left, win.top - box.top, win.width, win.height);
+    else {
+      const mx = Math.max(box.width * 0.05, 18), my = Math.max(box.height * 0.09, 40);
+      this.r.setWindow(mx, my, box.width - 2 * mx, box.height - 2 * my);
+    }
+    // A big window, stepped right back, can see past the usual ring of land; stream a wider one for it.
+    const near = clamp(Math.ceil((this.r.reach(ZOOM[0]) + 14) / CHUNK), NEAR, NEAR + 1);
+    if (near !== this.near) { this.near = near; this.cx = NaN; this.recentre(); }
+  }
+
+  // ---- painting ----
+  paint(now, dt = 0) {
+    const r = this.r, P = this.P, ox = this.ox, oz = this.oz, night = sky(this.hourNow).night;
+    const dyn = this.dyn.reset(ox, oz), own = this.life.draw(dyn, this.t, night, [this.cam.x, this.cam.z], P);
+    r.upload("dynamic", dyn);
+    // Lamps and windows in the land only glow after dark; the moving ones carry their own night.
+    const sg = night > 0.01 ? this.merged.glows : 0, dg = dyn.glows, n = (sg + dg) * GLOW_FLOATS;
+    if (n > this.glowBuf.length) this.glowBuf = new Float32Array(Math.ceil((sg + dg) * 1.5) * GLOW_FLOATS);
+    const g = this.glowBuf;
+    g.set(this.merged.glowData.subarray(0, sg * GLOW_FLOATS), 0);
+    for (let k = 7; k < sg * GLOW_FLOATS; k += GLOW_FLOATS) g[k] *= night;
+    g.set(dyn.glowData.subarray(0, dg * GLOW_FLOATS), sg * GLOW_FLOATS);
+    r.uploadGlows(g, sg + dg);
+    // Pools of lamplight: the visitor's own first, then the lamps nearest the eye.
+    const L = this.lights;
+    L.length = 0;
+    if (night > 0.01) {
+      if (own) L.push([own[0] - ox, own[1] - oz, own[2], own[3]]);
+      if ((this.lampClock -= dt) <= 0) {
+        this.lampClock = 0.5;
+        const cx = this.cam.x, cz = this.cam.z, d = l => (l[0] - cx) ** 2 + (l[1] - cz) ** 2;
+        this.nearLamps = this.lamps.slice().sort((a, b) => d(a) - d(b)).slice(0, 8);
+      }
+      for (const l of this.nearLamps) if (L.length < 8) L.push([l[0] - ox, l[1] - oz, l[2], l[3]]);
+    }
+    r.setLights(L);
+    r.frame({ target: [this.cam.x, this.cam.y, this.cam.z], hour: this.hourNow, time: this.t, now, winScale: this.winScale, wind: WIND, sway: this.reduced.matches ? 0 : 1, busy: this.busy });
+  }
+  hud(dt) {
+    this.tags();
+    this.turnCard(dt);
+    if ((this.hintClock -= dt) <= 0) { this.hintClock = 0.2; this.hint(); }
+    if ((this.placeClock -= dt) <= 0) { this.placeClock = 1; this.place(); }
+  }
+
+  // ---- the loop ----
+  step(dt, now, show = true) {
+    this.t += dt;
+    this.recentre();
+    let busy = false;
+    if (this.queue.length) {
+      busy = this.buildOne();
+      // While the window is shut there's nothing to look at, so build faster.
+      if (this.winScale < 0.05 && this.queue.length) this.buildOne();
+    }
+    if (this.dirty && (!this.queue.length || this.pending >= 4 || this.nearDirty)) { this.merge(); busy = true; }
+    this.busy = busy;
+    this.r.zoom = damp(this.r.zoom, this.zoomTo, 6, dt);
+    this.bodyList = this.life.bodies(this.P.x, this.P.z, 8, this.bodyList);
+    this.control(dt);
+    this.meet(dt);
+    this.life.step(this.reduced.matches && !this.started ? 0 : dt, this.t, this.P);
+    this.follow(dt);
+    this.stepFade();
+    if (!show) return;
+    this.paint(now, dt);
+    this.hud(dt);
+  }
+  tick(now) {
+    this.raf = 0;
+    if (!this.alive || this.paused) return;
+    const dt = Math.min((now - (this.last ?? now)) / 1000, 0.05);
+    this.last = now;
+    this.step(dt, now);
+    this.wake();
+  }
+  // Keep painting while the world is on screen; rest when it isn't.
+  wake() {
+    const run = this.alive && !this.paused && this.ready && this.inView && document.visibilityState === "visible";
+    if (run) { if (!this.raf) this.raf = requestAnimationFrame(this.tick); return; }
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    this.last = undefined;
+  }
+
+  // ---- arriving and travelling ----
+  // Where a visitor first stands depends on their hour; the window opens once the land around them is built.
+  async boot() {
+    const o = this.opts;
+    this.hourNow = this.hour();
+    const st = (o.at && stationById(o.at)) || spawnStation(this.hourNow);
+    const seed = o.seed ?? (Math.random() * 4294967296) >>> 0, R = rng(seed);
+    this.r.clouds = makeClouds(rng(seed ^ 0x5bd1e995));
+    const box = this.el.window?.getBoundingClientRect(), tall = box && box.width > 1 ? box.height > box.width * 1.1 : null;
+    const [sx, sz] = spawnPoint(st, R, tall);
+    this.P.x = sx; this.P.z = sz;
+    this.recentre();
+    await this.settle();
+    const [x, z] = this.free(sx, sz);
+    this.teleport(x, z, Math.atan2(st.x - x, st.z - z));
+    await this.settle();
+    this.parkBike(st, R);
+    this.layout();
+    this.lean(st);
+    await this.settleView();
+    this.place();
+    this.ready = true;
+    this.paint(performance.now());
+    this.root.classList.add("is-live");
+    this.listen();
+    this.wake();
+    return this;
+  }
+  // Build what's within sight a frame's worth at a time, so the page stays responsive while it does.
+  async settle(budget = 24) {
+    while (!this.settled) {
+      const t0 = performance.now();
+      while (!this.settled && performance.now() - t0 < budget) this.buildOne();
+      if (!this.settled) await nextFrame();
+    }
+    if (this.dirty) this.merge();
+  }
+  // Finish whatever the window is about to open onto, so nothing arrives late at its edges.
+  async settleView() {
+    this.view = this.sight();
+    await this.settle();
+    this.view = null;
+  }
+  // Lean the first view towards the station, as far as the visitor can stay comfortably inside the window.
+  lean(st) {
+    const P = this.P, r = this.r, w = r.win, pt = {}, dx = st.x - P.x, dz = st.z - P.z;
+    const fits = k => {
+      Object.assign(this.cam, { bx: dx * k, bz: dz * k, bias: 1 });
+      this.follow(0, true);
+      r.camera([this.cam.x, this.cam.y, this.cam.z]);
+      r.project(P.x, P.y + 1, P.z, pt);
+      return Math.abs(pt.x - w.x - w.w / 2) < w.w * 0.32 && Math.abs(pt.y - w.y - w.h / 2) < w.h * 0.3;
+    };
+    let lo = 0, hi = 0.55;
+    if (fits(hi)) lo = hi;
+    else for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
+    fits(lo);
+  }
+  // A bicycle of their own, leant by the lane where they arrive.
+  parkBike(st, R) {
+    const P = this.P, [jx, jz] = st.junction;
+    for (let k = 0; k < 10; k++) {
+      const a = P.yaw + (k % 2 ? -PI / 2 : PI / 2) + (R() - 0.5) * 0.6, d = 1.6 + R() * 0.6;
+      const x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d;
+      if (this.footing("walk", x, z) == null || this.depth(x, z, 0.6) > 1e-3) continue;
+      const m = { k: "bike", id: "visitor-bike", col: BIKES[Math.floor(R() * BIKES.length)], basket: true, v: R() };
+      this.life.leave(m, x, z, Math.atan2(jx - x, jz - z));
+      return m;
+    }
+    return null;
+  }
+  // From the roster: close the window, carry the visitor to an agent's gate and open it again there.
+  async travel(id) {
+    const a = this.roster.find(r => r.id === id), st = a && stationById(a.station);
+    if (!st || this.frozen || !this.ready) return false;
+    this.frozen = true;
+    this.closeCard();
+    this.el.stage.scrollIntoView({ behavior: this.reduced.matches ? "auto" : "smooth", block: "start" });
+    this.el.canvas.focus({ preventScroll: true });
+    await this.fade(0, 0.45);
+    const L = stationLayout(st);
+    this.teleport(L.gate[0] + Math.sin(st.yaw) * 2.2, L.gate[1] + Math.cos(st.yaw) * 2.2);
+    this.paused = true; this.wake();
+    await this.settle();
+    const [x, z] = this.free(this.P.x, this.P.z), who = this.agent(id) ?? st;
+    this.teleport(x, z, Math.atan2(who.x - x, who.z - z));
+    this.cam.bias = 0;
+    this.follow(0, true);
+    await this.settleView();
+    this.place();
+    this.paused = false; this.frozen = false; this.started = true;
+    this.wake();
+    await this.fade(1, 0.9);
+    this.say(`You're by ${a.place}.`);
+    return true;
+  }
+
+  // ---- for tests ----
+  state() {
+    const P = this.P, r = this.r, num = v => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+    return {
+      x: num(P.x), y: num(P.y), z: num(P.z), yaw: num(P.yaw), mode: P.mode, speed: num(P.speed),
+      card: this.card, hint: this.hintText, region: this.regionName, chunks: this.built.size, queued: this.queue.length,
+      winScale: num(this.winScale), tags: [...this.tagEls.values()].filter(e => !e.hidden).map(e => e.textContent),
+      agents: this.life.agents.map(a => [a.id, num(a.near)]), parts: this.merged.counts.reduce((s, n) => s + n, 0),
+      dyn: this.dyn.total, glows: r.glows.count, ppu: num(r.ppuNow), scale: num(r.scale),
+    };
+  }
+  // Run the world on a fixed clock, as if someone were holding keys or had clicked somewhere.
+  sim(secs, { keys = [], target = null, hold = false } = {}) {
+    const dt = 1 / 30, now = performance.now();
+    this.held = new Set(keys);
+    if (keys.length) this.started = true;
+    if (typeof target === "string") this.approach(target);
+    else if (target) { this.target = { x: target[0], z: target[1], best: Infinity, since: 0 }; this.started = true; }
+    const n = Math.round(secs / dt);
+    for (let k = 0; k < n; k++) this.step(dt, now + k * dt * 1000, false);
+    if (!hold) this.held.clear();
+    this.paint(now + n * dt * 1000, dt);
+    this.hintClock = this.placeClock = 0;
+    this.hud(dt);
+    return this.state();
+  }
+  // Put the visitor on the nearest bicycle, pony or boat.
+  borrow(kind) {
+    let best = null, bd = Infinity;
+    for (const m of this.life.each()) if (m.k === kind) { const d = Math.hypot(m.x - this.P.x, m.z - this.P.z); if (d < bd) { bd = d; best = m; } }
+    if (!best) return false;
+    this.teleport(best.x, best.z);
+    this.mount(best);
+    return true;
+  }
+  dispose() {
+    this.alive = false;
+    this.wake();
+    for (const off of this.offs) off();
+    this.offs = [];
+    this.ro?.disconnect(); this.io?.disconnect();
+    clearTimeout(this.sayTimer);
+    this.r.dispose();
+  }
+}
+
+// Bring a [data-fleet] section to life. If the browser can't, the poster and the roster stay as they are.
+export async function start(root, opts = {}) {
+  let world = null;
+  try {
+    world = new World(root, opts);
+    return await world.boot();
+  } catch (e) {
+    world?.dispose();
+    root.classList.add("is-flat");
+    root.classList.remove("is-live");
+    throw e;
+  }
+}
+
+const root = document.querySelector("[data-fleet]");
+if (root) {
+  // Going back to the home page, the picture and its name settle into the doorway there. Anywhere else, the glen just fades.
+  addEventListener("pageswap", e => {
+    const a = e.activation, home = a?.entry?.url && new URL(a.entry.url).pathname === "/";
+    if (e.viewTransition && !(home && a.navigationType === "traverse")) root.classList.add("is-leaving");
+  });
+  addEventListener("pageshow", () => root.classList.remove("is-leaving"));
+  const q = new URLSearchParams(location.search);
+  const num = k => { const v = q.get(k); return v != null && v !== "" && Number.isFinite(+v) ? +v : undefined; };
+  const hour = num("hour"), debug = q.has("debug");
+  const opts = { hour: hour == null ? undefined : ((hour % 24) + 24) % 24, at: q.get("at") || undefined, seed: num("seed"), t: num("t") };
+  start(root, opts).then(w => {
+    if (!debug) return;
+    window.__fleet = {
+      ready: true, world: w, state: () => w.state(), sim: (s, o) => w.sim(s, o), act: () => { w.act(); return w.state(); },
+      teleport: async (x, z, yaw) => { w.teleport(x, z, yaw); await w.settle(); return w.state(); },
+      travel: async id => { w.paused = false; w.wake(); await w.travel(id); return w.state(); }, borrow: k => w.borrow(k) && w.state(),
+      pause: (on = true) => { w.paused = on; w.wake(); },
+    };
+  }, e => {
+    if (debug) window.__fleet = { ready: true, error: String(e?.message ?? e) };
+    console.warn("agent(fleet) could not start:", e);
+  });
+}

@@ -12,7 +12,7 @@ IDENTITY = "Suff Syed is a Member of Technical Staff building across AI frontier
 DESCRIPTION = "Essays on intelligence, creative work, and what remains human."
 
 
-def render_foundation(rows, image, series, cover_size=None):
+def render_foundation(rows, image, series, cover_size=None, doorway=""):
     if not rows:
         raise ValueError("The gallery entrance requires an archive lead.")
     featured = load_showcase(rows, Path(__file__).resolve().parents[1])
@@ -66,6 +66,7 @@ def render_foundation(rows, image, series, cover_size=None):
 </header>
 <ol class="writing-list">{"".join(writing)}</ol>
 </section>
+{doorway}
 <div class="library-colophon"><p class="cover-role">{IDENTITY}</p><a class="text-link" href="/about-me/">About the author <span aria-hidden="true">↗</span></a></div>
 </main>
 {footer()}

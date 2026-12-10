@@ -1,0 +1,111 @@
+<!doctype html><html lang="en" data-theme="light"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent(fleet) — Suff Syed</title><meta name="description" content="A walkable painted glen where the agents that work for me go about their errands. Wander the lanes, borrow a bicycle and stop to ask what each one is doing.">
+<link rel="canonical" href="https://suffsyed.com/agentfleet/">
+<meta property="og:site_name" content="Suff Syed"><meta property="og:locale" content="en_US"><meta property="og:url" content="https://suffsyed.com/agentfleet/"><meta property="og:title" content="agent(fleet)"><meta property="og:description" content="A walkable painted glen where the agents that work for me go about their errands. Wander the lanes, borrow a bicycle and stop to ask what each one is doing."><meta property="og:type" content="website"><meta property="og:image" content="https://suffsyed.com/assets/agentfleet/share.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@suff_syed"><meta name="twitter:creator" content="@suff_syed"><meta name="author" content="Suff Syed"><meta name="theme-color" content="#e3e8d8"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A painted Scottish coast seen from above: a white croft with smoke from its chimney beside a lighthouse on a grassy headland, a rowing boat on a blue sea under two small clouds, sheep grazing, a blossom tree and a visitor in a yellow raincoat with a bicycle on the lane."><meta name="twitter:image:alt" content="A painted Scottish coast seen from above: a white croft with smoke from its chimney beside a lighthouse on a grassy headland, a rowing boat on a blue sea under two small clouds, sheep grazing, a blossom tree and a visitor in a yellow raincoat with a bicycle on the lane."><meta name="robots" content="max-image-preview:large"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","@id":"https://suffsyed.com/agentfleet/#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://suffsyed.com/"},{"@type":"ListItem","position":2,"name":"agent(fleet)","item":"https://suffsyed.com/agentfleet/"}]}]}</script>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/foundation/instrument-sans-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/dm-mono-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/journal.css">
+<link rel="alternate" type="application/rss+xml" title="future(memo)" href="/futurememo/rss.xml">
+<script type="module" src="/assets/app.js"></script><link rel="stylesheet" href="/assets/agentfleet/fleet.css"><link rel="stylesheet" href="/assets/frame.css"><link rel="stylesheet" href="/assets/writing.css"><script type="module" src="/assets/agentfleet/world.js"></script>
+<style>@view-transition { navigation: auto; } @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }</style><link rel="modulepreload" href="/assets/agentfleet/render.js"><link rel="modulepreload" href="/assets/agentfleet/land.js"><link rel="modulepreload" href="/assets/agentfleet/models.js"><link rel="modulepreload" href="/assets/agentfleet/life.js"></head><body id="top" class="world writing-frame">
+<a class="skip" href="#main">Skip to content</a><header class="site-header">
+<a class="site-autograph" href="/" aria-label="Suff Syed, home"><span class="signature-ink">
+<img class="site-signature" src="/assets/suff-syed-signature.svg" width="350" height="148" alt="" fetchpriority="high">
+</span></a>
+<nav aria-label="Main navigation"><a href="/futurememo/">Future (Memo)</a><a href="/about-me/">About (Me)</a></nav></header>
+<div class="sheet"><main id="main" tabindex="-1"><div class="fleet" data-fleet>
+<section class="fleet-stage" data-fleet-stage aria-labelledby="fleet-title">
+<canvas class="fleet-canvas" data-fleet-canvas tabindex="0" aria-label="The glen. A painting to walk about in." aria-describedby="fleet-how"></canvas>
+<img src="/assets/agentfleet/glen-1920.webp" srcset="/assets/agentfleet/glen-640.webp 640w, /assets/agentfleet/glen-1280.webp 1280w, /assets/agentfleet/glen-1920.webp 1920w, /assets/agentfleet/glen.webp 2400w" sizes="100vw" width="2400" height="1260" class="fleet-poster" data-fleet-window alt="A painted Scottish coast seen from above: a white croft with smoke from its chimney beside a lighthouse on a grassy headland, a rowing boat on a blue sea under two small clouds, sheep grazing, a blossom tree and a visitor in a yellow raincoat with a bicycle on the lane." fetchpriority="high" decoding="async"><span class="fleet-ring" aria-hidden="true"></span>
+<div class="fleet-tags" data-fleet-tags></div>
+<div class="fleet-margin">
+<div class="fleet-heading"><h1 id="fleet-title">agent(fleet)</h1><p class="fleet-whereabouts"><span data-fleet-region>The glen</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
+<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys">Walk with the arrow keys or WASD, or click where you’d like to go. Press E to ride, row or say hello.</span><span class="fleet-how__touch">Tap where you’d like to go, or tap a name to say hello.</span></p>
+<p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead. Everyone is listed below.</p>
+<noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead. Everyone is listed below.</p></noscript>
+<a class="fleet-down" href="#whos-about">Who’s about <span aria-hidden="true">↓</span></a>
+</div>
+<button class="fleet-hint" type="button" data-fleet-hint hidden></button>
+<aside class="fleet-card" data-fleet-card aria-label="Who you’ve met" hidden></aside>
+<p class="sr-only" data-fleet-status role="status"></p>
+</section>
+<section class="fleet-roster" id="whos-about" aria-labelledby="whos-about-title">
+<header class="fleet-roster__head"><h2 id="whos-about-title">Who’s about</h2>
+<div><p class="fleet-roster__deck">A walkable painted glen where the agents that work for me go about their errands. Wander the lanes, borrow a bicycle and stop to ask what each one is doing.</p><p class="fleet-roster__note">A creative interpretation. The errands are illustrative.</p></div></header>
+<ol class="fleet-roster__list"><li class="fleet-agent" id="agent-wayfarer" data-fleet-agent="wayfarer" data-station="croft" data-paper="#efe3c8" data-look="{&quot;jumper&quot;:&quot;#c8553d&quot;,&quot;trousers&quot;:&quot;#3b4a5a&quot;,&quot;hair&quot;:&quot;#6b4a2b&quot;,&quot;skin&quot;:&quot;#e8b48f&quot;,&quot;hat&quot;:&quot;#3f5f3a&quot;}" style="--paper:#efe3c8;--tilt:-1.3deg;--drop:0px">
+<p class="fleet-agent__where" data-fleet-where>Wayfarer&#x27;s Croft</p>
+<h3 class="fleet-agent__name" data-fleet-name>Wayfarer</h3>
+<p class="fleet-agent__role" data-fleet-role>Plans the holidays</p>
+<p class="fleet-agent__label" id="agent-wayfarer-now">Today</p>
+<ul class="fleet-agent__now" data-fleet-now aria-labelledby="agent-wayfarer-now"><li>Comparing ferry times with the tide tables.</li><li>Finding the slow route between two islands.</li><li>Shortlisting three cottages with a wood stove.</li><li>Holding the plan until someone says yes.</li></ul>
+<p class="fleet-agent__label" id="agent-wayfarer-log">Lately</p>
+<ul class="fleet-agent__log" data-fleet-log aria-labelledby="agent-wayfarer-log"><li>Asked before booking anything.</li><li>Kept the train over the flight where it was close.</li><li>Left a free day in every week.</li></ul>
+<div class="fleet-agent__actions"><button class="fleet-agent__go" type="button" data-fleet-go="wayfarer" hidden>Take me there<span class="sr-only"> to Wayfarer&#x27;s Croft</span></button></div>
+</li><li class="fleet-agent" id="agent-scout" data-fleet-agent="scout" data-station="library" data-paper="#e3ecd6" data-look="{&quot;jumper&quot;:&quot;#3f6e9e&quot;,&quot;trousers&quot;:&quot;#4a4036&quot;,&quot;hair&quot;:&quot;#2b211b&quot;,&quot;skin&quot;:&quot;#8d5a3b&quot;,&quot;hat&quot;:null}" style="--paper:#e3ecd6;--tilt:.8deg;--drop:22px">
+<p class="fleet-agent__where" data-fleet-where>Lochside Library</p>
+<h3 class="fleet-agent__name" data-fleet-name>Scout</h3>
+<p class="fleet-agent__role" data-fleet-role>Researches the next essay</p>
+<p class="fleet-agent__label" id="agent-scout-now">Today</p>
+<ul class="fleet-agent__now" data-fleet-now aria-labelledby="agent-scout-now"><li>Reading the footnotes nobody reads.</li><li>Tracing a quotation back to its first printing.</li><li>Sorting notes into for, against and unsure.</li><li>Drafting questions, not answers.</li></ul>
+<p class="fleet-agent__label" id="agent-scout-log">Lately</p>
+<ul class="fleet-agent__log" data-fleet-log aria-labelledby="agent-scout-log"><li>Quoted nothing it couldn&#x27;t trace.</li><li>Marked two claims as unverified.</li><li>Filed a reading list for the next memo.</li></ul>
+<div class="fleet-agent__actions"><a class="fleet-agent__link" data-fleet-link href="/futurememo/">Read the essays</a><button class="fleet-agent__go" type="button" data-fleet-go="scout" hidden>Take me there<span class="sr-only"> to Lochside Library</span></button></div>
+</li><li class="fleet-agent" id="agent-lightkeeper" data-fleet-agent="lightkeeper" data-station="lighthouse" data-paper="#f6e9a8" data-look="{&quot;jumper&quot;:&quot;#e6dcc8&quot;,&quot;trousers&quot;:&quot;#2f3b4c&quot;,&quot;hair&quot;:&quot;#d9d4cc&quot;,&quot;skin&quot;:&quot;#f0c8a8&quot;,&quot;hat&quot;:&quot;#2f3b4c&quot;}" style="--paper:#f6e9a8;--tilt:-.5deg;--drop:8px">
+<p class="fleet-agent__where" data-fleet-where>The Lighthouse</p>
+<h3 class="fleet-agent__name" data-fleet-name>Lightkeeper</h3>
+<p class="fleet-agent__role" data-fleet-role>Keeps the photographs</p>
+<p class="fleet-agent__label" id="agent-lightkeeper-now">Today</p>
+<ul class="fleet-agent__now" data-fleet-now aria-labelledby="agent-lightkeeper-now"><li>Matching negatives to their contact sheets.</li><li>Writing a caption for a grey morning.</li><li>Checking the archive&#x27;s backups at low tide.</li></ul>
+<p class="fleet-agent__label" id="agent-lightkeeper-log">Lately</p>
+<ul class="fleet-agent__log" data-fleet-log aria-labelledby="agent-lightkeeper-log"><li>Never edited a photograph without asking.</li><li>Wrote alt text for every frame.</li><li>Kept the originals untouched.</li></ul>
+<div class="fleet-agent__actions"><a class="fleet-agent__link" data-fleet-link href="/lightworks/">See the photographs</a><button class="fleet-agent__go" type="button" data-fleet-go="lightkeeper" hidden>Take me there<span class="sr-only"> to The Lighthouse</span></button></div>
+</li><li class="fleet-agent" id="agent-wright" data-fleet-agent="wright" data-station="workshop" data-paper="#f3dcd6" data-look="{&quot;jumper&quot;:&quot;#5b7d3a&quot;,&quot;trousers&quot;:&quot;#3a3a3a&quot;,&quot;hair&quot;:&quot;#8a3b1f&quot;,&quot;skin&quot;:&quot;#c98e66&quot;,&quot;hat&quot;:null}" style="--paper:#f3dcd6;--tilt:1.1deg;--drop:30px">
+<p class="fleet-agent__where" data-fleet-where>The Workshop</p>
+<h3 class="fleet-agent__name" data-fleet-name>Wright</h3>
+<p class="fleet-agent__role" data-fleet-role>Builds and mends this site</p>
+<p class="fleet-agent__label" id="agent-wright-now">Today</p>
+<ul class="fleet-agent__now" data-fleet-now aria-labelledby="agent-wright-now"><li>Planing a door that sticks in the rain.</li><li>Timing how quickly the home page opens.</li><li>Testing every link before a post goes out.</li></ul>
+<p class="fleet-agent__label" id="agent-wright-log">Lately</p>
+<ul class="fleet-agent__log" data-fleet-log aria-labelledby="agent-wright-log"><li>Kept the home page free of this world.</li><li>Measured before and after every change.</li><li>Left the essays exactly as written.</li></ul>
+<div class="fleet-agent__actions"><button class="fleet-agent__go" type="button" data-fleet-go="wright" hidden>Take me there<span class="sr-only"> to The Workshop</span></button></div>
+</li><li class="fleet-agent" id="agent-postie" data-fleet-agent="postie" data-station="post" data-paper="#efe3c8" data-look="{&quot;jumper&quot;:&quot;#b23a48&quot;,&quot;trousers&quot;:&quot;#2d3550&quot;,&quot;hair&quot;:&quot;#1e1a18&quot;,&quot;skin&quot;:&quot;#6e4630&quot;,&quot;hat&quot;:&quot;#b23a48&quot;}" style="--paper:#efe3c8;--tilt:-.9deg;--drop:4px">
+<p class="fleet-agent__where" data-fleet-where>The Post Office</p>
+<h3 class="fleet-agent__name" data-fleet-name>Postie</h3>
+<p class="fleet-agent__role" data-fleet-role>Sorts the letters</p>
+<p class="fleet-agent__label" id="agent-postie-now">Today</p>
+<ul class="fleet-agent__now" data-fleet-now aria-labelledby="agent-postie-now"><li>Sorting letters into reply, read and later.</li><li>Drafting a reply for a person to send.</li><li>Weighing a parcel of newsletters.</li></ul>
+<p class="fleet-agent__label" id="agent-postie-log">Lately</p>
+<ul class="fleet-agent__log" data-fleet-log aria-labelledby="agent-postie-log"><li>Sent nothing without a person&#x27;s say-so.</li><li>Answered the kind ones first.</li><li>Unsubscribed from three lists, with permission.</li></ul>
+<div class="fleet-agent__actions"><button class="fleet-agent__go" type="button" data-fleet-go="postie" hidden>Take me there<span class="sr-only"> to The Post Office</span></button></div>
+</li><li class="fleet-agent" id="agent-shepherd" data-fleet-agent="shepherd" data-station="fold" data-paper="#e3ecd6" data-look="{&quot;jumper&quot;:&quot;#7a5c8e&quot;,&quot;trousers&quot;:&quot;#4b4a3c&quot;,&quot;hair&quot;:&quot;#c9a46a&quot;,&quot;skin&quot;:&quot;#e0a982&quot;,&quot;hat&quot;:&quot;#4b4a3c&quot;}" style="--paper:#e3ecd6;--tilt:.6deg;--drop:16px">
+<p class="fleet-agent__where" data-fleet-where>The Fold</p>
+<h3 class="fleet-agent__name" data-fleet-name>Shepherd</h3>
+<p class="fleet-agent__role" data-fleet-role>Minds the calendar</p>
+<p class="fleet-agent__label" id="agent-shepherd-now">Today</p>
+<ul class="fleet-agent__now" data-fleet-now aria-labelledby="agent-shepherd-now"><li>Counting the week&#x27;s quiet hours.</li><li>Gathering stray meetings into one afternoon.</li><li>Keeping the mornings for writing.</li></ul>
+<p class="fleet-agent__label" id="agent-shepherd-log">Lately</p>
+<ul class="fleet-agent__log" data-fleet-log aria-labelledby="agent-shepherd-log"><li>Declined nothing on anyone&#x27;s behalf.</li><li>Moved a call to make room for a walk.</li><li>Kept Friday afternoons clear.</li></ul>
+<div class="fleet-agent__actions"><button class="fleet-agent__go" type="button" data-fleet-go="shepherd" hidden>Take me there<span class="sr-only"> to The Fold</span></button></div>
+</li></ol>
+</section>
+</div></main></div><footer class="site-footer">
+<p class="footer-note">An independent point of view.<br>Thanks for spending a little time here.</p>
+<nav aria-label="Further reading"><a href="/futurememo/">Future (Memo)</a><a href="/about-me/">About (Me)</a>
+<a href="/futurememo/rss.xml">RSS</a><a href="#top">Back to top <span aria-hidden="true">↑</span></a></nav>
+<a class="footer-signature" href="/" aria-label="Suff Syed, home"><span class="signature-ink">
+<img src="/assets/suff-syed-signature-reversed.svg" width="350" height="148" alt="" loading="lazy">
+</span></a>
+<p class="footer-colophon">Independent writing</p>
+<details class="footer-more"><summary>Elsewhere &amp; site notes</summary>
+<nav aria-label="Site notes"><a href="/about-the-memo/">The memo</a><a href="/research/">The unfinished</a>
+<a href="/agentfleet/">agent(fleet)</a><a href="/faqs/">FAQs</a><a href="/the-end-of-design-report/">The End of Design</a>
+<a href="/store/">A coffee, perhaps</a><a href="/methods/">How to read the data</a>
+<a href="https://substack.com/@suffsyed">Substack ↗</a><a href="https://x.com/suff_syed">X ↗</a>
+<a href="https://www.linkedin.com/in/suffsyed/">LinkedIn ↗</a></nav></details>
+</footer>
+<dialog id="artwork-dialog" aria-labelledby="artwork-title"><div class="dialog-head"><h2 id="artwork-title">A closer look.</h2><button class="close" data-close-dialog aria-label="Close artwork">×</button></div>
+<figure><img id="artwork-image" alt=""><figcaption id="artwork-caption"></figcaption></figure>
+<div class="artwork-actions"><button id="artwork-prev" class="plain" aria-label="Previous photograph">← Previous</button><a id="artwork-original">Open image file ↗</a><button id="artwork-next" class="plain" aria-label="Next photograph">Next →</button></div></dialog>
+</body></html>

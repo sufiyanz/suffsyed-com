@@ -1,0 +1,297 @@
+// The living glen: agents at work, beasts that graze and wander, boats and bikes to borrow, chimney smoke.
+import { MESH, MAT } from "./render.js";
+import { field, rng, WATER_Y } from "./land.js";
+import { person, bike, sheep, cow, pony, duck, collie, boat, puff, lantern, lookOf, stationLayout, PLAYER, BIKES, C } from "./models.js";
+
+const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const ease = (a, b, k) => a + (b - a) * Math.min(k, 1);
+const seedOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const WARM = C("#ffcf7a"), POST_RED = C("#b23a48");
+export const WIND = [1, -0.3];
+
+// Walking pace, fleeing pace, gait radians per metre, body radius, how far each beast wanders, and whether it shies from people.
+const BEAST = {
+  sheep: { pace: 0.55, flee: 1.8, stride: 9, r: 0.5, reach: 4.5, shy: true, draw: sheep },
+  cow: { pace: 0.42, flee: 1.0, stride: 6.5, r: 0.85, reach: 4, shy: true, draw: cow },
+  pony: { pace: 0.75, flee: 1.7, stride: 5.5, r: 0.75, reach: 4.5, draw: pony },
+};
+// What the visitor can borrow, and how close they must be.
+export const RIDES = { bike: 1.7, pony: 1.9, boat: 3.4 };
+
+// Where a point sits relative to something facing `yaw`.
+export const local = (o, lx, lz) => [o.x + Math.cos(o.yaw) * lx + Math.sin(o.yaw) * lz, o.z - Math.sin(o.yaw) * lx + Math.cos(o.yaw) * lz];
+
+function grazeable(m, x, z, env) {
+  if (m.pen) return Math.hypot(x - m.pen[0], z - m.pen[1]) < m.pen[2] - 1 && !env.blocked(x, z, BEAST[m.k].r);
+  const g = env.at(x, z);
+  return g.lane > 2.6 && g.W > 2.2 && g.yard < 0.01 && Math.hypot(x - m.home[0], z - m.home[1]) < 8 && field(x, z).id === m.field && !env.blocked(x, z, BEAST[m.k].r);
+}
+
+// Ducks paddle a loop as wide as their water allows.
+function paddle(m, env) {
+  const [hx, hz] = m.home;
+  let r = 0;
+  for (const want of [2.4, 1.8, 1.3, 0.9, 0.6]) {
+    let ok = true;
+    for (let k = 0; k < 8 && ok; k++) {
+      const a = (k / 8) * TAU;
+      ok = env.at(hx + Math.cos(a) * (want + 0.5), hz + Math.sin(a) * (want + 0.5)).W < -0.35;
+    }
+    if (ok) { r = want; break; }
+  }
+  m.r = r * (0.65 + 0.35 * m.v); m.dir = m.v < 0.5 ? 1 : -1;
+  m.ang = Math.atan2(m.z - hz, m.x - hx); m.w = (0.2 + 0.12 * m.v) / Math.max(m.r, 0.6);
+}
+// Boats drift in to the shore and lie along it.
+function moor(m, env) {
+  const W = (x, z) => env.at(x, z).W;
+  let gx = 0, gz = 1;
+  for (let k = 0; k < 30; k++) {
+    const a = W(m.x + 1, m.z) - W(m.x - 1, m.z), b = W(m.x, m.z + 1) - W(m.x, m.z - 1), l = Math.hypot(a, b);
+    if (l > 1e-4) { gx = a / l; gz = b / l; }
+    if (W(m.x, m.z) > -1.7 || l <= 1e-4) break;
+    m.x += gx * 0.4; m.z += gz * 0.4;
+  }
+  m.yaw = Math.atan2(gx, gz) + (m.v < 0.5 ? HALF : -HALF);
+}
+
+function wake(m, env) {
+  const R = (m.R = rng(seedOf(m.id)));
+  m.v ??= R();
+  m.y = env.ground(m.x, m.z);
+  if (BEAST[m.k]) {
+    Object.assign(m, { state: "graze", timer: 1 + R() * 9, walk: 0, graze: R() < 0.7 ? 1 : 0, gait: R() * TAU, tx: m.x, tz: m.z });
+    m.home ??= [m.x, m.z];
+    m.field ??= field(m.x, m.z).id;
+  } else if (m.k === "duck") paddle(m, env);
+  else if (m.k === "boat") moor(m, env);
+  else if (m.k === "bike") { m.col ??= BIKES[(seedOf(m.id) >>> 5) % BIKES.length]; m.basket ??= R() < 0.4; }
+  return m;
+}
+
+function agentAt(data, st, env) {
+  const L = stationLayout(st), look = lookOf(data), [x, z, yaw] = L.agent;
+  const a = { id: data.id, data, st, L, look, x, z, yaw, y: env.ground(x, z), pose: look.work, attend: 0, attendYaw: 0, near: Infinity };
+  a.head = a.pose === "read" ? 1.55 : 2.05;
+  if (L.dog) a.dog = { x: L.dog[0], z: L.dog[1], yaw: L.dog[2], y: env.ground(L.dog[0], L.dog[1]), sit: false, look: 0 };
+  if (L.bike) a.bike = { x: L.bike[0], z: L.bike[1], yaw: L.bike[2], y: env.ground(L.bike[0], L.bike[1]) };
+  return a;
+}
+
+// A beast grazes, looks up, wanders a few steps within its field, and the shy ones move off from a visitor who comes too close.
+function roam(m, dt, t, P, env) {
+  const B = BEAST[m.k], R = m.R;
+  m.timer -= dt;
+  if (P && B.shy) {
+    const dx = m.x - P.x, dz = m.z - P.z, d = Math.hypot(dx, dz);
+    if (d < (P.mode === "walk" ? 2.3 : 3.6) && (m.state !== "flee" || m.timer < 1.5)) {
+      const away = Math.atan2(dx, dz);
+      for (let k = 0; k < 7; k++) {
+        const a = away + (R() - 0.5) * (0.5 + k * 0.4), s = 2.5 + R() * 2.5, x = m.x + Math.sin(a) * s, z = m.z + Math.cos(a) * s;
+        if (grazeable(m, x, z, env)) { m.tx = x; m.tz = z; m.state = "flee"; m.timer = 4; break; }
+      }
+    }
+  }
+  if (m.state === "graze" && m.timer <= 0) {
+    m.timer = 3 + R() * 7;
+    if (R() < 0.75) for (let k = 0; k < 6; k++) {
+      const a = R() * TAU, s = 1 + R() * B.reach, x = m.x + Math.sin(a) * s, z = m.z + Math.cos(a) * s;
+      if (grazeable(m, x, z, env)) { m.tx = x; m.tz = z; m.state = "walk"; m.timer = 14; break; }
+    }
+  }
+  const moving = m.state !== "graze";
+  if (moving) {
+    const dx = m.tx - m.x, dz = m.tz - m.z, d = Math.hypot(dx, dz);
+    if (d < 0.2 || m.timer <= 0) { m.state = "graze"; m.timer = 3 + R() * 9; }
+    else {
+      const turn = wrap(Math.atan2(dx, dz) - m.yaw), pace = m.state === "flee" ? B.flee : B.pace;
+      m.yaw += clamp(turn, -2.6 * dt, 2.6 * dt);
+      const go = Math.min(d, pace * dt * clamp(1 - Math.abs(turn) / 1.8, 0.2, 1));
+      m.x += Math.sin(m.yaw) * go; m.z += Math.cos(m.yaw) * go;
+      m.gait += go * B.stride;
+      m.y = env.ground(m.x, m.z);
+    }
+  }
+  m.walk = ease(m.walk, moving ? 1 : 0, dt * 4);
+  const lookUp = Math.sin(t * 0.21 + m.v * 17) > 0.55 || (P && Math.hypot(m.x - P.x, m.z - P.z) < 6);
+  m.graze = ease(m.graze, moving || lookUp ? (m.k === "sheep" ? 0 : 0.15) : 1, dt * 1.6);
+}
+// Herd mates keep a polite distance.
+function jostle(herd) {
+  for (let i = 0; i < herd.length; i++) for (let j = i + 1; j < herd.length; j++) {
+    const a = herd[i], b = herd[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = BEAST[a.k].r + BEAST[b.k].r;
+    if (d > 1e-4 && d < min) {
+      const k = (min - d) / d / 2;
+      a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
+    }
+  }
+}
+function swim(m, dt) {
+  if (!m.r) return;
+  m.ang += m.dir * m.w * dt;
+  const [hx, hz] = m.home, wob = 1 + 0.12 * Math.sin(m.ang * 3 + m.v * 9);
+  const x = hx + Math.cos(m.ang) * m.r * wob, z = hz + Math.sin(m.ang) * m.r * wob;
+  if (Math.hypot(x - m.x, z - m.z) > 1e-5) m.yaw = Math.atan2(x - m.x, z - m.z);
+  m.x = x; m.z = z;
+}
+// Agents look up from their work when someone comes by; the fold's collie sits up to say hello.
+function attend(a, dt, P) {
+  a.near = P ? Math.hypot(P.x - a.x, P.z - a.z) : Infinity;
+  if (a.near < 5.5) a.attendYaw = clamp(wrap(Math.atan2(P.x - a.x, P.z - a.z) - a.yaw), -1.1, 1.1);
+  a.attend = ease(a.attend, a.near < 5.5 ? 1 : 0, dt * 3);
+  const g = a.dog;
+  if (g && P) {
+    const d = Math.hypot(P.x - g.x, P.z - g.z);
+    g.sit = d < (g.sit ? 6 : 4.5);
+    g.look = clamp(wrap(Math.atan2(P.x - g.x, P.z - g.z) - g.yaw), -1, 1);
+  }
+}
+
+function smoke(p, c, t) {
+  const seed = (((c[0] * 0.731 + c[2] * 0.317) % 1) + 1) % 1;
+  for (let k = 0; k < 5; k++) {
+    const u = (t * 0.16 + k / 5 + seed) % 1, drift = u * u * 1.8 + u * 0.4;
+    const s = (0.16 + 0.42 * u) * (1 - Math.max(0, (u - 0.7) / 0.3) ** 2) * Math.min(1, u * 8);
+    puff(p, c[0] + WIND[0] * drift, c[1] + 0.1 + u * 3, c[2] + WIND[1] * drift, s);
+  }
+}
+
+// Everything that moves. The world owns the visitor; this owns everyone else, and draws them all.
+export class Life {
+  // env: { ground(x, z), at(x, z) -> { h, W, lane, yard }, blocked(x, z, r) }
+  constructor(roster, env) {
+    this.roster = roster; this.env = env;
+    this.chunks = new Map(); this.loose = []; this.moved = new Set(); this.agents = [];
+    this.hand = [0, 0, 0];
+  }
+  addChunk(s) {
+    if (this.chunks.has(s.key)) return;
+    const movers = [], herds = new Map(), agents = [];
+    for (const src of s.movers) {
+      if (this.moved.has(src.id)) continue;
+      const m = wake({ ...src }, this.env);
+      movers.push(m);
+      if (BEAST[m.k]) { const k = m.home.join(); if (!herds.has(k)) herds.set(k, []); herds.get(k).push(m); }
+    }
+    for (const st of s.stations) {
+      const data = this.roster.find(a => a.station === st.id);
+      if (data) agents.push(agentAt(data, st, this.env));
+    }
+    this.agents.push(...agents);
+    this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, smoke: s.smoke });
+  }
+  dropChunk(key) {
+    const c = this.chunks.get(key);
+    if (!c) return;
+    if (c.agents.length) this.agents = this.agents.filter(a => !c.agents.includes(a));
+    this.chunks.delete(key);
+  }
+  *each() {
+    for (const c of this.chunks.values()) yield* c.movers;
+    yield* this.loose;
+  }
+  // The nearest thing the visitor could borrow.
+  rideNear(x, z) {
+    let best = null, bd = Infinity;
+    for (const m of this.each()) {
+      const reach = RIDES[m.k], d = reach && Math.hypot(m.x - x, m.z - z);
+      if (reach && d < reach && d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
+  take(m) {
+    this.moved.add(m.id);
+    for (const c of this.chunks.values()) {
+      const i = c.movers.indexOf(m);
+      if (i < 0) continue;
+      c.movers.splice(i, 1);
+      for (const h of c.herds) { const j = h.indexOf(m); if (j >= 0) h.splice(j, 1); }
+    }
+    const i = this.loose.indexOf(m);
+    if (i >= 0) this.loose.splice(i, 1);
+    return m;
+  }
+  leave(m, x, z, yaw) {
+    Object.assign(m, { x, z, yaw, y: this.env.ground(x, z) });
+    if (BEAST[m.k]) Object.assign(m, { home: [x, z], field: field(x, z).id, state: "graze", timer: 2 + m.R() * 4, walk: 0, tx: x, tz: z });
+    this.loose.push(m);
+  }
+  // Bodies the visitor bumps into, as [x, z, r].
+  bodies(x, z, reach, out = []) {
+    out.length = 0;
+    const add = (bx, bz, r) => { if (Math.abs(bx - x) < reach && Math.abs(bz - z) < reach) out.push([bx, bz, r]); };
+    for (const m of this.each()) if (BEAST[m.k]) add(m.x, m.z, BEAST[m.k].r * 0.8); else if (m.k === "bike") add(m.x, m.z, 0.35);
+    for (const a of this.agents) {
+      add(a.x, a.z, a.pose === "read" ? 0.5 : 0.38);
+      if (a.dog) add(a.dog.x, a.dog.z, 0.35);
+      if (a.bike) add(a.bike.x, a.bike.z, 0.4);
+    }
+    return out;
+  }
+  step(dt, t, P) {
+    if (dt > 0) {
+      for (const c of this.chunks.values()) {
+        for (const m of c.movers) if (BEAST[m.k]) roam(m, dt, t, P, this.env); else if (m.k === "duck") swim(m, dt);
+        for (const h of c.herds) jostle(h);
+      }
+      for (const m of this.loose) if (BEAST[m.k]) roam(m, dt, t, P, this.env);
+    }
+    for (const a of this.agents) attend(a, Math.max(dt, 1 / 60), P);
+  }
+  // Draw the living world into a dynamic Parts already reset at the render origin. Returns the visitor's own light, if any.
+  draw(p, t, night, [cx, cz], P) {
+    const seen = (x, z) => Math.abs(x - cx) < 48 && z - cz > -48 && z - cz < 30;
+    for (const c of this.chunks.values()) {
+      for (const s of c.smoke) if (seen(s[0], s[2])) smoke(p, s, t);
+      for (const m of c.movers) if (seen(m.x, m.z)) this.mover(p, m, t);
+    }
+    for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
+    for (const a of this.agents) {
+      if (!seen(a.x, a.z)) continue;
+      person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, attend: a.attend, attendYaw: a.attendYaw });
+      const g = a.dog;
+      if (g) collie(p, g.x, g.y, g.z, g.yaw, { t, pose: g.sit ? "sit" : "lie", happy: g.sit, headYaw: g.sit ? g.look : undefined });
+      if (a.bike) bike(p, a.bike.x, a.bike.y, a.bike.z, a.bike.yaw, { col: POST_RED, basket: "letters" });
+    }
+    return P ? this.visitor(p, t, night, P) : null;
+  }
+  mover(p, m, t) {
+    const B = BEAST[m.k];
+    if (B) B.draw(p, m.x, m.y, m.z, m.yaw, { v: m.v, t, graze: m.graze, walk: m.walk, gait: m.gait, lamb: m.lamb });
+    else if (m.k === "duck") duck(p, m.x, m.z, m.yaw, { t, v: m.v });
+    else if (m.k === "boat") boat(p, m.x, m.z, m.yaw, { t, v: m.v });
+    else if (m.k === "bike") bike(p, m.x, m.y, m.z, m.yaw, { col: m.col, basket: m.basket });
+  }
+  visitor(p, t, night, P) {
+    const m = P.ride, lit = night > 0.04, hand = this.hand;
+    if (P.mode === "walk") {
+      person(p, P.x, P.y, P.z, P.yaw, PLAYER, { t, pose: "walk", gait: P.gait, amp: P.amp, hand, headYaw: P.headYaw });
+      if (!lit) return null;
+      lantern(p, hand[0], hand[1] - 0.02, hand[2], P.yaw, night);
+      return [hand[0], hand[2], 5.5, 0.75 * night];
+    }
+    if (P.mode === "bike") {
+      bike(p, P.x, P.y, P.z, P.yaw, { col: m.col, basket: m.basket, crank: P.crank, wheel: P.wheel, lean: P.lean, rider: PLAYER, t, headYaw: P.headYaw });
+      if (!lit) return null;
+      const [lz, ly] = m.basket ? [0.67, 0.84] : [0.44, 0.74];
+      p.add(MESH.CYL, 0, ly, lz, 0.09, 0.07, 0.09, WARM, MAT.GLOW, 0, 1, 0, PI / 2);
+      p.glow(0, ly, lz + 0.05, 0.9, WARM, 0.8 * night);
+      const [x, z] = local(P, 0, 2.2);
+      return [x, z, 6, 0.75 * night];
+    }
+    if (P.mode === "pony") {
+      pony(p, P.x, P.y, P.z, P.yaw, { v: m.v, t, walk: P.amp, gait: P.gait, rider: PLAYER, headYaw: P.headYaw });
+      if (!lit) return null;
+      const [x, z] = local(P, 0.48, 0.25);
+      lantern(p, x, P.y + 1.42, z, P.yaw, night);
+      return [x, z, 6, 0.72 * night];
+    }
+    boat(p, P.x, P.z, P.yaw, { t, v: m.v, rower: PLAYER, row: P.rowing ? P.row : undefined, headYaw: P.headYaw });
+    if (!lit) return null;
+    const [x, z] = local(P, 0, 0.85);
+    lantern(p, x, WATER_Y + 0.72, z, P.yaw, night);
+    return [x, z, 5, 0.7 * night];
+  }
+}

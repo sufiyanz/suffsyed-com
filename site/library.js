@@ -441,7 +441,13 @@ async function initializeStudy(study) {
       const sheet = byKind.get(kind);
       flights.set(sheet, {kind: "in", start: now + i * 120, duration: 1000, from: poseOf(sheet.model), to: {...sheet.rest, lift: 0, bend: 0}});
     });
-    if (reduced()) fly(Infinity);
+    // A reader already past the study, as after Back from the glen, would see the sheets fly across the page below it
+    // to a desk out of sight, so they are laid straight down there instead.
+    const view = viewport(), unseen = sheets.every(({rest, model}) => {
+      const reach = .5 * Math.hypot(model.width, model.height);
+      return rest.y + reach <= view.scroll || rest.y - reach >= view.scroll + view.height;
+    });
+    if (reduced() || unseen) fly(Infinity);
     draw(); wake();
   }
   // The top sheet goes first. They leave the way the page is travelling, while the room behind them dims.
@@ -820,7 +826,9 @@ async function initializeStudy(study) {
   });
   const initial = Math.max(0, notes.findIndex(note => note.slug === new URLSearchParams(location.search).get("essay")));
   // A returning reader resumes their own place; a link to an essay, or a window resized since, opens at its segment.
-  if (travel && (place === null ? initial && scrollY < 10 : band(place) !== initial)) scrollTo({top: anchor(initial), behavior: "instant"});
+  // A place past the study, such as the doorway to the glen, is the reader's own whatever the address says.
+  const beyond = place !== null && place >= studyTop + pinTop + travel;
+  if (travel && !beyond && (place === null ? initial && scrollY < 10 : band(place) !== initial)) scrollTo({top: anchor(initial), behavior: "instant"});
   requested = lastBand = travel ? band() : initial;
   position(requested);
   enter("away");

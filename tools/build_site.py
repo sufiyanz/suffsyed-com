@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 from bs4 import BeautifulSoup
 from PIL import Image
 
+from agentfleet import (CARD as FLEET_CARD, OPT_IN as FLEET_OPT_IN, PATH as FLEET_PATH, POSTER as FLEET_POSTER, load_fleet,
+                        preloads as fleet_preloads, render_agentfleet, render_doorway, write_posters)
 from corpus import connect, measure, reading_plate
 from foundation_home import render_foundation
 from library import preload_papers, render_library
@@ -276,10 +278,18 @@ def feeds(rows, pages, dated=None):
            f'<atom:link href="{DOMAIN}/futurememo/rss.xml" rel="self" type="application/rss+xml"/>{items}</channel></rss>')
     write("/rss.xml", rss)
     write("/futurememo/rss.xml", rss)
-    paths = ["/", "/futurememo/", "/lightworks/", "/research/", "/methods/"] + [row["url"] for row in rows] + [f'/{page["slug"]}/' for page in pages]
+    paths = ["/", "/futurememo/", "/lightworks/", "/agentfleet/", "/research/", "/methods/"] + [row["url"] for row in rows] + [f'/{page["slug"]}/' for page in pages]
     write("/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(f"<url><loc>{DOMAIN}{path}</loc></url>" for path in paths) + "</urlset>")
     write("/robots.txt", f"User-agent: *\nAllow: /\nSitemap: {DOMAIN}/sitemap.xml\n")
     write("/.nojekyll", "")
+
+
+def agentfleet_page(fleet, size):
+    trail = [("Home", "/"), (fleet["title"], FLEET_PATH)]
+    page = layout(fleet["title"], fleet["description"], render_agentfleet(fleet, size, OUT), FLEET_PATH, kind="world",
+                  cover=FLEET_CARD, styles=("agentfleet/fleet.css",), scripts=("agentfleet/world.js",),
+                  meta={"image_alt": fleet["posterAlt"], "schema": [breadcrumbs(FLEET_PATH, trail)]})
+    write(FLEET_PATH + "index.html", page.replace("</head>", FLEET_OPT_IN + fleet_preloads() + "</head>", 1))
 
 
 def journal_home_page(public_rows, data):
@@ -335,6 +345,9 @@ def main():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
     write_share_card(OUT / rows[0]["cover"].lstrip("/"), OUT / DEFAULT_CARD.lstrip("/"))
+    fleet = load_fleet(ROOT)
+    fleet_size = write_posters(OUT)
+    write_share_card(OUT / FLEET_POSTER.lstrip("/"), OUT / FLEET_CARD.lstrip("/"), margin=0)
     signature = ET.fromstring((ROOT / "site/suff-syed-signature.svg").read_text())
     write_grain(OUT / "assets/foundation")
     signature.set("color", "#FFFFFF")
@@ -363,9 +376,12 @@ def main():
         "signature": {"src": "/assets/suff-syed-signature.svg", "viewBox": [0, 0, 350, 148]},
         "photos": playground_photos, "passages": playground_passages,
     }))
-    write("/index.html", render_foundation(rows, image, series, cover_size=image_size(OUT, rows[0]["cover"])))
+    home = render_foundation(rows, image, series, cover_size=image_size(OUT, rows[0]["cover"]),
+                             doorway=render_doorway(fleet, fleet_size))
+    write("/index.html", home.replace("</head>", FLEET_OPT_IN + "</head>", 1))
     archive_page(rows, data)
     gallery_page(data)
+    agentfleet_page(fleet, fleet_size)
     for page in data["pages"]:
         content = (ROOT / "content/pages" / f'{page["slug"]}.html').read_text()
         if page["slug"] == "the-end-of-design-report":

@@ -1,0 +1,1167 @@
+// Everything that stands on the glen, built from seven instanced shapes.
+import { MESH, MAT, MESHES, PART_FLOATS, GLOW_FLOATS } from "./render.js";
+import { sample, laneDist, chunkContent, FORCED_LOCHS, LANE_HALF, WATER_Y, CHUNK, rng, hash3 } from "./land.js";
+
+const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS } = MESH;
+const { MATTE, LEAF, WOOL, STONE, GLOW, PUFF } = MAT;
+const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
+
+const colours = new Map();
+export function C(hex) {
+  let c = colours.get(hex);
+  if (!c) {
+    const n = parseInt(hex.slice(1), 16);
+    c = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    colours.set(hex, c);
+  }
+  return c;
+}
+const shade = (c, k) => [Math.min(c[0] * k, 1), Math.min(c[1] * k, 1), Math.min(c[2] * k, 1)];
+const pick = (list, v) => list[Math.min(Math.floor(v * list.length), list.length - 1)];
+
+const K = {
+  white: C("#f3efe6"), lime: C("#e9e3d6"), slate: C("#7d828a"), pot: C("#c8643c"), pane: C("#4a5866"), sill: C("#fbf9f3"),
+  plinth: C("#a39d93"), trunk: C("#7a5a3c"), stone: C("#a19d95"), dyke: C("#9b9792"), flag: C("#c2bbad"), rock: C("#9a978f"),
+  wood: C("#8f6440"), plank: C("#b98d5c"), oak: C("#6e4a2e"), straw: C("#dcbc68"), dark: C("#2b2a2a"), ink: C("#232026"),
+  wool: C("#f6f3ec"), ginger: C("#b8663a"), horn: C("#efe3c8"), hoof: C("#4a3a30"),
+  tyre: C("#2a2a2e"), steel: C("#c9c6c0"), red: C("#c8382e"), saddle: C("#4a3426"), wicker: C("#b8874a"),
+  warm: C("#ffcf7a"), bulb: C("#ffe066"), smoke: C("#f4f2ee"), paper: C("#f7f3e8"), leafDark: C("#4f7a32"), gorse: C("#f2cc3a"),
+};
+const LEAVES = ["#5f9e3a", "#6aa646", "#58933a", "#73ad4c"].map(C);
+const BLOSSOM = ["#f2a7c6", "#f5b3cf", "#ec9cbf"].map(C);
+const PINES = ["#3f6b3a", "#456f3c", "#3a6236"].map(C);
+const DOORS = ["#3a6db0", "#b5473a", "#4c7a4a", "#d8b440"].map(C);
+const FLOWERS = ["#f2a7c6", "#f6d55c", "#fbf7ef", "#b98ad6", "#e9785d"].map(C);
+
+// Quaternions are [x, y, z, w]. Euler order is yaw (y), then pitch (x), then roll (z).
+function euler(out, yaw, pitch, roll) {
+  const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cx = Math.cos(pitch / 2), sx = Math.sin(pitch / 2);
+  const cz = Math.cos(roll / 2), sz = Math.sin(roll / 2);
+  const mx = cy * sx, my = sy * cx, mz = -sy * sx, mw = cy * cx;
+  out[0] = mx * cz + my * sz; out[1] = my * cz - mx * sz; out[2] = mw * sz + mz * cz; out[3] = mw * cz - mz * sz;
+  return out;
+}
+function qmul(out, a, b) {
+  const ax = a[0], ay = a[1], az = a[2], aw = a[3], bx = b[0], by = b[1], bz = b[2], bw = b[3];
+  out[0] = aw * bx + ax * bw + ay * bz - az * by;
+  out[1] = aw * by - ax * bz + ay * bw + az * bx;
+  out[2] = aw * bz + ax * by - ay * bx + az * bw;
+  out[3] = aw * bw - ax * bx - ay * by - az * bz;
+  return out;
+}
+function qrot(out, q, x, y, z) {
+  const qx = q[0], qy = q[1], qz = q[2], qw = q[3];
+  const tx = qy * z - qz * y + qw * x, ty = qz * x - qx * z + qw * y, tz = qx * y - qy * x + qw * z;
+  out[0] = x + 2 * (qy * tz - qz * ty); out[1] = y + 2 * (qz * tx - qx * tz); out[2] = z + 2 * (qx * ty - qy * tx);
+  return out;
+}
+const V = [0, 0, 0], E = [0, 0, 0, 1], Q = [0, 0, 0, 1];
+
+// A growable bag of instances in "parts space": world minus (ox, oz).
+export class Parts {
+  constructor(cap = 32) {
+    this.arrays = []; this.counts = [];
+    for (let m = 0; m < MESHES; m++) { this.arrays.push(new Float32Array(cap * PART_FLOATS)); this.counts.push(0); }
+    this.glowData = new Float32Array(8 * GLOW_FLOATS); this.glows = 0;
+    this.lamps = []; this.smoke = []; this.solids = [];
+    this.ox = 0; this.oz = 0;
+    this.stack = []; this.sp = 0;
+    this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.s = 1; this.A = [0, 0, 0, 0];
+  }
+  reset(ox = 0, oz = 0) {
+    this.counts.fill(0); this.glows = 0;
+    this.lamps.length = 0; this.smoke.length = 0; this.solids.length = 0;
+    this.ox = ox; this.oz = oz;
+    return this.frame(ox, 0, oz);
+  }
+  get total() { return this.counts.reduce((a, b) => a + b, 0); }
+  // A fresh root frame at a world point. The anchor (sway, grow, shade) follows it.
+  frame(x, y, z, yaw = 0, s = 1, phase = 0) {
+    this.sp = 0;
+    this.p[0] = x - this.ox; this.p[1] = y; this.p[2] = z - this.oz;
+    euler(this.q, yaw, 0, 0); this.s = s;
+    this.A[0] = this.p[0]; this.A[1] = this.p[2]; this.A[2] = phase; this.A[3] = y;
+    return this;
+  }
+  anchor(x, z, y, phase = this.A[2]) {
+    this.A[0] = x - this.ox; this.A[1] = z - this.oz; this.A[2] = phase; this.A[3] = y;
+    return this;
+  }
+  push(lx = 0, ly = 0, lz = 0, yaw = 0, pitch = 0, roll = 0, s = 1) {
+    let f = this.stack[this.sp];
+    if (!f) f = this.stack[this.sp] = new Float64Array(8);
+    const p = this.p, q = this.q;
+    f[0] = p[0]; f[1] = p[1]; f[2] = p[2]; f[3] = q[0]; f[4] = q[1]; f[5] = q[2]; f[6] = q[3]; f[7] = this.s;
+    this.sp++;
+    qrot(V, q, lx, ly, lz);
+    p[0] += V[0] * this.s; p[1] += V[1] * this.s; p[2] += V[2] * this.s;
+    if (yaw || pitch || roll) qmul(q, q, euler(E, yaw, pitch, roll));
+    this.s *= s;
+    return this;
+  }
+  pop() {
+    const f = this.stack[--this.sp], p = this.p, q = this.q;
+    p[0] = f[0]; p[1] = f[1]; p[2] = f[2]; q[0] = f[3]; q[1] = f[4]; q[2] = f[5]; q[3] = f[6]; this.s = f[7];
+    return this;
+  }
+  // Where a local point lands, in world coordinates.
+  world(lx, ly, lz, out = [0, 0, 0]) {
+    qrot(V, this.q, lx, ly, lz);
+    out[0] = this.p[0] + V[0] * this.s + this.ox; out[1] = this.p[1] + V[1] * this.s; out[2] = this.p[2] + V[2] * this.s + this.oz;
+    return out;
+  }
+  add(mesh, lx, ly, lz, sx, sy, sz, col, mat = MATTE, sway = 0, emi = 0, yaw = 0, pitch = 0, roll = 0) {
+    qrot(V, this.q, lx, ly, lz);
+    const s = this.s, q = yaw || pitch || roll ? qmul(Q, this.q, euler(E, yaw, pitch, roll)) : this.q;
+    return this.put(mesh, this.p[0] + V[0] * s, this.p[1] + V[1] * s, this.p[2] + V[2] * s, sx * s, sy * s, sz * s, q, col, mat, sway, emi);
+  }
+  // A cylinder of diameter d from one local point to another.
+  seg(x0, y0, z0, x1, y1, z1, d, col, mat = MATTE, sway = 0) {
+    let dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-6) return this;
+    dx /= len; dy /= len; dz /= len;
+    if (dy < -0.9999) { E[0] = 1; E[1] = 0; E[2] = 0; E[3] = 0; }
+    else { const n = Math.hypot(dz, dx, 1 + dy); E[0] = dz / n; E[1] = 0; E[2] = -dx / n; E[3] = (1 + dy) / n; }
+    qmul(Q, this.q, E);
+    qrot(V, this.q, x0, y0, z0);
+    const s = this.s;
+    return this.put(CYL, this.p[0] + V[0] * s, this.p[1] + V[1] * s, this.p[2] + V[2] * s, d * s, len * s, d * s, Q, col, mat, sway, 0);
+  }
+  put(mesh, x, y, z, sx, sy, sz, q, col, mat, sway, emi) {
+    let a = this.arrays[mesh];
+    const n = this.counts[mesh];
+    if ((n + 1) * PART_FLOATS > a.length) { const b = new Float32Array(a.length * 2); b.set(a); a = this.arrays[mesh] = b; }
+    const o = n * PART_FLOATS, A = this.A;
+    a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = mat;
+    a[o + 4] = sx; a[o + 5] = sy; a[o + 6] = sz; a[o + 7] = sway;
+    a[o + 8] = q[0]; a[o + 9] = q[1]; a[o + 10] = q[2]; a[o + 11] = q[3];
+    a[o + 12] = col[0]; a[o + 13] = col[1]; a[o + 14] = col[2]; a[o + 15] = emi;
+    a[o + 16] = A[0]; a[o + 17] = A[1]; a[o + 18] = A[2]; a[o + 19] = A[3];
+    this.counts[mesh] = n + 1;
+    return this;
+  }
+  glow(lx, ly, lz, size, col, alpha = 1) {
+    qrot(V, this.q, lx, ly, lz);
+    let g = this.glowData;
+    if ((this.glows + 1) * GLOW_FLOATS > g.length) { const b = new Float32Array(g.length * 2); b.set(g); g = this.glowData = b; }
+    const o = this.glows++ * GLOW_FLOATS, s = this.s;
+    g[o] = this.p[0] + V[0] * s; g[o + 1] = this.p[1] + V[1] * s; g[o + 2] = this.p[2] + V[2] * s; g[o + 3] = size * s;
+    g[o + 4] = col[0]; g[o + 5] = col[1]; g[o + 6] = col[2]; g[o + 7] = alpha;
+    return this;
+  }
+  // Lamps, smoke and solids live in world coordinates; they never reach the GPU as parts.
+  lamp(lx, lz, radius, strength) { const w = this.world(lx, 0, lz); this.lamps.push([w[0], w[2], radius, strength]); return this; }
+  chimney(lx, ly, lz) { this.smoke.push(this.world(lx, ly, lz)); return this; }
+  solid(lx, lz, r) { const w = this.world(lx, 0, lz); this.solids.push([w[0], w[2], r * this.s]); return this; }
+  block(lx, lz, hw, hd, yaw = 0) {
+    const w = this.world(lx, 0, lz), q = this.q, fwd = 2 * Math.atan2(q[1], q[3]);
+    this.solids.push([w[0], w[2], hw * this.s, hd * this.s, fwd + yaw]);
+    return this;
+  }
+}
+
+// Gather per-chunk bags into one render-space set around an origin.
+export class Merged {
+  constructor() {
+    this.arrays = []; this.counts = new Array(MESHES).fill(0);
+    for (let m = 0; m < MESHES; m++) this.arrays.push(new Float32Array(PART_FLOATS * 64));
+    this.glowData = new Float32Array(GLOW_FLOATS * 16); this.glows = 0;
+  }
+  build(list, ox, oz, nightAlpha = 1) {
+    for (let m = 0; m < MESHES; m++) {
+      let total = 0;
+      for (const p of list) total += p.counts[m];
+      if (total * PART_FLOATS > this.arrays[m].length) this.arrays[m] = new Float32Array(Math.ceil(total * 1.3 + 16) * PART_FLOATS);
+      const a = this.arrays[m];
+      let o = 0;
+      for (const p of list) {
+        const n = p.counts[m] * PART_FLOATS, dx = p.ox - ox, dz = p.oz - oz;
+        a.set(p.arrays[m].subarray(0, n), o);
+        for (let k = o; k < o + n; k += PART_FLOATS) { a[k] += dx; a[k + 2] += dz; a[k + 16] += dx; a[k + 17] += dz; }
+        o += n;
+      }
+      this.counts[m] = total;
+    }
+    let g = 0;
+    for (const p of list) g += p.glows;
+    if (g * GLOW_FLOATS > this.glowData.length) this.glowData = new Float32Array(Math.ceil(g * 1.3 + 8) * GLOW_FLOATS);
+    const d = this.glowData;
+    let o = 0;
+    for (const p of list) {
+      const n = p.glows * GLOW_FLOATS, dx = p.ox - ox, dz = p.oz - oz;
+      d.set(p.glowData.subarray(0, n), o);
+      for (let k = o; k < o + n; k += GLOW_FLOATS) { d[k] += dx; d[k + 2] += dz; d[k + 7] *= nightAlpha; }
+      o += n;
+    }
+    this.glows = g;
+    return this;
+  }
+}
+
+// Ground and water under a point, from the chunk being dressed when possible.
+let GRID = null;
+const GS = {};
+const at = (x, z) => (GRID && GRID.at(x, z, GS)) || sample(x, z);
+const ground = (x, z) => at(x, z).h;
+const wetness = (x, z) => at(x, z).W;
+const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+// ---- what grows -------------------------------------------------------------
+function crown(p, y, r, g, v, n = 5) {
+  p.add(BALL, 0, y, 0, r * 1.25, r * 1.12, r * 1.25, g, LEAF, 1);
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * TAU + v * 5, d = r * (0.9 + ((k * 37) % 5) * 0.04);
+    p.add(BALL, Math.cos(a) * d, y - r * (0.18 + ((k * 13) % 3) * 0.1), Math.sin(a) * d, r * 0.8, r * 0.74, r * 0.8, k % 2 ? shade(g, 0.93) : g, LEAF, 1);
+  }
+  p.add(BALL, r * 0.12, y + r * 0.72, -r * 0.08, r * 0.82, r * 0.72, r * 0.82, shade(g, 1.05), LEAF, 1);
+}
+function tree(p, it, pink = false) {
+  const s = it.s, y = ground(it.x, it.z);
+  p.frame(it.x, y - 0.06, it.z, it.yaw, s, it.v * 9);
+  p.add(CONE, 0, 0, 0, 0.62, 2.4, 0.62, K.trunk, MATTE, 1);
+  p.seg(0, 1.25, 0, 0.62, 2.0, 0.12, 0.2, K.trunk, MATTE, 1);
+  p.seg(0, 1.15, 0, -0.55, 1.9, -0.18, 0.18, K.trunk, MATTE, 1);
+  crown(p, 2.6, 1, pink ? pick(BLOSSOM, it.v * 7 % 1) : pick(LEAVES, it.v), it.v, pink ? 6 : 5);
+  p.solid(0, 0, 0.45);
+}
+function pine(p, it) {
+  const s = it.s, y = ground(it.x, it.z), g = pick(PINES, it.v);
+  p.frame(it.x, y - 0.06, it.z, it.yaw, s, it.v * 9);
+  p.add(CONE, 0, 0, 0, 0.5, 3.6, 0.5, K.trunk, MATTE, 1);
+  p.seg(0, 2.2, 0, 0.75, 2.75, 0.1, 0.14, K.trunk, MATTE, 1);
+  p.add(BALL, 0, 3.35, 0, 1.15, 0.62, 1.1, g, LEAF, 1);
+  p.add(BALL, 0.25, 3.85, -0.1, 0.78, 0.48, 0.74, shade(g, 1.06), LEAF, 1);
+  p.add(BALL, 0.95, 2.75, 0.15, 0.68, 0.42, 0.64, shade(g, 0.94), LEAF, 1);
+  p.solid(0, 0, 0.35);
+}
+function gorse(p, it) {
+  const y = ground(it.x, it.z);
+  p.frame(it.x, y - 0.12, it.z, it.yaw, it.s, it.v * 7);
+  p.add(LUMP, 0, 0.42, 0, 0.75, 0.55, 0.7, K.leafDark, LEAF, 0.5);
+  p.add(LUMP, 0.62, 0.32, 0.28, 0.5, 0.42, 0.48, shade(K.leafDark, 1.08), LEAF, 0.5);
+  p.add(LUMP, -0.55, 0.3, -0.2, 0.46, 0.4, 0.5, K.leafDark, LEAF, 0.5);
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.4 + it.v * 5, r = 0.15 + (k % 3) * 0.22;
+    p.add(BALL, Math.cos(a) * r, 0.42 + 0.53 * Math.sqrt(Math.max(1 - (r / 0.75) ** 2, 0)), Math.sin(a) * r, 0.075, 0.075, 0.075, K.gorse, PUFF, 0.5);
+  }
+  p.solid(0, 0, 0.7);
+}
+function rock(p, it) {
+  const y = ground(it.x, it.z);
+  p.frame(it.x, y - 0.18 * it.s, it.z, it.yaw, it.s, it.v * 3);
+  p.add(LUMP, 0, 0.32, 0, 0.9, 0.6, 0.75, K.rock, STONE);
+  if (it.v > 0.45) p.add(LUMP, 0.85, 0.12, 0.35, 0.45, 0.32, 0.4, shade(K.rock, 1.05), STONE);
+  p.solid(0, 0, 0.8);
+}
+function bale(p, it) {
+  p.frame(it.x, ground(it.x, it.z) - 0.05, it.z, it.yaw, 1, it.x);
+  p.add(CYL, -0.62, 0.72, 0, 1.44, 1.24, 1.44, K.straw, WOOL, 0, 0, 0, 0, -HALF);
+  p.solid(0, 0, 0.8);
+}
+function standingStone(p, it) {
+  p.frame(it.x, ground(it.x, it.z) - 0.25, it.z, it.yaw, it.s, it.yaw);
+  p.add(BOX, 0, 1.05, 0, 0.78, 2.2, 0.5, C("#a7a39b"), STONE, 0, 0, 0, 0.05, 0.04);
+  p.solid(0, 0, 0.5);
+}
+function flowers(p, x0, x1, z, seed) {
+  const r = rng(seed);
+  for (let x = x0; x < x1; x += 0.5) {
+    p.add(LUMP, x, 0.12, z + (r() - 0.5) * 0.15, 0.3, 0.26, 0.28, C("#5b8f3a"), LEAF, 0.4);
+    for (let k = 0; k < 2; k++) p.add(BALL, x + (r() - 0.5) * 0.4, 0.33 + r() * 0.06, z + (r() - 0.5) * 0.3, 0.075, 0.075, 0.075, pick(FLOWERS, r()), PUFF, 0.4);
+  }
+}
+
+// ---- dwellings ----------------------------------------------------------------
+const W3 = [0, 0, 0];
+// A white Highland cottage: door on local +z, long axis on local x.
+function house(p, x, z, yaw, v, o = {}) {
+  const L = o.len ?? 6.5, D = o.depth ?? 4, H = o.wall ?? 2.6, walls = o.walls ?? K.white, roofC = o.roof ?? K.slate;
+  const rise = o.rise ?? 1.95, front = D / 2;
+  p.frame(x, 0, z, yaw);
+  let lo = Infinity, sum = 0;
+  for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    p.world((a * L) / 2, 0, (b * D) / 2, W3);
+    const h = ground(W3[0], W3[2]);
+    lo = Math.min(lo, h); sum += h;
+  }
+  const y = sum / 5;
+  p.frame(x, y, z, yaw, 1, v * 7);
+  const drop = y - lo + 0.25;
+  p.add(BOX, 0, (0.22 - drop) / 2, 0, L + 0.24, 0.22 + drop, D + 0.24, o.plinth ?? K.plinth, STONE);
+  p.add(BOX, 0, H / 2, 0, L, H, D, walls, o.wallMat ?? MATTE);
+  p.add(ROOF, 0, H - 0.05, 0, D, rise, L, o.gable ?? walls, o.wallMat ?? MATTE, 0, 0, HALF);
+  p.add(ROOF, 0, H - 0.1, 0, D + 0.6, rise + 0.1, L - (o.skew ?? 0.4), roofC, o.roofMat ?? STONE, 0, 0, HALF);
+  const ridge = H - 0.1 + rise + 0.1;
+  for (const cx of o.chimneys ?? [-(L / 2 - 0.3), L / 2 - 0.3]) {
+    p.add(BOX, cx, ridge - 0.3, 0, 0.75, 1.5, 1, o.stack ?? walls, o.wallMat ?? MATTE);
+    p.add(BOX, cx, ridge + 0.47, 0, 0.86, 0.12, 1.1, shade(o.stack ?? walls, 0.96), o.wallMat ?? MATTE);
+    const pots = v > 0.55 ? [-0.2, 0.2] : [0];
+    for (const pz of pots) p.add(CYL, cx, ridge + 0.5, pz, 0.28, 0.42, 0.28, K.pot);
+    if (o.smoke !== false && (o.smoke || cx > 0 || v > 0.7)) p.chimney(cx, ridge + 1.05, 0);
+  }
+  const dx = o.doorX ?? 0, dw = o.doorW ?? 1, dh = o.doorH ?? 1.85;
+  if (o.door !== null) {
+    p.add(BOX, dx, dh / 2, front + 0.02, dw, dh, 0.16, o.door ?? pick(DOORS, (v * 13) % 1));
+    p.add(BOX, dx, 0.02, front + 0.32, dw + 0.3, 0.2, 0.56, K.stone, STONE);
+  }
+  const ww = o.winW ?? 0.9, wh = o.winH ?? 0.85, wy = o.winY ?? 1.5;
+  for (const wx of o.windows ?? [dx - 1.85, dx + 1.85]) {
+    if (Math.abs(wx) + ww / 2 > L / 2 - 0.2) continue;
+    for (const side of [1, -1]) {
+      const fz = side * (front + 0.02);
+      p.add(BOX, wx, wy, fz, ww, wh, 0.12, K.pane, GLOW, 0, 1);
+      p.add(BOX, wx, wy - wh / 2 - 0.05, side * (front + 0.08), ww + 0.18, 0.1, 0.24, K.sill);
+      p.add(BOX, wx, wy, side * (front + 0.05), 0.07, wh, 0.14, K.sill);
+      p.add(BOX, wx, wy + 0.04, side * (front + 0.05), ww, 0.07, 0.14, K.sill);
+    }
+    p.glow(wx, wy, front + 0.45, 1.25, K.warm, 0.5);
+  }
+  if (o.path !== false) {
+    const beds = (o.flowers ?? v > 0.25);
+    if (beds) {
+      flowers(p, -L / 2 + 0.35, dx - dw / 2 - 0.45, front + 0.42, hash3(x | 0, z | 0, 5));
+      flowers(p, dx + dw / 2 + 0.45, L / 2 - 0.35, front + 0.42, hash3(x | 0, z | 0, 6));
+    }
+  }
+  p.lamp(dx, front + 1.6, 5.5, 0.55);
+  p.block(0, 0, L / 2 + 0.15, D / 2 + 0.15);
+  const porch = o.porch ?? 0;
+  return { y, front, dx, door: p.world(dx, 0, front + porch + 0.75, [0, 0, 0]).filter((_, i) => i !== 1), keep: footprint(x, z, yaw, L / 2 + 0.4, D / 2 + porch + 0.4) };
+}
+function flagstone(p, x, z, yaw, s = 1, seed = 0) {
+  const y = ground(x, z);
+  p.frame(x, y + 0.01, z, yaw, s, seed);
+  p.add(BOX, 0, 0, 0, 0.66, 0.12, 0.52, shade(K.flag, 0.94 + ((seed * 7) % 5) * 0.03), STONE);
+}
+// Stepping stones along a polyline of world points.
+function flags(p, pts, seed = 1, keep = null) {
+  let carry = 0, k = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 1e-3) continue;
+    const ux = (x1 - x0) / len, uz = (z1 - z0) / len, yaw = Math.atan2(ux, uz);
+    let d = carry;
+    for (; d < len; d += 0.74, k++) {
+      const side = (k % 2 ? 1 : -1) * 0.17, j = ((hash3(k, seed, 3) & 255) / 255 - 0.5) * 0.3;
+      const fx = x0 + ux * d + uz * side, fz = z0 + uz * d - ux * side;
+      if (!keep || keep(fx, fz)) flagstone(p, fx, fz, yaw + j, 0.92 + ((k * 5) % 3) * 0.06, k + seed);
+    }
+    carry = d - len;
+  }
+}
+function footprint(cx, cz, yaw, hw, hd) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return (x, z) => { const dx = x - cx, dz = z - cz; return Math.abs(dx * c - dz * s) > hw || Math.abs(dx * s + dz * c) > hd; };
+}
+function cottage(p, it) {
+  const { front, dx } = house(p, it.x, it.z, it.yaw, it.v);
+  const pts = [];
+  for (let d = front + 0.75; d < 7.5 - LANE_HALF - 0.1; d += 0.74) pts.push(p.world(dx, 0, d, [0, 0, 0]));
+  flags(p, pts.map(w => [w[0], w[2]]), hash3(it.x | 0, it.z | 0, 9) & 1023);
+}
+
+// ---- stone ---------------------------------------------------------------------
+// Dry-stone dyke on a circle; gaps are [yaw, half width in world units].
+function ringDyke(p, cx, cz, r, gaps, seed, courses = 2) {
+  const n = Math.round((TAU * r) / 0.8), R = rng(seed);
+  for (let c = 0; c < courses; c++) for (let k = 0; k < n; k++) {
+    const a = ((k + c * 0.5) / n) * TAU, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+    const j = R(), j2 = R();
+    if (gaps.some(([g, w]) => Math.abs(angleDiff(a, g)) * r < w)) continue;
+    const g = at(x, z);
+    if (g.W < 1.5) continue;
+    p.frame(x, g.h - 0.06, z, a + (j - 0.5) * 0.2, 1, a);
+    p.add(LUMP, 0, 0.21 + c * 0.36, 0, 0.45 + j * 0.06, 0.24 - c * 0.02, 0.31 + j2 * 0.04, shade(K.dyke, 0.9 + j2 * 0.18), STONE);
+    if (c === 0) p.solid(0, 0, 0.45);
+  }
+}
+function gatePost(p, x, z, yaw) {
+  p.frame(x, ground(x, z) - 0.1, z, yaw, 1, x);
+  p.add(BOX, 0, 0.6, 0, 0.32, 1.25, 0.32, C("#8c7d68"), MATTE);
+  p.add(BALL, 0, 1.24, 0, 0.17, 0.08, 0.17, C("#8c7d68"));
+}
+// A five-bar gate hinged at a post, swung open by `open` radians.
+function gateLeaf(p, x, z, yaw, open, len = 1.6) {
+  const c = C("#9a8a70");
+  p.frame(x, ground(x, z) - 0.05, z, yaw + open, 1, z);
+  for (const y of [0.32, 0.56, 0.8, 1.02]) p.add(BOX, len / 2, y, 0, len, 0.08, 0.07, c);
+  p.add(BOX, 0.06, 0.66, 0, 0.09, 0.84, 0.09, c);
+  p.add(BOX, len - 0.06, 0.66, 0, 0.09, 0.84, 0.09, c);
+  p.seg(0.1, 0.3, 0, len - 0.1, 1.0, 0, 0.07, c);
+}
+
+// ---- the bridge -----------------------------------------------------------------
+function bridgeEnds(b) {
+  if (b.h0 === undefined) {
+    const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), h = b.len / 2;
+    b.h0 = sample(b.x - fx * h, b.z - fz * h).h; b.h1 = sample(b.x + fx * h, b.z + fz * h).h;
+  }
+  return b;
+}
+const deckY = (b, t) => { const k = (2 * t) / b.len; return b.h0 + (b.h1 - b.h0) * (t / b.len + 0.5) + 0.9 * (1 - k * k); };
+// Walking height on a bridge, or null off it.
+export function bridgeDeck(b, x, z) {
+  const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), dx = x - b.x, dz = z - b.z;
+  const t = dx * fx + dz * fz, u = dx * fz - dz * fx;
+  if (Math.abs(t) > b.len / 2 || Math.abs(u) > 1.45) return null;
+  return deckY(bridgeEnds(b), t);
+}
+function bridge(p, b) {
+  bridgeEnds(b);
+  const n = Math.max(5, Math.ceil(b.len / 0.8)), step = b.len / n, col = C("#a19d95");
+  for (let i = 0; i < n; i++) {
+    const t0 = -b.len / 2 + i * step, t1 = t0 + step, tc = (t0 + t1) / 2, y = deckY(b, tc);
+    const pitch = -Math.atan2(deckY(b, t1) - deckY(b, t0), step);
+    p.frame(b.x + Math.sin(b.yaw) * tc, y, b.z + Math.cos(b.yaw) * tc, b.yaw, 1, tc);
+    p.anchor(b.x, b.z, Math.min(b.h0, b.h1) - 0.5);
+    p.add(BOX, 0, -0.38, 0, 2.8, 0.76, step + 0.1, shade(col, 0.97 + (i % 2) * 0.05), STONE, 0, 0, 0, pitch);
+    for (const sx of [-1.46, 1.46]) {
+      p.add(BOX, sx, 0.26, 0, 0.38, 0.56, step + 0.08, shade(col, 0.95 + ((i + (sx > 0)) % 3) * 0.04), STONE, 0, 0, 0, pitch);
+      p.add(LUMP, sx, 0.56, 0, 0.22, 0.1, step * 0.55, shade(col, 1.04), STONE, 0, 0, 0, pitch);
+    }
+  }
+}
+
+// ---- furniture ------------------------------------------------------------------
+function table(p, x, z, yaw, w, d, top = K.plank, h = 0.84) {
+  p.frame(x, ground(x, z), z, yaw, 1, x + z);
+  p.add(BOX, 0, h, 0, w, 0.08, d, top);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(BOX, sx * (w / 2 - 0.12), h / 2, sz * (d / 2 - 0.1), 0.08, h, 0.08, K.wood);
+  p.block(0, 0, w / 2, d / 2);
+}
+function bench(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, x);
+  p.add(BOX, 0, 0.45, 0, 1.6, 0.07, 0.44, K.plank);
+  for (const sx of [-0.68, 0.68]) for (const sz of [-0.16, 0.16]) p.add(BOX, sx, 0.22, sz, 0.07, 0.45, 0.07, K.wood);
+  for (const sx of [-0.68, 0.68]) p.seg(sx, 0.45, -0.19, sx, 0.9, -0.27, 0.06, K.wood);
+  p.add(BOX, 0, 0.78, -0.25, 1.6, 0.28, 0.06, K.plank, MATTE, 0, 0, 0, -0.15);
+  const books = [["#b5473a", 0.3, 0.06], ["#3f6e9e", 0.27, 0.05], ["#4c7a4a", 0.24, 0.07]];
+  let y = 0.485;
+  for (const [c, w, t] of books) { p.add(BOX, 0.5, y + t / 2, 0.02, w, t, w * 0.72, C(c), MATTE, 0, 0, 0.2 * (t - 0.06) * 30); y += t; }
+  p.block(0, 0, 0.8, 0.25);
+}
+function lampPost(p, x, z) {
+  const iron = C("#2f4a3a");
+  p.frame(x, ground(x, z), z, 0, 1, x);
+  p.add(CYL, 0, 0, 0, 0.2, 0.25, 0.2, iron);
+  p.add(CYL, 0, 0, 0, 0.11, 2.55, 0.11, iron);
+  p.add(BOX, 0, 2.72, 0, 0.32, 0.36, 0.32, K.warm, GLOW, 0, 1);
+  p.add(CONE, 0, 2.9, 0, 0.46, 0.26, 0.46, iron);
+  p.glow(0, 2.72, 0, 2.2, K.warm, 0.85);
+  p.lamp(0, 0, 7, 0.8);
+  p.solid(0, 0, 0.2);
+}
+function pillarBox(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, z);
+  p.add(CYL, 0, 0, 0, 0.72, 0.1, 0.72, K.dark);
+  p.add(CYL, 0, 0.08, 0, 0.6, 1.1, 0.6, K.red);
+  p.add(CYL, 0, 1.12, 0, 0.68, 0.08, 0.68, K.red);
+  p.add(BALL, 0, 1.2, 0, 0.32, 0.17, 0.32, K.red);
+  p.add(BOX, 0, 0.95, 0.29, 0.26, 0.045, 0.04, K.dark);
+  p.add(BOX, 0, 0.7, 0.3, 0.16, 0.12, 0.02, C("#f1e3c4"));
+  p.solid(0, 0, 0.35);
+}
+function tripod(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, 2);
+  for (let k = 0; k < 3; k++) { const a = (k * TAU) / 3 + 0.5; p.seg(0, 1.2, 0, Math.sin(a) * 0.38, 0, Math.cos(a) * 0.38 - 0.05, 0.045, K.oak); }
+  p.add(BOX, 0, 1.33, 0, 0.32, 0.24, 0.2, K.dark);
+  p.add(CYL, 0, 1.33, 0.08, 0.17, 0.16, 0.17, C("#3a3a3e"), MATTE, 0, 0, 0, HALF);
+  p.add(BALL, 0, 1.33, 0.24, 0.06, 0.06, 0.02, C("#8fb4d8"));
+  p.add(BOX, 0.1, 1.47, 0, 0.06, 0.05, 0.06, C("#c9a46a"));
+  p.solid(0, 0, 0.4);
+}
+// Photographs drying on a line between two posts, in the current frame.
+function printLine(p, x0, x1, z) {
+  const post = C("#8c7d68"), tints = ["#d8c3a0", "#9fb0bf", "#c7b8d8", "#b7c2a3", "#e3b9a4"].map(C);
+  for (const x of [x0, x1]) p.add(CYL, x, 0, z, 0.1, 1.75, 0.1, post);
+  p.seg(x0, 1.66, z, x1, 1.66, z, 0.025, K.dark);
+  const n = 5;
+  for (let k = 0; k < n; k++) {
+    const x = x0 + ((k + 0.5) / n) * (x1 - x0), r = ((k * 7) % 3 - 1) * 0.06;
+    p.add(BOX, x, 1.4, z + 0.02, 0.36, 0.44, 0.02, K.paper, MATTE, 0.6, 0, 0, 0, r);
+    p.add(BOX, x, 1.44, z + 0.035, 0.28, 0.28, 0.01, tints[k], MATTE, 0.6, 0, 0, 0, r);
+    p.add(BOX, x, 1.64, z + 0.03, 0.04, 0.1, 0.04, K.plank);
+  }
+}
+function tower(p, x, z) {
+  const navy = C("#2f3b4c"), y = ground(x, z);
+  p.frame(x, y - 0.15, z, 0, 1, 0);
+  p.add(CYL, 0, -0.3, 0, 2.9, 0.62, 2.9, K.stone, STONE);
+  p.add(CYL, 0, 0.3, 0, 2.4, 3.0, 2.4, K.white);
+  p.add(CYL, 0, 3.3, 0, 2.1, 2.7, 2.1, K.white);
+  p.add(CYL, 0, 5.95, 0, 2.75, 0.18, 2.75, navy);
+  p.add(TORUS, 0, 6.45, 0, 2.6, 2.6, 0.6, navy, MATTE, 0, 0, 0, HALF);
+  for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU; p.add(CYL, Math.sin(a) * 1.3, 6.1, Math.cos(a) * 1.3, 0.05, 0.36, 0.05, navy); }
+  p.add(CYL, 0, 6.12, 0, 1.45, 1.05, 1.45, C("#ffe7a3"), GLOW, 0, 1);
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + 0.26; p.add(BOX, Math.sin(a) * 0.72, 6.65, Math.cos(a) * 0.72, 0.06, 1.05, 0.06, navy, MATTE, 0, 0, a); }
+  p.add(CYL, 0, 7.16, 0, 1.62, 0.12, 1.62, navy);
+  p.add(CONE, 0, 7.26, 0, 1.75, 0.95, 1.75, navy);
+  p.add(BALL, 0, 8.25, 0, 0.11, 0.11, 0.11, navy);
+  p.add(BOX, 0, 1.15, 1.17, 0.72, 1.45, 0.12, navy);
+  for (const [wy, r] of [[2.55, 1.19], [4.6, 1.04]]) p.add(BOX, 0, wy, r, 0.3, 0.42, 0.08, K.pane, GLOW, 0, 1);
+  p.glow(0, 6.65, 0, 6, K.warm, 0.95);
+  p.lamp(0, 0, 16, 1);
+  p.solid(0, 0, 1.4);
+}
+
+// ---- stations -------------------------------------------------------------------
+const RING = 11.3, GAP = 1.35, POST = 1.05;
+const faceOf = st => Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)));
+const SPOTS = {
+  croft: { house: [0, -3], agent: [-3.4, 2.25], pose: "work" },
+  library: { house: [0, -3.4], pose: "read" },
+  lighthouse: { house: [-3.5, -1.5], agent: [2.6, 2.78], pose: "work" },
+  workshop: { house: [0, -3], agent: [2.1, 1.55], pose: "work" },
+  post: { house: [0, -3], agent: [2.9, 1.65], pose: "work" },
+  fold: { house: [-3.6, -4.4], agent: [0.9, 3.9], turn: 0.45, pose: "stand" },
+};
+// Where things stand around a station, shared by the statics and the living world.
+export function stationLayout(st) {
+  if (st.layout) return st.layout;
+  const f = faceOf(st), S = SPOTS[st.id], c = Math.cos(f), s = Math.sin(f);
+  const at = (lx, lz) => [st.x + c * lx + s * lz, st.z - s * lx + c * lz];
+  const L = { face: f, pose: S.pose, at, house: at(...S.house), gate: [st.x + Math.sin(st.yaw) * RING, st.z + Math.cos(st.yaw) * RING] };
+  if (st.id === "library") {
+    const lk = FORCED_LOCHS[0], dx = lk.x - st.x, dz = lk.z - st.z, d = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz);
+    const bx = st.x + (dx / d) * 8.3, bz = st.z + (dz / d) * 8.3;
+    L.bench = [bx, bz, yaw];
+    L.agent = [bx - Math.cos(yaw) * 0.32, bz + Math.sin(yaw) * 0.32, yaw];
+  } else {
+    L.agent = [...at(...S.agent), f + (S.turn ?? 0)];
+  }
+  if (st.id === "fold") { L.pen = [...at(4.9, 2.4), 3.6]; L.dog = [...at(-0.6, 3.2), f + 0.9]; }
+  if (st.id === "post") L.bike = [...at(-4.3, 0.9), f + HALF];
+  st.layout = L;
+  return L;
+}
+const place = (p, L, lx, lz, yaw = 0, phase = 0) => { const [x, z] = L.at(lx, lz); return p.frame(x, ground(x, z), z, L.face + yaw, 1, phase); };
+
+const BUILD = {
+  croft(p, st, L, f) {
+    const h = house(p, ...L.house, f, 0.8, { door: DOORS[0], smoke: true });
+    const tr = (lx, lz, s, v, pink) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }, pink); };
+    tr(-7.6, -6.2, 1.5, 0.31); tr(9.8, -8.9, 1.3, 0.62); tr(-8.9, 1.4, 1.05, 0.12, true);
+    table(p, ...L.at(-3.4, 3.0), f, 1.8, 0.8);
+    p.add(BOX, 0, 0.885, 0.02, 1.3, 0.015, 0.62, C("#efe1bf"), MATTE, 0, 0, 0.06);
+    const pins = [[-0.45, 0.12], [0.02, -0.14], [0.42, 0.14]];
+    pins.forEach(([a, b], k) => {
+      p.add(BALL, a, 0.93, b, 0.045, 0.045, 0.045, K.red);
+      if (k) p.seg(pins[k - 1][0], 0.9, pins[k - 1][1], a, 0.9, b, 0.022, C("#8a5a3a"));
+    });
+    p.add(CYL, 0.68, 0.88, -0.22, 0.17, 0.05, 0.17, K.oak);
+    p.seg(0.68, 0.9, -0.22, 0.68, 1.0, -0.22, 0.035, K.oak);
+    p.add(BALL, 0.68, 1.14, -0.22, 0.17, 0.17, 0.17, C("#5a86b5"));
+    p.add(BALL, 0.75, 1.2, -0.1, 0.09, 0.07, 0.06, C("#7aa65a"));
+    p.add(BALL, 0.6, 1.08, -0.08, 0.07, 0.06, 0.07, C("#7aa65a"));
+    place(p, L, -5.05, 2.75, 0.3);
+    p.add(BOX, 0, 0.27, 0, 0.74, 0.52, 0.26, C("#a8643a"));
+    for (const sx of [-0.2, 0.2]) p.add(BOX, sx, 0.27, 0, 0.06, 0.53, 0.27, C("#d9b98a"));
+    p.add(TORUS, 0, 0.55, 0, 0.32, 0.22, 0.5, C("#6e4a2e"));
+    p.add(BOX, 0.12, 0.36, 0.135, 0.15, 0.1, 0.01, C("#e9785d"));
+    p.add(BOX, -0.14, 0.2, 0.135, 0.12, 0.12, 0.01, C("#f6d55c"));
+    p.solid(0, 0, 0.42);
+    return h;
+  },
+  library(p, st, L, f) {
+    const sand = C("#b9b2a4"), wins = [-3.15, -1.95, 1.95, 3.15];
+    const h = house(p, ...L.house, f, 0.3, { len: 8, depth: 5, wall: 3.6, rise: 2.1, walls: sand, wallMat: STONE, door: null, doorW: 2.2, porch: 1.25,
+      windows: wins, winW: 0.7, winH: 1.75, winY: 1.75, chimneys: [-3.65, 3.65], smoke: false });
+    for (const wx of wins) p.add(CYL, wx, 2.62, h.front - 0.04, 0.7, 0.12, 0.7, K.pane, GLOW, 0, 1, 0, HALF);
+    const pf = h.front + 1.25, green = C("#2f4f3a");
+    p.add(BOX, 0, 1.35, h.front + 0.62, 2.0, 2.7, 1.25, sand, STONE);
+    p.add(ROOF, 0, 2.7, h.front + 0.62, 2.0, 0.9, 1.5, sand, STONE);
+    p.add(ROOF, 0, 2.66, h.front + 0.58, 2.5, 0.98, 1.3, K.slate, STONE);
+    p.add(BOX, 0, 0.95, pf + 0.02, 1.0, 1.9, 0.14, green);
+    p.add(CYL, 0, 1.9, pf - 0.05, 1.0, 0.14, 1.0, green, MATTE, 0, 0, 0, HALF);
+    p.add(BOX, 0, 0.03, pf + 0.35, 1.5, 0.2, 0.6, K.stone, STONE);
+    p.add(BOX, 0, 2.34, pf + 0.1, 0.16, 0.24, 0.16, K.warm, GLOW, 0, 1);
+    p.glow(0, 2.34, pf + 0.35, 1.1, K.warm, 0.6);
+    bench(p, ...L.bench);
+    const a = st.yaw + POST / RING + 0.12;
+    lampPost(p, st.x + Math.sin(a) * (RING - 0.8), st.z + Math.cos(a) * (RING - 0.8));
+    const tr = (lx, lz, s, v) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }); };
+    tr(-6.6, -7.4, 1.35, 0.55); tr(6.9, -7.6, 1.2, 0.81);
+    return h;
+  },
+  lighthouse(p, st, L, f) {
+    const h = house(p, ...L.house, f, 0.45, { len: 5.2, depth: 3.6, wall: 2.4, rise: 1.7, chimneys: [2.3], door: C("#2f3b4c"), windows: [-1.45, 1.45] });
+    tower(p, ...st.tower);
+    place(p, L, 0, 0, 0, 3);
+    printLine(p, -8.6, -5.6, 2.7);
+    tripod(p, ...L.at(2.6, 3.5), f);
+    return h;
+  },
+  workshop(p, st, L, f) {
+    const timber = C("#a0583a");
+    const h = house(p, ...L.house, f, 0.2, { len: 7, depth: 4.6, wall: 3, rise: 1.6, walls: timber, roof: C("#7a8478"), roofMat: MATTE, chimneys: [],
+      door: null, doorX: -0.6, doorW: 2.4, windows: [2.5], winW: 0.8, flowers: false });
+    for (let x = -3.25; x <= 3.26; x += 0.5) p.add(BOX, x, 1.5, h.front + 0.012, 0.05, 2.98, 0.04, shade(timber, 0.84));
+    p.add(BOX, -0.6, 1.15, h.front + 0.02, 2.2, 2.3, 0.1, C("#2b211b"));
+    p.add(BOX, -0.6, 2.36, h.front + 0.06, 2.5, 0.14, 0.14, shade(timber, 0.7));
+    for (const sx of [-1, 1]) p.add(BOX, -0.6 + sx * 1.68, 1.15, h.front + 0.1, 1.08, 2.28, 0.08, C("#8a4a30"));
+    p.glow(-0.6, 2.62, h.front + 0.4, 1.0, K.warm, 0.6);
+    place(p, L, 2.1, 2.3, 0, 4);
+    p.add(BOX, 0, 0.84, 0, 2.3, 0.08, 0.75, K.plank);
+    for (const sx of [-0.85, 0.85]) {
+      p.seg(sx, 0.8, 0, sx, 0, 0.32, 0.07, K.wood); p.seg(sx, 0.8, 0, sx, 0, -0.32, 0.07, K.wood);
+      p.add(BOX, sx, 0.3, 0, 0.06, 0.06, 0.5, K.wood);
+    }
+    p.add(BOX, -0.05, 0.915, 0, 1.9, 0.07, 0.72, DOORS[0], MATTE, 0, 0, 0.04);
+    for (const sx of [-0.45, 0.45]) p.add(BOX, sx - 0.05, 0.952, 0, 0.72, 0.02, 0.5, shade(DOORS[0], 0.88), MATTE, 0, 0, 0.04);
+    p.add(BALL, 0.78, 0.97, 0.26, 0.04, 0.03, 0.04, C("#c9a46a"));
+    p.add(BOX, 0.42, 1.0, 0.08, 0.3, 0.08, 0.1, K.oak, MATTE, 0, 0, 0.5);
+    p.add(BALL, 0.36, 1.06, 0.05, 0.04, 0.05, 0.04, C("#5b3a28"));
+    p.block(0, 0, 1.15, 0.38);
+    for (let k = 0; k < 9; k++) { const a = k * 2.2, r = 0.5 + (k % 4) * 0.3; p.add(BALL, Math.cos(a) * r * 1.3, 0.03, Math.sin(a) * r * 0.6 + 0.5, 0.09, 0.035, 0.06, C("#ead39e"), PUFF); }
+    place(p, L, -5.1, -2.6, 0, 5);
+    const logs = [[-0.4, 0.2], [0, 0.2], [0.4, 0.2], [-0.2, 0.54], [0.2, 0.54], [0, 0.88]];
+    for (const [x, y] of logs) {
+      p.add(CYL, x, y, -0.65, 0.4, 1.3, 0.4, C("#9a7048"), MATTE, 0, 0, 0, HALF);
+      p.add(CYL, x, y, 0.64, 0.3, 0.02, 0.3, C("#e2c48e"), MATTE, 0, 0, 0, HALF);
+    }
+    p.block(0, 0, 0.7, 0.7);
+    return h;
+  },
+  post(p, st, L, f) {
+    const h = house(p, ...L.house, f, 0.6, { len: 6, depth: 4, door: C("#b23a48"), doorX: -1.25, windows: [1.4], winW: 1.3, winH: 1.0 });
+    p.add(BOX, 0.15, 2.28, h.front + 0.06, 2.7, 0.42, 0.1, C("#b23a48"));
+    for (let k = 0; k < 7; k++) p.add(BOX, -0.85 + k * 0.33, 2.28, h.front + 0.115, 0.2, 0.15, 0.02, C("#f3e6c8"));
+    pillarBox(p, ...L.at(2.5, 9.4), f);
+    table(p, ...L.at(2.9, 2.4), f, 1.9, 0.8);
+    const paper = [K.paper, C("#f1e3c4"), C("#cfe0ee"), C("#f6d8d8")];
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 3 + k; j++) p.add(BOX, -0.6 + k * 0.32, 0.895 + j * 0.022, 0.05 + ((j * 3) % 2) * 0.02, 0.24, 0.02, 0.16, paper[(j + k) % 4], MATTE, 0, 0, j * 0.15 - 0.2);
+    p.add(BOX, 0.45, 1.0, 0.0, 0.38, 0.24, 0.3, C("#c49a64"));
+    p.add(BOX, 0.45, 1.0, 0.0, 0.39, 0.25, 0.03, C("#6e4a2e"));
+    p.add(BOX, 0.45, 1.0, 0.0, 0.03, 0.25, 0.31, C("#6e4a2e"));
+    p.add(BOX, 0.72, 0.93, 0.18, 0.2, 0.1, 0.16, C("#d9b98a"), MATTE, 0, 0, 0.4);
+    place(p, L, 4.35, 2.3, 0.4, 6);
+    p.add(LUMP, 0, 0.36, 0, 0.36, 0.42, 0.3, C("#8a6a44"), WOOL);
+    p.add(BALL, 0, 0.74, 0, 0.24, 0.06, 0.2, C("#6e5234"));
+    p.add(TORUS, 0, 0.8, 0, 0.5, 0.6, 0.4, C("#4a3426"));
+    p.add(BOX, 0.04, 0.82, 0.12, 0.16, 0.1, 0.02, K.paper, MATTE, 0, 0, 0.2);
+    p.solid(0, 0, 0.4);
+    return h;
+  },
+  fold(p, st, L, f) {
+    const wall = C("#b5afa4");
+    const h = house(p, ...L.house, f, 0.15, { len: 4.6, depth: 3.4, wall: 2.0, rise: 1.45, walls: wall, wallMat: STONE, roof: C("#6d8f45"), roofMat: LEAF,
+      chimneys: [1.9], smoke: true, windows: [1.0], doorX: -0.8, door: C("#7a5c8e"), flowers: false });
+    const [px, pz, pr] = L.pen, g = 0.75 / pr;
+    ringDyke(p, px, pz, pr, [[f, 0.95]], hash3(px | 0, pz | 0, 31));
+    for (const s of [-1, 1]) { const a = f + s * g; gatePost(p, px + Math.sin(a) * pr, pz + Math.cos(a) * pr, a); }
+    { const a = f - g; gateLeaf(p, px + Math.sin(a) * pr, pz + Math.cos(a) * pr, f, 0.1, 1.42); }
+    place(p, L, 4.9, 2.4, 0, 7);
+    p.add(BOX, 0, 0.32, -1.2, 1.4, 0.36, 0.5, K.wood);
+    p.add(BOX, 0, 0.48, -1.2, 1.25, 0.06, 0.36, C("#9fc0d6"), MATTE);
+    p.block(0, -1.2, 0.75, 0.3);
+    place(p, L, -5.3, 3.1, 0.2, 8);
+    p.add(CYL, 0, 0, 0, 0.5, 0.12, 0.5, K.stone, STONE);
+    p.add(CYL, 0, 0.1, 0, 0.3, 0.8, 0.3, K.stone, STONE);
+    p.add(CYL, 0, 0.9, 0, 0.62, 0.06, 0.62, C("#b08d4a"));
+    p.add(BOX, 0, 1.03, -0.05, 0.02, 0.18, 0.26, C("#8a6a34"), MATTE, 0, 0, 0, -0.6);
+    p.solid(0, 0, 0.3);
+    const tr = (lx, lz, s, v) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }); };
+    tr(-8.2, -2.8, 1.25, 0.66); tr(8.8, -5.4, 1.4, 0.18);
+    return h;
+  },
+};
+
+function station(p, it) {
+  const st = it.st, L = stationLayout(st), f = L.face, seed = hash3(st.x | 0, st.z | 0, 21);
+  ringDyke(p, st.x, st.z, RING, [[st.yaw, GAP]], seed);
+  const g = POST / RING;
+  for (const s of [-1, 1]) { const a = st.yaw + s * g; gatePost(p, st.x + Math.sin(a) * RING, st.z + Math.cos(a) * RING, a); }
+  { const a = st.yaw - g; gateLeaf(p, st.x + Math.sin(a) * RING, st.z + Math.cos(a) * RING, st.yaw, 1.75, 2.0); }
+  const [jx, jz] = st.junction, out = [];
+  let [x, z] = L.gate;
+  const dd = Math.hypot(jx - x, jz - z), ux = (jx - x) / dd, uz = (jz - z) / dd;
+  for (let k = 0; k < 40 && laneDist(x, z) > LANE_HALF + 0.3; k++) { out.push([x, z]); x += ux * 0.74; z += uz * 0.74; }
+  if (out.length > 1) flags(p, out, seed & 1023);
+  const b = BUILD[st.id](p, st, L, f);
+  const gx = st.x + Math.sin(st.yaw) * (RING - 0.6), gz = st.z + Math.cos(st.yaw) * (RING - 0.6);
+  const [dx, dz] = b.door, cx = dx + Math.sin(f) * 3.5, cz = dz + Math.cos(f) * 3.5, pts = [];
+  for (let k = 0; k <= 24; k++) {
+    const t = k / 24, a = (1 - t) * (1 - t), m = 2 * t * (1 - t), c = t * t;
+    pts.push([a * gx + m * cx + c * dx, a * gz + m * cz + c * dz]);
+  }
+  flags(p, pts, (seed >> 10) & 1023, b.keep);
+}
+
+// ---- people ---------------------------------------------------------------------
+// Two bones from a toward t; the middle joint bends toward `hint`.
+const JNT = [0, 0, 0];
+function ik(ax, ay, az, tx, ty, tz, l1, l2, hx, hy, hz) {
+  let dx = tx - ax, dy = ty - ay, dz = tz - az;
+  const d = Math.hypot(dx, dy, dz) || 1e-6;
+  dx /= d; dy /= d; dz /= d;
+  const r = Math.min(d, l1 + l2), a = (l1 * l1 - l2 * l2 + r * r) / (2 * r), h = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
+  const k = hx * dx + hy * dy + hz * dz;
+  const px = hx - dx * k, py = hy - dy * k, pz = hz - dz * k, n = Math.hypot(px, py, pz) || 1;
+  JNT[0] = ax + dx * a + (px / n) * h; JNT[1] = ay + dy * a + (py / n) * h; JNT[2] = az + dz * a + (pz / n) * h;
+  return JNT;
+}
+function limb(p, ax, ay, az, tx, ty, tz, l1, l2, hx, hy, hz, d, col, mat = MATTE, d2 = d, col2 = col) {
+  const [jx, jy, jz] = ik(ax, ay, az, tx, ty, tz, l1, l2, hx, hy, hz);
+  p.seg(ax, ay, az, jx, jy, jz, d, col, mat);
+  p.add(BALL, jx, jy, jz, d / 2, d / 2, d / 2, col, mat);
+  p.seg(jx, jy, jz, tx, ty, tz, d2, col2, col2 === col ? mat : MATTE);
+}
+function hat(p, kind, c) {
+  if (kind === "cap") {
+    p.add(CYL, 0, 0.14, 0, 0.58, 0.16, 0.58, c);
+    p.add(BALL, 0, 0.3, 0, 0.29, 0.06, 0.29, c);
+    p.add(BOX, 0, 0.15, 0.3, 0.34, 0.03, 0.2, shade(c, 0.8));
+  } else if (kind === "flat") {
+    p.add(BALL, 0, 0.2, 0.03, 0.31, 0.12, 0.34, c, WOOL);
+    p.add(BOX, 0, 0.17, 0.29, 0.3, 0.03, 0.14, shade(c, 0.9), WOOL);
+  } else if (kind === "bucket") {
+    p.add(CYL, 0, 0.13, 0, 0.54, 0.2, 0.54, c);
+    p.add(CYL, 0, 0.12, 0, 0.8, 0.025, 0.8, shade(c, 0.92));
+    p.add(BALL, 0, 0.33, 0, 0.27, 0.05, 0.27, c);
+  } else if (kind === "beanie") {
+    p.add(BALL, 0, 0.1, -0.01, 0.3, 0.22, 0.3, c, WOOL);
+    p.add(TORUS, 0, 0.08, 0, 0.6, 0.6, 0.8, shade(c, 0.82), WOOL, 0, 0, 0, HALF);
+    p.add(BALL, 0, 0.36, 0, 0.085, 0.085, 0.085, shade(c, 1.35), WOOL);
+  } else if (kind === "hood") {
+    p.add(BALL, 0, 0.05, -0.08, 0.31, 0.3, 0.31, c);
+  }
+}
+
+// What each agent wears and does at their station.
+const STYLE = {
+  wayfarer: { hat: "bucket", work: "point" },
+  scout: { work: "read", book: C("#3f6e9e") },
+  lightkeeper: { hat: "beanie", work: "camera" },
+  wright: { apron: C("#8a6a44"), work: "plane" },
+  postie: { hat: "cap", satchel: C("#6e4a2e"), work: "sort" },
+  shepherd: { hat: "flat", work: "crook" },
+};
+const strHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+export function lookOf(agent) {
+  const l = agent.look ?? {}, st = STYLE[agent.id] ?? {};
+  return {
+    jumper: C(l.jumper ?? "#c8553d"), trousers: C(l.trousers ?? "#4a4a52"), hair: C(l.hair ?? "#5a3d2b"), skin: C(l.skin ?? "#e8b48f"),
+    hatCol: l.hat ? C(l.hat) : null, shoe: C("#3a2e26"), knit: true, work: "stand", ...st, phase: (strHash(agent.id ?? "") % 1000) / 100,
+  };
+}
+// The visitor: a yellow raincoat, a hood and green wellies.
+export const PLAYER = {
+  jumper: C("#f2c230"), trousers: C("#2d3550"), hair: C("#5a3d2b"), skin: C("#e8b48f"), shoe: C("#3f6a3a"), welly: C("#3f6a3a"),
+  hat: "hood", hatCol: C("#f2c230"), coat: true, knit: false, phase: 4.2,
+};
+
+const FOOT = [0, 0, 0, 0, 0, 0], HAND = [0, 0, 0, 0, 0, 0], KNEE = [0, 0.1, 1];
+const set6 = (a, x0, y0, z0, x1, y1, z1) => { a[0] = x0; a[1] = y0; a[2] = z0; a[3] = x1; a[4] = y1; a[5] = z1; };
+// A person facing local +z with their feet at the frame origin. A vehicle seats them through `o.rig`.
+export function person(p, x, y, z, yaw, look, o = {}) {
+  const L = look, t = o.t ?? 0, ph = L.phase ?? 0, br = Math.sin(t * 1.9 + ph);
+  if (o.frame !== false) p.frame(x, y, z, yaw, 1, ph);
+  let hy = 0.68 + br * 0.005, hz = 0, lean = 0.04, nod = o.nod ?? 0, turn = o.headYaw ?? 0, prop = null, pz = 0;
+  KNEE[0] = 0; KNEE[1] = 0.1; KNEE[2] = 1;
+  set6(FOOT, 0.12, 0.12, 0.02, -0.12, 0.12, 0.02);
+  set6(HAND, 0.34, hy + 0.06, 0.06 + br * 0.01, -0.34, hy + 0.06, 0.06 + br * 0.01);
+  const pose = o.pose ?? "stand";
+  if (o.rig) {
+    const r = o.rig;
+    hy = r.hy; hz = r.hz ?? 0; lean = r.lean ?? 0;
+    for (let i = 0; i < 6; i++) { FOOT[i] = r.feet[i]; HAND[i] = r.hands[i]; }
+    if (r.knee) { KNEE[0] = r.knee[0]; KNEE[1] = r.knee[1]; KNEE[2] = r.knee[2]; }
+  } else if (pose === "walk") {
+    const g = o.gait ?? t * 7, m = o.amp ?? 1, s = Math.sin(g) * m, c = Math.cos(g) * m;
+    hy = 0.68 - 0.01 * m + 0.02 * m * Math.cos(2 * g); lean = 0.04 + 0.06 * m;
+    set6(FOOT, 0.12, 0.12 + Math.max(0, c) * 0.1, 0.02 + s * 0.24, -0.12, 0.12 + Math.max(0, -c) * 0.1, 0.02 - s * 0.24);
+    set6(HAND, 0.335, hy + 0.06 + 0.04 * m, 0.06 - s * 0.18, -0.335, hy + 0.06 + 0.04 * m, 0.06 + s * 0.18);
+  } else if (pose === "read") {
+    const sw = Math.sin(t * 1.3 + ph) * 0.05;
+    hy = 0.565; hz = -0.02; lean = 0.12; nod = 0.25; KNEE[1] = 0.6;
+    set6(FOOT, 0.13, 0.275, 0.31 + sw, -0.13, 0.275, 0.31 - sw);
+    set6(HAND, 0.13, hy + 0.3, 0.3, -0.13, hy + 0.3, 0.3);
+    prop = "book";
+  } else if (pose === "plane") {
+    const k = Math.sin(t * 2.2 + ph);
+    pz = 0.5 + 0.15 * k; lean = 0.33 + 0.06 * k; hz = 0.02; nod = 0.25;
+    set6(FOOT, 0.14, 0.12, 0.12, -0.12, 0.12, -0.14);
+    set6(HAND, 0.1, 1.03, pz - 0.06, -0.1, 1.03, pz + 0.04);
+    prop = "plane";
+  } else if (pose === "point") {
+    const k = t * 0.7 + ph;
+    lean = 0.4; hz = 0.05; nod = 0.35; turn = 0.15 * Math.sin(k);
+    set6(HAND, 0.15 + 0.25 * Math.sin(k), 0.93, 0.62 + 0.08 * Math.cos(k * 1.3), -0.26, 0.9, 0.42);
+  } else if (pose === "sort") {
+    const u = 0.5 - 0.5 * Math.cos(((t * 0.45 + ph) % 1) * TAU);
+    lean = 0.32; hz = 0.04; nod = 0.3; turn = -0.3 + u * 0.6;
+    set6(HAND, -0.1 + 0.5 * u, 0.93 + 0.18 * u + 0.08 * Math.sin(PI * u), 0.6 + 0.04 * u, -0.35, 0.9, 0.42);
+    prop = "letter";
+  } else if (pose === "camera") {
+    hy = 0.64; lean = 0.4; nod = 0.12; turn = 0.05 * Math.sin(t * 0.5);
+    set6(FOOT, 0.15, 0.12, 0.05, -0.15, 0.12, -0.1);
+    set6(HAND, 0.18, 1.3, 0.6, -0.18, 1.3, 0.6);
+  } else if (pose === "crook") {
+    turn = 0.5 * Math.sin(t * 0.23 + ph);
+    HAND[3] = -0.3; HAND[4] = 1.02; HAND[5] = 0.23;
+    prop = "crook";
+  }
+  if (o.attend) { turn += ((o.attendYaw ?? 0) - turn) * o.attend; nod *= 1 - 0.8 * o.attend; }
+  const mat = L.knit ? WOOL : MATTE, J = L.jumper, T = L.trousers;
+  for (let s = 0; s < 2; s++) {
+    const sx = s ? -1 : 1, f = s * 3;
+    limb(p, sx * 0.11, hy - 0.02, hz, FOOT[f], FOOT[f + 1], FOOT[f + 2], 0.3, 0.3, KNEE[0] * sx, KNEE[1], KNEE[2], 0.19, T, MATTE, L.welly ? 0.21 : 0.19, L.welly ?? T);
+    p.add(BALL, FOOT[f], FOOT[f + 1] - 0.045, FOOT[f + 2] + 0.04, 0.1, 0.075, 0.15, L.shoe);
+  }
+  p.add(BALL, 0, hy, hz, 0.22, 0.16, 0.19, T);
+  p.push(0, hy, hz, 0, lean);
+  p.add(BALL, 0, 0.32, 0, 0.3, 0.4, 0.25, J, mat);
+  if (L.coat) p.add(CONE, 0, -0.12, 0, 0.62, 0.5, 0.54, J);
+  for (const sx of [-0.27, 0.27]) p.add(BALL, sx, 0.54, 0, 0.085, 0.085, 0.085, J, mat);
+  if (L.apron) {
+    p.add(BOX, 0, 0.14, 0.25, 0.44, 0.52, 0.04, L.apron, MATTE, 0, 0, 0, -0.12);
+    p.add(BOX, 0, 0.5, 0.235, 0.28, 0.2, 0.04, L.apron);
+  }
+  if (L.satchel) {
+    p.add(BOX, -0.3, -0.04, 0.05, 0.1, 0.24, 0.3, L.satchel, MATTE, 0, 0, 0.15);
+    p.seg(-0.27, 0.06, 0.12, 0.04, 0.4, 0.255, 0.035, shade(L.satchel, 0.85));
+    p.seg(0.04, 0.4, 0.255, 0.23, 0.6, 0.06, 0.035, shade(L.satchel, 0.85));
+  }
+  p.push(0, 0.92, 0, turn, nod);
+  p.add(BALL, 0, 0, 0, 0.27, 0.27, 0.27, L.skin);
+  p.add(BALL, 0, 0.08, -0.03, 0.29, 0.21, 0.29, L.hair);
+  p.add(BALL, 0, -0.02, -0.1, 0.275, 0.24, 0.2, L.hair);
+  const blink = (t * 0.23 + ph) % 1 < 0.025 ? 0.2 : 1;
+  for (const sx of [-0.095, 0.095]) p.add(BALL, sx, 0.01, 0.255, 0.035, 0.045 * blink, 0.03, K.ink);
+  p.add(BALL, 0, -0.02, 0.27, 0.04, 0.04, 0.04, shade(L.skin, 0.94));
+  if (L.hat && L.hatCol) hat(p, L.hat, L.hatCol);
+  p.pop(); p.pop();
+  const cl = Math.cos(lean), sl = Math.sin(lean);
+  for (let s = 0; s < 2; s++) {
+    const sx = s ? -1 : 1, f = s * 3;
+    limb(p, sx * 0.27, hy + 0.54 * cl, hz + 0.54 * sl, HAND[f], HAND[f + 1], HAND[f + 2], 0.26, 0.26, sx * 0.35, -0.15, -1, 0.14, J, mat);
+    p.add(BALL, HAND[f], HAND[f + 1], HAND[f + 2], 0.075, 0.075, 0.075, L.skin);
+  }
+  if (prop === "book") {
+    p.push(0, hy + 0.33, 0.32, 0, -0.7);
+    p.add(BOX, 0, 0, 0, 0.36, 0.03, 0.26, L.book ?? K.red);
+    p.add(BOX, 0, 0.022, 0, 0.33, 0.02, 0.23, K.paper);
+    p.pop();
+  } else if (prop === "plane") {
+    p.add(BOX, 0, 0.985, pz, 0.1, 0.07, 0.28, K.oak);
+    p.add(BALL, 0, 1.04, pz - 0.08, 0.035, 0.05, 0.05, C("#5b3a28"));
+    p.add(BALL, 0, 1.03, pz + 0.1, 0.03, 0.03, 0.03, C("#5b3a28"));
+  } else if (prop === "letter") {
+    p.add(BOX, HAND[0], HAND[1] + 0.05, HAND[2] + 0.03, 0.16, 0.012, 0.11, K.paper, MATTE, 0, 0, 0, -0.5);
+  } else if (prop === "crook") {
+    p.seg(-0.33, 0, 0.28, -0.28, 1.86, 0.18, 0.05, K.oak);
+    p.add(TORUS, -0.28, 1.86, 0.33, 0.3, 0.3, 0.6, K.oak, MATTE, 0, 0, HALF);
+  }
+  if (o.hand) p.world(HAND[0], HAND[1], HAND[2], o.hand);
+  return p;
+}
+
+// ---- vehicles and animals --------------------------------------------------------------
+const RIG = { hy: 0, hz: 0, lean: 0, feet: [0, 0, 0, 0, 0, 0], hands: [0, 0, 0, 0, 0, 0], knee: [0, 0.3, 1] };
+const PED = [0, 0, 0, 0, 0, 0];
+export const BIKES = ["#3f6b8a", "#b5473a", "#4c7a4a", "#e2d6b8", "#2f3b4c"].map(C);
+// A step-through bicycle facing +z; its tyres touch the ground at z = ±0.5.
+export function bike(p, x, y, z, yaw, o = {}) {
+  const col = o.col ?? BIKES[0], a = o.crank ?? 0, w = o.wheel ?? 0, rider = o.rider;
+  p.frame(x, y, z, yaw, 1, rider?.phase ?? 1.3);
+  p.push(0, 0, 0, 0, 0, rider ? o.lean ?? 0 : 0.12);
+  for (const wz of [-0.5, 0.5]) {
+    p.add(TORUS, 0, 0.33, wz, 0.66, 0.66, 0.5, K.tyre, MATTE, 0, 0, HALF);
+    p.add(TORUS, 0, 0.33, wz, 0.56, 0.56, 0.3, K.steel, MATTE, 0, 0, HALF);
+    p.add(BALL, 0, 0.33, wz, 0.035, 0.035, 0.035, K.steel);
+    for (let k = 0; k < 3; k++) {
+      const th = w + (k * PI) / 3, c = Math.cos(th) * 0.27, s = Math.sin(th) * 0.27;
+      p.seg(0, 0.33 + c, wz + s, 0, 0.33 - c, wz - s, 0.012, K.steel);
+    }
+  }
+  p.seg(0, 0.31, -0.04, 0, 0.68, -0.2, 0.045, col);
+  p.seg(0, 0.31, -0.04, 0, 0.6, 0.37, 0.045, col);
+  p.seg(0, 0.45, -0.1, 0, 0.72, 0.35, 0.04, col);
+  p.seg(0, 0.31, -0.04, 0, 0.33, -0.5, 0.03, col);
+  p.seg(0, 0.68, -0.2, 0, 0.33, -0.5, 0.03, col);
+  p.seg(0, 0.6, 0.37, 0, 0.8, 0.33, 0.055, col);
+  p.seg(0, 0.6, 0.37, 0, 0.33, 0.5, 0.035, col);
+  p.add(BALL, 0, 0.66, -0.5, 0.06, 0.06, 0.3, col, MATTE, 0, 0, 0, 0.5);
+  p.seg(0, 0.8, 0.33, 0, 0.88, 0.3, 0.035, K.steel);
+  for (const sx of [-1, 1]) {
+    p.seg(0, 0.88, 0.3, sx * 0.24, 0.89, 0.2, 0.03, K.steel);
+    p.add(BALL, sx * 0.25, 0.89, 0.19, 0.035, 0.035, 0.07, K.saddle);
+  }
+  p.seg(0, 0.68, -0.2, 0, 0.73, -0.22, 0.03, K.steel);
+  p.add(BALL, 0, 0.74, -0.24, 0.1, 0.045, 0.15, K.saddle);
+  p.add(TORUS, 0.05, 0.31, -0.04, 0.3, 0.3, 0.4, K.dark, MATTE, 0, 0, HALF);
+  const ca = Math.cos(a) * 0.15, sa = Math.sin(a) * 0.15;
+  set6(PED, 0.12, 0.31 - ca, -0.04 + sa, -0.12, 0.31 + ca, -0.04 - sa);
+  for (let k = 0; k < 2; k++) {
+    const f = k * 3, sx = k ? -1 : 1;
+    p.seg(sx * 0.07, 0.31, -0.04, PED[f], PED[f + 1], PED[f + 2], 0.025, K.steel);
+    p.add(BOX, PED[f] + sx * 0.03, PED[f + 1], PED[f + 2], 0.1, 0.025, 0.06, K.dark);
+  }
+  if (o.basket) {
+    p.add(BOX, 0, 0.86, 0.5, 0.36, 0.22, 0.28, K.wicker);
+    p.add(BOX, 0, 0.966, 0.5, 0.31, 0.02, 0.23, shade(K.wicker, 0.62));
+    if (o.basket === "letters") {
+      p.add(BOX, -0.05, 0.99, 0.47, 0.2, 0.05, 0.14, K.paper, MATTE, 0, 0, 0.3);
+      p.add(BOX, 0.06, 1.01, 0.53, 0.18, 0.04, 0.12, C("#e9dcc0"), MATTE, 0, 0, -0.4);
+    } else for (let k = 0; k < 4; k++) p.add(BALL, -0.1 + k * 0.07, 1.0 + (k % 2) * 0.03, 0.46 + (k % 2) * 0.07, 0.07, 0.07, 0.07, FLOWERS[k]);
+  }
+  if (!rider) p.seg(-0.04, 0.3, -0.12, -0.21, 0.02, -0.2, 0.02, K.steel);
+  else {
+    RIG.hy = 0.8; RIG.hz = -0.26; RIG.lean = 0.55;
+    set6(RIG.feet, PED[0] + 0.01, PED[1] + 0.06, PED[2], PED[3] - 0.01, PED[4] + 0.06, PED[5]);
+    set6(RIG.hands, 0.25, 0.9, 0.19, -0.25, 0.9, 0.19);
+    RIG.knee[0] = 0; RIG.knee[1] = 0.3; RIG.knee[2] = 1;
+    person(p, 0, 0, 0, 0, rider, { frame: false, rig: RIG, t: o.t, headYaw: o.headYaw });
+  }
+  p.pop();
+  return p;
+}
+
+// Four legs swinging in diagonal pairs; `top` is where they meet the body.
+function legs4(p, xf, xb, zf, zb, top, gait, swing, lift, d, col, hoof) {
+  for (let k = 0; k < 4; k++) {
+    const sx = k & 1 ? -1 : 1, front = k < 2, ph = gait + (front === sx > 0 ? 0 : PI);
+    const x = (front ? xf : xb) * sx, fz = (front ? zf : zb) + Math.sin(ph) * swing, fy = Math.max(0, Math.cos(ph)) * lift;
+    p.seg(x, top, front ? zf : zb, x, fy, fz, d, col, col === K.wool ? WOOL : MATTE);
+    if (hoof) p.add(BALL, x, fy + d * 0.3, fz + d * 0.1, d * 0.58, d * 0.32, d * 0.68, hoof);
+  }
+}
+export function sheep(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0;
+  const wool = shade(K.wool, 0.93 + v * 0.07), face = v < 0.72 ? K.ink : C("#efe6d8");
+  p.frame(x, y, z, yaw, (o.lamb ? 0.5 : 0.8) * (0.94 + v * 0.12), v * 9);
+  legs4(p, 0.16, 0.16, 0.3, -0.3, 0.55, o.gait ?? 0, 0.12 * w, 0.07 * w, 0.075, K.ink, null);
+  p.add(BALL, 0, 0.74, 0, 0.44, 0.38, 0.6, wool, WOOL);
+  p.add(BALL, 0, 0.94, -0.12, 0.3, 0.24, 0.36, wool, WOOL);
+  p.add(BALL, 0, 0.74, -0.6, 0.09, 0.12, 0.08, wool, WOOL);
+  const hy = 0.98 - 0.66 * g, hz = 0.66 + 0.12 * g, look = (1 - g) * 0.35 * Math.sin(t * 0.37 + v * 11);
+  p.seg(0, 0.82, 0.38, 0, hy - 0.04, hz - 0.12, 0.26, wool, WOOL);
+  p.push(0, hy, hz, look, -0.15 + 1.2 * g + Math.sin(t * 3 + v * 7) * 0.06 * g);
+  p.add(BALL, 0, 0, 0.04, 0.15, 0.16, 0.24, face);
+  p.add(BALL, 0, 0.1, -0.06, 0.14, 0.1, 0.13, wool, WOOL);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.16, 0.04, -0.06, 0.11, 0.035, 0.055, face, MATTE, 0, 0, 0, 0, -sx * 0.3);
+    if (face !== K.ink) p.add(BALL, sx * 0.1, 0.05, 0.13, 0.025, 0.03, 0.02, K.ink);
+  }
+  p.pop();
+  return p;
+}
+// A Highland cow: shaggy, low and horned.
+export function cow(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0;
+  const coat = v < 0.6 ? K.ginger : v < 0.85 ? C("#d39a5a") : C("#3e332e"), dark = shade(coat, 0.82), sw = Math.sin(t * 0.9 + v * 7) * 0.08;
+  p.frame(x, y, z, yaw, 0.85, v * 9);
+  legs4(p, 0.27, 0.27, 0.52, -0.55, 0.85, o.gait ?? 0, 0.14 * w, 0.08 * w, 0.17, dark, K.hoof);
+  p.add(BALL, 0, 1.08, 0, 0.58, 0.52, 0.94, coat, WOOL);
+  p.add(BALL, 0, 0.84, 0.02, 0.5, 0.3, 0.74, dark, WOOL);
+  p.seg(0, 1.3, -0.86, sw, 0.62, -0.98, 0.07, coat, WOOL);
+  p.add(BALL, sw, 0.56, -0.98, 0.08, 0.13, 0.08, dark, WOOL);
+  const hy = 1.2 - 0.76 * g, hz = 1.0 + 0.12 * g, look = (1 - g) * 0.3 * Math.sin(t * 0.29 + v * 13);
+  p.seg(0, 1.18, 0.66, 0, hy, hz - 0.18, 0.56, coat, WOOL);
+  p.push(0, hy, hz, look, 0.2 + g + Math.sin(t * 2.6 + v * 5) * 0.05 * g);
+  p.add(BALL, 0, 0, 0, 0.28, 0.27, 0.36, coat, WOOL);
+  p.add(BALL, 0, 0.12, 0.13, 0.3, 0.17, 0.23, shade(coat, 1.12), WOOL);
+  p.add(BALL, 0, -0.12, 0.29, 0.19, 0.15, 0.15, C("#3a2a24"));
+  for (const sx of [-1, 1]) {
+    p.seg(sx * 0.2, 0.14, 0.02, sx * 0.5, 0.2, 0.07, 0.085, K.horn);
+    p.seg(sx * 0.5, 0.2, 0.07, sx * 0.6, 0.42, -0.02, 0.06, K.horn);
+    p.add(BALL, sx * 0.3, 0.02, -0.07, 0.13, 0.05, 0.08, coat, WOOL, 0, 0, 0, 0, -sx * 0.3);
+  }
+  p.pop();
+  return p;
+}
+const PONIES = ["#8a6a4a", "#c8b49a", "#d9d4cc", "#5a3d2b"].map(C);
+// A Highland pony in a tartan blanket. `o.rider` sits in the saddle.
+export function pony(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.rider ? 0 : o.graze ?? 0, w = o.walk ?? 0, gait = o.gait ?? 0, rider = o.rider;
+  const coat = pick(PONIES, v), mane = coat === PONIES[2] ? C("#f1ede4") : C("#2b2420"), bob = Math.abs(Math.sin(gait)) * 0.04 * w;
+  p.frame(x, y, z, yaw, 1, v * 9);
+  legs4(p, 0.18, 0.18, 0.46, -0.48, 0.8 + bob, gait, 0.16 * w, 0.1 * w, 0.13, coat, K.hoof);
+  p.push(0, bob, 0);
+  p.add(BALL, 0, 1.0, 0, 0.4, 0.4, 0.74, coat);
+  const sw = Math.sin(t * 1.3 + v * 5) * 0.1;
+  p.seg(0, 1.2, -0.66, sw * 0.4, 0.88, -0.86, 0.15, mane, WOOL);
+  p.seg(sw * 0.4, 0.88, -0.86, sw, 0.5, -0.9, 0.12, mane, WOOL);
+  p.add(BALL, 0, 1.16, -0.04, 0.44, 0.16, 0.44, C("#2f5d3a"));
+  p.add(BALL, 0, 1.22, -0.04, 0.43, 0.22, 0.42, C("#a8322d"), WOOL);
+  p.add(BALL, 0, 1.43, -0.04, 0.2, 0.08, 0.26, K.saddle);
+  for (const sx of [-1, 1]) {
+    p.seg(sx * 0.24, 1.38, 0.02, sx * 0.42, 1.1, 0.08, 0.02, K.saddle);
+    p.add(BOX, sx * 0.42, 1.08, 0.08, 0.1, 0.025, 0.07, K.steel);
+  }
+  const hy = 1.66 - 1.12 * g, hz = 0.9 + 0.22 * g, pitch = 0.9 + 0.6 * g + Math.sin(gait * 2) * 0.05 * w;
+  const look = (1 - g) * (rider ? 0 : 0.25 * Math.sin(t * 0.33 + v * 9));
+  p.seg(0, 1.1, 0.5, 0, hy - 0.06, hz - 0.08, 0.34, coat);
+  p.seg(0, 1.2, 0.38, 0, hy + 0.08, hz - 0.18, 0.13, mane, WOOL);
+  p.push(0, hy, hz, look, pitch);
+  p.add(BALL, 0, 0, 0.04, 0.16, 0.18, 0.33, coat);
+  p.add(BALL, 0, -0.03, 0.3, 0.13, 0.12, 0.12, shade(coat, 0.72));
+  p.add(BALL, 0, 0.16, -0.1, 0.1, 0.06, 0.11, mane, WOOL);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.08, 0.2, -0.16, 0.04, 0.1, 0.045, coat, MATTE, 0, 0, 0, -0.7, -sx * 0.25);
+    p.add(BALL, sx * 0.15, 0.07, -0.02, 0.03, 0.035, 0.03, K.ink);
+  }
+  p.pop();
+  if (rider) {
+    RIG.hy = 1.62; RIG.hz = -0.08; RIG.lean = 0.12;
+    set6(RIG.feet, 0.42, 1.14, 0.1, -0.42, 1.14, 0.1);
+    set6(RIG.hands, 0.12, 1.82, 0.32, -0.12, 1.82, 0.32);
+    RIG.knee[0] = 1; RIG.knee[1] = 0.2; RIG.knee[2] = 0.6;
+    person(p, 0, 0, 0, 0, rider, { frame: false, rig: RIG, t, headYaw: o.headYaw });
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    for (const sx of [-1, 1]) p.seg(sx * 0.12, 1.82, 0.36, sx * 0.11, hy - 0.06 * cp - 0.26 * sp, hz - 0.06 * sp + 0.26 * cp, 0.018, K.saddle);
+  }
+  p.pop();
+  return p;
+}
+// Mallards: green-headed drakes and brown hens that bob and sometimes dabble.
+export function duck(p, x, z, yaw, o = {}) {
+  const t = o.t ?? 0, v = o.v ?? 0, ph = v * 40, drake = v < 0.5, dab = Math.max(0, Math.sin(t * 0.35 + ph) - 0.9) * 10;
+  p.frame(x, WATER_Y + Math.sin(t * 2.1 + ph) * 0.012, z, yaw, 1, ph);
+  p.push(0, 0.04, 0, 0, dab * 1.3 + Math.sin(t * 1.7 + ph) * 0.05);
+  const body = drake ? C("#d4cdbd") : C("#8a6a4a"), head = drake ? C("#2f6b3a") : C("#7a5c40");
+  p.add(BALL, 0, 0.03, 0, 0.13, 0.1, 0.21, body);
+  p.add(CONE, 0, 0.05, -0.14, 0.12, 0.13, 0.1, drake ? K.ink : body, MATTE, 0, 0, 0, -1.3);
+  if (drake) p.add(BALL, 0, 0.06, 0.12, 0.1, 0.09, 0.1, C("#7a4a3a"));
+  p.add(BALL, 0, 0.17, 0.13, 0.075, 0.075, 0.085, head);
+  p.add(BALL, 0, 0.155, 0.22, 0.045, 0.018, 0.07, C("#e8a33a"));
+  p.pop();
+  return p;
+}
+// A border collie lying, sitting or trotting.
+export function collie(p, x, y, z, yaw, o = {}) {
+  const t = o.t ?? 0, pose = o.pose ?? "lie", w = o.walk ?? 1, B = C("#29262c"), Wt = C("#f4f1ea");
+  const wag = Math.sin(t * (o.happy ? 9 : 1.4)) * (o.happy ? 0.3 : 0.1), look = o.headYaw ?? 0.35 * Math.sin(t * 0.31);
+  p.frame(x, y, z, yaw, 1, 2.7);
+  let by, bp = 0, n0, hy, hz, hp = 0, tail;
+  if (pose === "trot") {
+    by = 0.44; n0 = [0.5, 0.22]; hy = 0.62; hz = 0.42; hp = 0.15; tail = 0.06;
+    legs4(p, 0.08, 0.09, 0.26, -0.26, 0.42, o.gait ?? 0, 0.13 * w, 0.08 * w, 0.06, Wt, null);
+  } else {
+    const sit = pose === "sit";
+    by = sit ? 0.32 : 0.17; bp = sit ? -0.6 : 0; n0 = sit ? [0.5, 0.18] : [0.22, 0.22]; hy = sit ? 0.78 : 0.32; hz = sit ? 0.24 : 0.42; hp = sit ? -0.1 : 0; tail = -0.12;
+    for (const sx of [-1, 1]) {
+      if (sit) p.seg(sx * 0.08, 0.42, 0.16, sx * 0.08, 0.03, 0.2, 0.06, Wt);
+      else p.seg(sx * 0.08, 0.12, 0.28, sx * 0.08, 0.04, 0.58, 0.06, Wt);
+      p.add(BALL, sx * 0.12, sit ? 0.13 : 0.12, sit ? -0.12 : -0.24, 0.09, 0.1, 0.15, B);
+      p.add(BALL, sx * 0.12, 0.03, sit ? -0.02 : -0.1, 0.04, 0.03, 0.07, Wt);
+    }
+  }
+  p.push(0, by, 0, 0, bp);
+  p.add(BALL, 0, 0, 0, 0.16, 0.15, 0.34, B);
+  p.add(BALL, 0, -0.01, 0.24, 0.13, 0.14, 0.13, Wt);
+  p.seg(0, 0.03, -0.3, wag, tail, -0.6, 0.07, B, WOOL);
+  p.add(BALL, wag, tail, -0.62, 0.05, 0.05, 0.05, Wt, WOOL);
+  p.pop();
+  p.seg(0, n0[0], n0[1], 0, hy - 0.05, hz - 0.07, 0.15, B);
+  p.push(0, hy, hz, look, hp);
+  p.add(BALL, 0, 0, 0, 0.12, 0.11, 0.13, B);
+  p.add(BALL, 0, -0.035, 0.12, 0.06, 0.055, 0.1, Wt);
+  p.add(BALL, 0, 0.05, 0.07, 0.03, 0.06, 0.07, Wt);
+  p.add(BALL, 0, -0.02, 0.21, 0.025, 0.022, 0.02, K.ink);
+  for (const sx of [-1, 1]) p.add(BALL, sx * 0.07, 0.11, -0.03, 0.035, 0.065, 0.03, B, MATTE, 0, 0, 0, -0.2, -sx * 0.3);
+  p.pop();
+  return p;
+}
+const BOATS = [["#f1ede4", "#3a6db0"], ["#3a6db0", "#f1ede4"], ["#4c7a4a", "#efe3c8"], ["#c8553d", "#f1ede4"], ["#f1ede4", "#2f3b4c"]].map(([a, b]) => [C(a), C(b)]);
+const LOCK_Y = WATER_Y + 0.44, LOCK_Z = -0.3, INB = 0.62, OUTB = 1.6;
+// A clinker rowing boat, bow toward +z. `o.row` is the stroke angle; a rower faces the stern.
+export function boat(p, x, z, yaw, o = {}) {
+  const t = o.t ?? 0, v = o.v ?? 0, ph = v * 17, [hull, trim] = o.cols ?? pick(BOATS, v), rower = o.rower, row = o.row;
+  const yg = WATER_Y + 0.3;
+  p.frame(x, 0, z, yaw, 1, ph);
+  p.push(0, Math.sin(t * 1.3 + ph) * 0.02, 0, 0, Math.sin(t * 0.9 + ph) * 0.015, Math.sin(t * 1.1 + ph) * 0.03);
+  p.add(TORUS, 0, yg, 0, 1.44, 2.9, 1, trim, MATTE, 0, 0, 0, HALF);
+  p.add(TORUS, 0, yg - 0.14, 0, 1.2, 2.5, 1, hull, MATTE, 0, 0, 0, HALF);
+  p.add(TORUS, 0, yg - 0.26, 0, 0.85, 1.9, 1, hull, MATTE, 0, 0, 0, HALF);
+  p.add(BALL, 0, yg - 0.22, 0, 0.5, 0.05, 1.2, K.plank);
+  for (const [tz, tw] of [[-0.85, 1.0], [0.1, 1.25], [0.85, 0.95]]) p.add(BOX, 0, yg - 0.05, tz, tw, 0.05, 0.22, K.plank);
+  p.seg(0, yg - 0.3, 1.38, 0, yg + 0.1, 1.5, 0.08, trim);
+  for (const sx of [-1, 1]) p.seg(sx * 0.7, yg, LOCK_Z, sx * 0.7, LOCK_Y, LOCK_Z, 0.03, K.steel);
+  const hands = RIG.hands;
+  if (row == null) {
+    for (const sx of [-1, 1]) {
+      p.seg(sx * 0.42, yg + 0.03, -1.05, sx * 0.36, yg + 0.03, 0.72, 0.045, K.plank);
+      p.add(BALL, sx * 0.35, yg + 0.04, 0.92, 0.1, 0.025, 0.24, K.plank);
+    }
+    set6(hands, 0.15, yg + 0.27, 0.3, -0.15, yg + 0.27, 0.3);
+  } else {
+    const sw = 0.4 * Math.cos(row), s0 = Math.sin(row), yb = WATER_Y - 0.03 + (s0 < 0 ? -0.25 * s0 : 0);
+    const c = Math.cos(sw), s = Math.sin(sw), hy = LOCK_Y + (LOCK_Y - yb) * (INB / OUTB), tilt = Math.atan((LOCK_Y - yb) / OUTB);
+    for (const sx of [-1, 1]) {
+      const hx = sx * (0.7 - INB * c), hz = LOCK_Z - INB * s, k = 0.75;
+      const kx = sx * (0.7 + OUTB * k * c), ky = LOCK_Y + (yb - LOCK_Y) * k, kz = LOCK_Z + OUTB * k * s;
+      p.seg(hx, hy, hz, kx, ky, kz, 0.045, K.plank);
+      p.add(BALL, sx * (0.7 + OUTB * 0.88 * c), LOCK_Y + (yb - LOCK_Y) * 0.88, LOCK_Z + OUTB * 0.88 * s, 0.1, 0.025, 0.24, K.plank, MATTE, 0, 0, Math.atan2(sx * c, s), tilt);
+      const f = sx < 0 ? 0 : 3;
+      hands[f] = -hx; hands[f + 1] = hy; hands[f + 2] = 0.1 - hz;
+    }
+  }
+  if (rower) {
+    RIG.hy = yg + 0.105; RIG.hz = 0; RIG.lean = row == null ? 0.1 : 0.15 + 0.3 * Math.cos(row);
+    set6(RIG.feet, 0.15, 0.13, 0.5, -0.15, 0.13, 0.5);
+    RIG.knee[0] = 0; RIG.knee[1] = 1; RIG.knee[2] = 0.25;
+    p.push(0, 0, 0.1, PI);
+    person(p, 0, 0, 0, 0, rower, { frame: false, rig: RIG, t, headYaw: o.headYaw });
+    p.pop();
+  }
+  p.pop();
+  return p;
+}
+// Chimney smoke: soft opaque puffs that the world lifts and grows.
+export function puff(p, x, y, z, s) {
+  p.frame(x, y, z, 0, 1, 0).anchor(x, z, y - 2);
+  p.add(BALL, 0, 0, 0, s, s * 0.9, s, K.smoke, PUFF);
+  return p;
+}
+// The visitor's lantern after dark, hung from a hand at (x, y, z).
+export function lantern(p, x, y, z, yaw, night) {
+  p.frame(x, y, z, yaw, 1, 0).anchor(x, z, y - 2);
+  p.seg(0, 0, 0, 0, -0.1, 0, 0.012, K.dark);
+  p.add(CONE, 0, -0.16, 0, 0.17, 0.07, 0.17, K.dark);
+  p.add(CYL, 0, -0.36, 0, 0.14, 0.2, 0.14, K.warm, GLOW, 0, 1);
+  p.add(CYL, 0, -0.39, 0, 0.17, 0.04, 0.17, K.dark);
+  p.glow(0, -0.26, 0, 1.3, K.warm, 0.75 * night);
+  return p;
+}
+// A festoon bulb that warms the dusk.
+export function bulb(p, x, y, z, night) {
+  p.frame(x, y, z, 0, 1, 0).anchor(x, z, y - 2);
+  p.add(BALL, 0, 0, 0, 0.11, 0.11, 0.11, K.bulb, PUFF);
+  if (night > 0.02) p.glow(0, 0, 0, 0.55, K.bulb, 0.55 * night);
+  return p;
+}
+
+// ---- dressing a chunk -------------------------------------------------------------
+// The fold keeps a few ewes and a lamb in its pen.
+const PEN = [[-1.4, 0.4, 0.6], [1.3, 0.7, -2.2], [-0.2, 1.6, 2.6], [0.6, -0.1, 1.1, true]];
+function penned(p, st) {
+  const L = stationLayout(st);
+  if (!L.pen) return;
+  const [px, pz, pr] = L.pen, c = Math.cos(L.face), s = Math.sin(L.face);
+  PEN.forEach(([lx, lz, turn, lamb], n) => {
+    const x = px + c * lx + s * lz, z = pz - s * lx + c * lz;
+    p.movers.push({ k: "sheep", id: `${p.key}:pen${n}`, x, z, yaw: L.face + turn, home: [px, pz], pen: [px, pz, pr], lamb: !!lamb, v: (n * 0.37 + 0.11) % 1 });
+  });
+}
+const STILL = { tree, pine, gorse, rock, bale, cottage, stone: standingStone };
+const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck"]);
+// Everything that stands still in a chunk, plus what the living world needs from it.
+export function buildStatic(chunk, items = chunkContent(chunk)) {
+  const p = new Parts(256).reset(chunk.ox, chunk.oz);
+  p.key = `${chunk.cx},${chunk.cz}`; p.movers = []; p.bridges = []; p.stations = [];
+  GRID = chunk.grid;
+  try {
+    items.forEach((it, i) => {
+      if (it.k === "blossom") tree(p, it, true);
+      else if (STILL[it.k]) STILL[it.k](p, it);
+      else if (it.k === "bridge") { bridge(p, it); p.bridges.push(it); }
+      else if (it.k === "station") { station(p, it); p.stations.push(it.st); penned(p, it.st); }
+      else if (MOVERS.has(it.k)) p.movers.push({ ...it, id: `${p.key}:${i}` });
+    });
+  } finally {
+    GRID = null;
+  }
+  return p;
+}

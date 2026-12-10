@@ -120,6 +120,8 @@ notes, diagram, then the cover, each laid down with a little bend. Every room
 receives its sheets the same way, appearing on it rather than out of it; under
 reduced motion the sheets simply rest. Nothing is dealt to a page out of sight: a room opened in a background tab holds
 its sheets until it is first seen, waits 650ms as on arrival, then deals them.
+Nor are sheets flown to a desk the reader has already scrolled past, as after a
+jump to the doorway or Back from the glen: they are laid straight down there.
 Flights keep the rooms' clock, which stands still while the page is hidden, so a
 sheet caught in the air resumes where it was, in step with its room.
 Scrolling then moves through the essays rather than past them. The study grows
@@ -192,6 +194,52 @@ transition. It also covers print, forced colors, no JavaScript, an unavailable
 module, the no-WebGL path (the suminagashi, the typewriter and the waterline
 fall back), an
 unavailable program and asset recovery.
+
+## agent(fleet): a glen beyond the home page
+
+`/agentfleet/` is a walkable, endless Scottish glen in the clean, grainy painted
+style of the approved concept, where the author's agents go about their errands:
+the Wayfarer plans the holidays, the Scout researches the next essay, the Wright
+builds and mends this site. `content/agentfleet.json` holds each agent's station,
+look, what it is doing now and what it did. It is a page of its own, not an essay
+environment, so it never weighs on the home page or the reader.
+
+- **The land** (`site/agentfleet/land.js`) is a pure function of position, so
+  every visitor walks the same glen; `world.js` streams it around them. Where a
+  visitor first stands depends on their hour, and the light follows their clock,
+  so people arriving at different times meet different parts of the same world.
+- **Life** (`life.js`, `models.js`, `render.js`): agents at their stations, sheep,
+  cows, ponies and collies, bikes and boats to borrow and chimney smoke, built
+  from seven instanced shapes and painted by a small WebGL2 renderer.
+- **Fallbacks**: without WebGL2 or JavaScript the poster stays as a postcard and
+  the roster below lists everyone. The no-JS note's `<noscript>` joins the margin
+  grid (`display: contents`) only under `@media (scripting: none)`: with scripting
+  on, Chromium keeps its markup as text, which `contents` would print. Reduced
+  motion holds the glen still until the visitor moves and drops the sway and the
+  window's zoom.
+- **The poster**, `site/agentfleet/glen.webp` (2400×1260), is a capture from the
+  world's own renderer: the lighthouse at 15:00, seed 7. The build copies it,
+  writes the 640, 1280 and 1920 px srcset widths beside it and derives `share.jpg`.
+
+The home page carries the world only as a painted doorway (`render_doorway` in
+`tools/agentfleet.py`) with no script of its own, and every footer links to it.
+The doorway's poster is `loading="lazy"`; until the papers above it have settled
+(`data-paper-segments` or `data-paper-failed`), a `@media (scripting: enabled)`
+hold keeps the `<img>` at `display: none` inside a sized, masked sage window, so
+the picture is not fetched on every visit and nothing moves when it arrives. The
+hold is deliberately not `content-visibility: hidden`: Chromium reports a skipped
+subtree that moves as a full-impact layout shift (a phantom CLS of 0.55 on home).
+
+Stepping through is a cross-document view transition: the doorway's window and
+title carry across to the world's own (`agentfleet-window`, `agentfleet-title`),
+and Back carries them home. Both pages opt in with an inline `<style>` in the head
+(`OPT_IN` in `tools/agentfleet.py`), never from `gallery-home.css` or `fleet.css`.
+Chromium settles a page's `@view-transition` opt-in when the parser inserts
+`<body>` and resolves the transition before its next style update, so an opt-in
+still arriving in a stylesheet counts as none and the step is skipped, which on a
+real network was most of the time. Reduced motion turns the step off.
+`test_site.py` pins the doorway, the shared poster, the inline opt-in and the
+scripting-only `noscript` rule.
 
 ## Rejected direction: immersive essay worlds
 

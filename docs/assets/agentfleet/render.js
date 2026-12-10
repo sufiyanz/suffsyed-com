@@ -1,0 +1,832 @@
+// The painted window: a small WebGL2 renderer for the endless glen.
+import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS } from "./land.js";
+
+export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6 };
+export const MESHES = 7;
+export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5 };
+export const PART_FLOATS = 20;
+export const GLOW_FLOATS = 8;
+const FOV = (30 * Math.PI) / 180, PITCH = (48 * Math.PI) / 180, TAN = Math.tan(FOV / 2);
+
+// ---- small vector helpers -------------------------------------------------
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+function pack(pos, nrm, faces) {
+  const data = new Float32Array(pos.length * 6);
+  pos.forEach((p, i) => { data.set(p, i * 6); data.set(nrm[i], i * 6 + 3); });
+  return { data, index: new Uint16Array(faces.flat()) };
+}
+function smooth(pos, faces) {
+  const acc = pos.map(() => [0, 0, 0]);
+  for (const [a, b, c] of faces) {
+    const n = cross(sub(pos[b], pos[a]), sub(pos[c], pos[a]));
+    for (const k of [a, b, c]) for (let j = 0; j < 3; j++) acc[k][j] += n[j];
+  }
+  return acc.map(norm);
+}
+
+// ---- meshes: unit-sized, +y up, +z forward ----------------------------------
+function icosphere(level) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
+  let f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let l = 0; l < level; l++) {
+    const cache = new Map();
+    const mid = (a, b) => {
+      const k = Math.min(a, b) * 65536 + Math.max(a, b);
+      if (!cache.has(k)) { cache.set(k, v.length); v.push(norm([v[a][0] + v[b][0], v[a][1] + v[b][1], v[a][2] + v[b][2]])); }
+      return cache.get(k);
+    };
+    f = f.flatMap(([a, b, c]) => { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; });
+  }
+  return { v, f };
+}
+function ball() { const { v, f } = icosphere(2); return pack(v, v, f); }
+function lump() {
+  const { v, f } = icosphere(2);
+  const p = v.map(([x, y, z]) => {
+    const r = 1 + 0.11 * Math.sin(3.1 * x + 1.3) * Math.sin(2.7 * y + 0.4) * Math.sin(3.3 * z + 2.1) * 2.2
+      + 0.05 * Math.sin(7.1 * x + 2.2 * y) * Math.cos(6.3 * z - 1.1 * y);
+    return [x * r, y * r, z * r];
+  });
+  return pack(p, smooth(p, f), f);
+}
+function box() {
+  const C = [-1, -0.94, -0.8, 0, 0.8, 0.94, 1], R = 0.2, pos = [], nrm = [], faces = [], n = C.length;
+  for (let axis = 0; axis < 3; axis++) for (const s of [-1, 1]) {
+    const base = pos.length;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const p = [0, 0, 0];
+      p[axis] = s; p[(axis + 1) % 3] = C[i]; p[(axis + 2) % 3] = C[j];
+      const inner = p.map(c => Math.max(-1 + R, Math.min(1 - R, c))), d = norm(sub(p, inner));
+      pos.push(inner.map((c, k) => (c + d[k] * R) * 0.5)); nrm.push(d);
+    }
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const a = base + j * n + i, b = a + 1, c = a + n, d = c + 1;
+      faces.push(s > 0 ? [a, b, d] : [a, d, b], s > 0 ? [a, d, c] : [a, c, d]);
+    }
+  }
+  return pack(pos, nrm, faces);
+}
+function lathe(profile, seg = 14) { // profile: [radius, y, nr, ny]; base at y=0
+  const pos = [], nrm = [], faces = [];
+  for (let k = 0; k <= seg; k++) {
+    const a = (k / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    for (const [r, y, nr, ny] of profile) { pos.push([c * r, y, s * r]); nrm.push(norm([c * nr, ny, s * nr])); }
+  }
+  const m = profile.length;
+  for (let k = 0; k < seg; k++) for (let i = 0; i < m - 1; i++) {
+    const a = k * m + i, b = a + 1, c = a + m, d = c + 1;
+    faces.push([a, c, b], [b, c, d]);
+  }
+  return pack(pos, nrm, faces);
+}
+const cyl = () => lathe([[0, 0, 0, -1], [0.5, 0, 0, -1], [0.5, 0, 1, 0], [0.5, 1, 1, 0], [0.5, 1, 0, 1], [0, 1, 0, 1]]);
+const cone = () => lathe([[0, 0, 0, -1], [0.5, 0, 0, -1], [0.5, 0, 1, 0.5], [0.001, 1, 1, 0.5]]);
+function roof() {
+  const L = [0.5, 0], T = [0, 1], Rr = [-0.5, 0], pos = [], nrm = [], faces = [];
+  const quad = (a, b, c, d, n) => { const i = pos.length; pos.push(a, b, c, d); nrm.push(n, n, n, n); faces.push([i, i + 1, i + 2], [i, i + 2, i + 3]); };
+  const sl = norm([1, 0.5, 0]), sr = norm([-1, 0.5, 0]);
+  quad([L[0], L[1], -0.5], [T[0], T[1], -0.5], [T[0], T[1], 0.5], [L[0], L[1], 0.5], sl);
+  quad([Rr[0], Rr[1], 0.5], [T[0], T[1], 0.5], [T[0], T[1], -0.5], [Rr[0], Rr[1], -0.5], sr);
+  quad([L[0], 0, -0.5], [L[0], 0, 0.5], [Rr[0], 0, 0.5], [Rr[0], 0, -0.5], [0, -1, 0]);
+  for (const z of [-0.5, 0.5]) { const i = pos.length; pos.push([L[0], 0, z], [T[0], T[1], z], [Rr[0], 0, z]); nrm.push([0, 0, z * 2], [0, 0, z * 2], [0, 0, z * 2]); faces.push([i, i + 1, i + 2]); }
+  return pack(pos, nrm, faces);
+}
+function torus(R = 0.5, r = 0.08, seg = 18, side = 6) {
+  const pos = [], nrm = [], faces = [];
+  for (let i = 0; i <= seg; i++) for (let j = 0; j <= side; j++) {
+    const a = (i / seg) * Math.PI * 2, b = (j / side) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    pos.push([ca * (R + r * Math.cos(b)), sa * (R + r * Math.cos(b)), r * Math.sin(b)]);
+    nrm.push([ca * Math.cos(b), sa * Math.cos(b), Math.sin(b)]);
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < side; j++) {
+    const a = i * (side + 1) + j, b = a + 1, c = a + side + 1, d = c + 1;
+    faces.push([a, c, b], [b, c, d]);
+  }
+  return pack(pos, nrm, faces);
+}
+export const meshData = () => [ball(), lump(), box(), cyl(), cone(), roof(), torus()];
+
+// ---- shaders ------------------------------------------------------------------
+const hex = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3));
+const HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n", HEAD_FS = HEAD + "#define FRAG\n";
+const COMMON = `
+const int OFF = 1048576;
+uniform vec4 uWin;   // window centre and half size, css px, y up
+uniform vec4 uView;  // css width, css height, device px per css px, css px per world unit
+uniform float uWinScale, uBand;
+uniform mat4 uVP;
+uint hash3(uint a, uint b, uint c) {
+  uint h = (a * 0x27d4eb2du) ^ (b * 0x165667b1u) ^ (c * 0x9e3779b1u) ^ 0x5c07u;
+  h = (h ^ (h >> 15u)) * 0x85ebca6bu;
+  h = (h ^ (h >> 13u)) * 0xc2b2ae35u;
+  return h ^ (h >> 16u);
+}
+float hashf(vec2 p, uint s) { ivec2 i = ivec2(floor(p)) + OFF; return float(hash3(uint(i.x), uint(i.y), s)) * 2.3283064e-10; }
+float vnoise(vec2 p, uint s) {
+  vec2 i = floor(p), f = p - i, u = f * f * (3. - 2. * f);
+  return mix(mix(hashf(i, s), hashf(i + vec2(1, 0), s), u.x), mix(hashf(i + vec2(0, 1), s), hashf(i + vec2(1, 1), s), u.x), u.y);
+}
+// Signed distance to the painted window's edge in css px, negative inside.
+float winSD(vec2 p) {
+  vec2 h = max(uWin.zw * uWinScale, vec2(1)), d = p - uWin.xy, q = d / max(uWin.zw, vec2(1));
+  float wob = (vnoise(q * 2.6 + 3.7, 91u) - .5) * .045 + (vnoise(q * 7.3 - 1.9, 92u) - .5) * .016;
+  vec2 n = abs(d) / h, n4 = n * n * n * n;
+  float f = n4.x * n.x + n4.y * n.y + 1e-12;
+  vec2 g = vec2(n4.x / h.x, n4.y / h.y) * pow(f, -.8);
+  return (pow(f, .2) - 1. - wob) / max(length(g), 1e-6);
+}
+// A dry-brush edge with paint spatter beyond it. Screen space, so it stays put as the land moves.
+// Things standing up are lifted a little past the ground's edge before they thin into the paper too.
+float keep(vec2 p, float lift) {
+  float d = winSD(p) - lift, b = uBand;
+  if (d < -b) return 1.;
+  if (d + (vnoise(p / 7., 93u) - .5) * .7 * b + (vnoise(p / 2.3, 94u) - .5) * .3 * b < 0.) return 1.;
+  float t = clamp(d / (2.6 * b), 0., 1.), dens = (1. - t) * (1. - t);
+  vec2 c = floor(p / 8.), o = (c + .15 + .7 * vec2(hashf(c, 96u), hashf(c, 97u))) * 8.;
+  if (hashf(c, 98u) < .7 * dens && distance(p, o) < mix(.6, 3., pow(hashf(c, 95u), 3.))) return 1.;
+  vec2 C = floor(p / 29.), O = (C + .25 + .5 * vec2(hashf(C, 99u), hashf(C, 100u))) * 29.;
+  if (hashf(C, 102u) < .35 * dens && distance(p, O) < mix(2., 5.5, hashf(C, 101u))) return 1.;
+  return 0.;
+}
+// Things grow out of the paper as the window reaches them.
+float grow(vec3 A) {
+  vec4 c = uVP * vec4(A, 1);
+  if (c.w <= 0.) return 0.;
+  vec2 p = (c.xy / c.w * .5 + .5) * uView.xy;
+  float u = clamp((-winSD(p) / uView.w - .3) / 1.4, 0., 1.) - 1.;
+  return 1. + 2.70158 * u * u * u + 1.70158 * u * u;
+}
+#ifdef FRAG
+float grain() { return hashf(floor(gl_FragCoord.xy / uView.z), 5u) - .5; }
+#endif
+`;
+const LIGHT = `
+uniform vec3 uSun, uSunCol, uAmb;
+uniform float uNight, uTime;
+uniform sampler2D uShadow;
+uniform vec3 uShadowP;   // shadow map centre (render space) and 1/size
+uniform vec4 uLight[8];  // lamp pools: x, z, radius, strength
+float shade(vec3 P, float bias, bool centre) {
+  vec2 uv = (P.xz - uSun.xz / uSun.y * P.y - uShadowP.xy) * uShadowP.z + .5;
+  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return 0.;
+  vec4 s = texture(uShadow, uv);
+  return s.r * step(P.y + bias, (centre ? s.b : s.g) * 30. - 2.);
+}
+vec3 lamps(vec3 P) {
+  float k = 0.;
+  for (int i = 0; i < 8; i++) {
+    vec4 l = uLight[i];
+    k += l.w * pow(max(1. - distance(P.xz, l.xy) / l.z, 0.), 2.);
+  }
+  return vec3(1., .72, .38) * k * uNight;
+}
+`;
+const TERRAIN_VS = HEAD + COMMON + `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
+layout(location=2) in vec4 aA; layout(location=3) in vec4 aB; layout(location=4) in float aYard;
+uniform vec2 uChunk, uOrigin;
+out vec3 vP, vN; out vec2 vW; out vec4 vA, vB; out float vYard;
+void main() {
+  vP = vec3(aPos.x + uChunk.x, aPos.y, aPos.z + uChunk.y);
+  vW = vP.xz + uOrigin; vN = aNrm; vA = aA; vB = aB; vYard = aYard;
+  gl_Position = uVP * vec4(vP, 1);
+}`;
+const TERRAIN_FS = HEAD_FS + COMMON + LIGHT + `
+in vec3 vP, vN; in vec2 vW; in vec4 vA, vB; in float vYard;
+out vec4 o;
+const vec3 PAL[9] = vec3[9](${PALETTE.map(h => `vec3(${hex(h)})`).join(",")});
+const float LANE_HALF = ${LANE_HALF.toFixed(3)};
+// Mirrors field() in land.js exactly: warped Voronoi fields with hedge, wall or open borders.
+void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
+  vec2 p = vec2(w.x + 5. * sin(w.y * .07 + 2. * sin(w.x * .031)), w.y + 5. * sin(w.x * .06 - 2. * sin(w.y * .027))) / 22.;
+  ivec2 ip = ivec2(floor(p)), b = ip; float best = 1e9; vec2 m = vec2(0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    ivec2 c = ip + ivec2(i, j); uint h = hash3(uint(c.x + OFF), uint(c.y + OFF), 11u);
+    vec2 d = vec2(c) + vec2(float(h & 0xffffu), float(h >> 16u)) / 65535. * .8 + .1 - p;
+    float dd = dot(d, d);
+    if (dd < best) { best = dd; b = c; m = d; }
+  }
+  border = 1e9; ivec2 nb = b; dir = vec2(1, 0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    if (i == 0 && j == 0) continue;
+    ivec2 c = b + ivec2(i, j); uint h = hash3(uint(c.x + OFF), uint(c.y + OFF), 11u);
+    vec2 d = vec2(c) + vec2(float(h & 0xffffu), float(h >> 16u)) / 65535. * .8 + .1 - p, v = d - m;
+    float len = length(v), dd = dot((m + d) * .5, v) / len;
+    if (dd < border) { border = dd; nb = c; dir = v / len; }
+  }
+  id = hash3(uint(b.x + OFF), uint(b.y + OFF), 12u);
+  float u = float(hash3(uint(b.x + nb.x + 2 * OFF), uint(b.y + nb.y + 2 * OFF), uint(14 + (b.x - nb.x) * (b.y - nb.y))) & 0xffffu) / 65535.;
+  type = u < .68 ? 1 : u < .9 ? 2 : 0;
+  border *= 22.;
+}
+void main() {
+  vec2 sp = gl_FragCoord.xy / uView.z;
+  if (keep(sp, 0.) < .5) discard;
+  vec2 w = vW;
+  float px = max(fwidth(w.x), fwidth(w.y)), jump = 3. * px + .05;
+  // Interpolated fields jump where the nearest lane or burn changes; such texels are treated as far away.
+  float lane = min(fwidth(vA.y) > jump ? 99. : abs(vA.y), fwidth(vA.z) > jump ? 99. : abs(vA.z));
+  float wr = fwidth(vA.x) > jump ? 99. : abs(vA.x) - vB.x, W = min(wr, vB.y), high = vA.w;
+  vec3 N = normalize(vN);
+  float border; int type; uint id; vec2 dir;
+  field(w, border, type, id, dir);
+  int pal = int(id % 9u);
+  vec3 g = PAL[pal] * (.95 + .09 * float((id >> 8u) & 255u) / 255.);
+  float ang = float((id >> 16u) & 255u) / 255. * 3.1416;
+  vec2 sd = vec2(cos(ang), sin(ang)), q = vec2(dot(w, sd), dot(w, vec2(-sd.y, sd.x)));
+  g *= .975 + .05 * vnoise(q * vec2(.9, 2.6), 21u);
+  g *= .95 + .1 * vnoise(w * .11, 22u);
+  g *= .97 + .06 * vnoise(w * 1.7, 20u);
+  if (pal == 7) g *= .95 + .06 * smoothstep(.4, .6, abs(fract(q.y / 3.) - .5) * 2.);
+  float meadow = float(id >> 24u) / 255.;
+  if (pal < 6) {
+    vec2 fc = floor(w / .5);
+    if (hashf(fc, 23u) < .04 + .3 * meadow * meadow) {
+      vec2 fo = (fc + .2 + .6 * vec2(hashf(fc, 24u), hashf(fc, 25u))) * .5;
+      float fr = .055 + .035 * hashf(fc, 26u);
+      vec3 fcol = hashf(fc, 27u) < .64 ? vec3(.98, .85, .3) : vec3(.98, .96, .9);
+      g = mix(g, fcol, (1. - smoothstep(fr - px * .7, fr + px * .7, distance(w, fo))) * .95);
+    }
+  }
+  vec3 moor = mix(vec3(.71, .67, .43), vec3(.63, .51, .6), smoothstep(.4, .68, vnoise(w * .07, 28u)));
+  g = mix(g, moor * (.92 + .14 * vnoise(w * .8, 29u)), smoothstep(.3, .7, high));
+  float lw = LANE_HALF + .22 * (vnoise(w * .5, 30u) - .5) * 2.;
+  g = mix(g, g * vec3(1.05, 1.04, .9), (1. - smoothstep(lw, lw + 1.4, lane)) * .6);
+  float yd = smoothstep(.4, .6, vYard + (vnoise(w * .6, 31u) - .5) * .14);
+  vec3 lawn = vec3(.7, .78, .38) * (.96 + .05 * vnoise(w * 1.3, 32u)) * (.985 + .03 * step(.5, fract(w.x / 2.2)));
+  g = mix(g, lawn, yd);
+  // Hedges and dry-stone walls along field borders, with gaps for lanes and burns.
+  float allow = smoothstep(lw + .2, lw + .8, lane) * smoothstep(.3, .9, W) * (1. - yd) * (1. - smoothstep(.45, .62, high));
+  float ht = type == 1 ? .9 : type == 2 ? .5 : 0.;
+  float hw = type == 1 ? .42 + .2 * (vnoise(w * .9, 33u) - .5) : .3;
+  float on = ht > 0. ? allow * (1. - smoothstep(hw - px, hw + px, border)) : 0.;
+  float len = ht * max(dot(dir, uSun.xz), 0.) / max(uSun.y, .2);
+  float strip = ht > 0. ? allow * step(hw, border) * (1. - smoothstep(len * .5, len + .05, border - hw)) : 0.;
+  if (on > 0.) {
+    float t = clamp(border / hw, 0., 1.), lump = vnoise(w * 2.4, 34u);
+    vec3 c = type == 1 ? mix(vec3(.27, .45, .2), vec3(.43, .62, .28), lump)
+                       : mix(vec3(.6, .58, .53), vec3(.8, .78, .71), vnoise(w * 3.2, 36u)) * (.82 + .18 * smoothstep(.15, .3, vnoise(w * 5., 37u)));
+    vec3 Nh = normalize(vec3(0, 1, 0) - vec3(dir.x, 0, dir.y) * t * (type == 1 ? .9 : .7) + (type == 1 ? .3 : 0.) * vec3(lump - .5, 0, vnoise(w * 2.4 + 9., 35u) - .5));
+    g = mix(g, c, on); N = normalize(mix(N, Nh, on));
+  }
+  float onLane = 1. - smoothstep(lw - .08, lw + .08, lane);
+  vec3 sand = vec3(.87, .79, .54) * (.95 + .08 * vnoise(w * 2., 38u));
+  sand *= 1. - .035 * (1. - smoothstep(.05, .2, abs(lane - .5)));
+  g = mix(g, sand, onLane);
+  float Wn = W + (vnoise(w * .7, 40u) - .5) * .25;
+  g = mix(g, vec3(.88, .81, .58) * (.96 + .06 * vnoise(w * 3., 41u)), 1. - smoothstep(.45 - px, .45 + px, Wn));
+  float wet = 1. - smoothstep(-px, px, Wn);
+  if (wet > 0.) {
+    float depth = clamp(-Wn, 0., 8.), burn = step(wr, vB.y);
+    vec3 wc = mix(vec3(.4, .72, .92), vec3(.19, .5, .82), smoothstep(.15, 3.5, depth));
+    vec2 fl = normalize(vB.zw + 1e-4), qf = vec2(dot(w, fl), dot(w, vec2(-fl.y, fl.x)));
+    wc = mix(wc, vec3(.72, .88, .98), smoothstep(.72, .9, vnoise(vec2(qf.x * .45 - uTime * .7, qf.y * 2.6), 42u)) * .45 * burn);
+    wc = mix(wc, vec3(.96, .97, .97), smoothstep(.86, .95, vnoise(w * vec2(.9, 3.2) + uTime * vec2(.08, .21), 43u)) * (1. - burn) * .5 * (1. - uNight));
+    wc = mix(wc, vec3(.6, .82, .93), (1. - smoothstep(0., .35, depth)) * .6);
+    g = mix(g, wc, wet); N = normalize(mix(N, vec3(0, 1, 0), wet));
+  }
+  float sh = max(shade(vP, .3, false), strip * .8 * (1. - wet));
+  float diff = clamp((dot(N, uSun) + .25) / 1.25, 0., 1.);
+  vec3 col = g * (uAmb + uSunCol * diff * (1. - .65 * sh)) * mix(vec3(1), vec3(.88, .94, 1.06), sh * .6);
+  col += g * lamps(vP);
+  o = vec4(col + grain() * .045, 1);
+}`;
+const PART_IN = `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
+layout(location=2) in vec4 iA; layout(location=3) in vec4 iB; layout(location=4) in vec4 iQ;
+layout(location=5) in vec4 iC; layout(location=6) in vec4 iD;
+uniform float uSway; uniform vec2 uWind; uniform float uClock;
+vec3 qrot(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec3 place(out vec3 A) {
+  A = vec3(iD.x, iD.w, iD.y);
+  vec3 p = iA.xyz + qrot(iQ, aPos * iB.xyz);
+  float h = max(p.y - A.y, 0.);
+  p.xz += uWind * sin(uClock * 1.7 + iD.z) * iB.w * h * h * .02 * uSway;
+  return A + (p - A) * grow(A);
+}`;
+const PART_VS = HEAD + COMMON + PART_IN + `
+out vec3 vP, vN, vL; out vec4 vC; flat out int vMat; out float vH;
+void main() {
+  vec3 A; vP = place(A);
+  vN = normalize(qrot(iQ, aNrm / iB.xyz)); vL = aPos * 1.7 + iD.z * 3.1; vC = iC; vMat = int(iA.w + .5); vH = vP.y - A.y;
+  gl_Position = uVP * vec4(vP, 1);
+}`;
+const PART_FS = HEAD_FS + COMMON + LIGHT + `
+in vec3 vP, vN, vL; in vec4 vC; flat in int vMat; in float vH;
+uniform vec3 uEye;
+out vec4 o;
+void main() {
+  if (keep(gl_FragCoord.xy / uView.z, .35 * uBand) < .5) discard;
+  vec3 N = normalize(vN), c = vC.rgb;
+  if (vMat == 1) {
+    float n = vnoise(vL.xz * 1.6 + vL.y, 50u), m = vnoise(vL.xy * 1.6 - vL.z, 51u);
+    N = normalize(N + .8 * vec3(n - .5, (m - .5) * .5, m - .5)); c *= .88 + .24 * n;
+  } else if (vMat == 2) {
+    float n = vnoise(vL.xz * 6. + vL.y * 4., 52u);
+    N = normalize(N + .5 * vec3(n - .5, 0, vnoise(vL.xy * 6., 53u) - .5)); c *= .94 + .1 * n;
+  } else if (vMat == 3) c *= .86 + .22 * vnoise(vL.xz * 2.5 + vL.y * 2., 54u);
+  float sh = shade(vP, .25, true);
+  float diff = smoothstep(-.25, .7, dot(N, uSun)) * (1. - .65 * sh);
+  float ao = mix(.6, 1., smoothstep(0., 1.4, vH));
+  float rim = pow(1. - max(dot(N, normalize(uEye - vP)), 0.), 3.) * .16;
+  vec3 col = c * (uAmb * ao + uSunCol * (diff + rim)) + c * lamps(vP) * .6;
+  if (vMat == 4) col = mix(col, vec3(1., .8, .48) * 1.15, uNight * vC.a);
+  if (vMat == 5) col = mix(c, col, .45);
+  o = vec4(col + grain() * .045, 1);
+}`;
+const SHADOW_VS = HEAD + COMMON + PART_IN + `
+uniform vec3 uSun; uniform vec3 uShadowP;
+out float vH;
+void main() {
+  vec3 A, p = place(A);
+  vH = iA.w > 3.5 ? -1. : (p.y + 2.) / 30.;
+  gl_Position = vec4((p.xz - uSun.xz / uSun.y * p.y - uShadowP.xy) * uShadowP.z * 2., 0, 1);
+}`;
+const SHADOW_FS = HEAD + `in float vH; out vec4 o; void main() { if (vH < 0.) discard; o = vec4(1, vH, vH, 1); }`;
+const FULL_VS = HEAD + `void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(p, 0, 1); }`;
+const BLUR_FS = HEAD + `
+uniform sampler2D uSrc; uniform vec2 uDir; out vec4 o;
+void main() {
+  vec2 uv = gl_FragCoord.xy * abs(uDir.x + uDir.y);
+  float r = 0., g = 0., ws = 0.;
+  for (int i = -4; i <= 4; i++) {
+    vec4 s = texture(uSrc, uv + uDir * float(i));
+    float k = exp(-float(i * i) / 7.); r += s.r * k; ws += k; g = max(g, s.g);
+  }
+  o = vec4(r / ws, g, texture(uSrc, uv).b, 1);
+}`;
+const PAPER_FS = HEAD_FS + COMMON + `
+uniform vec3 uPaper; out vec4 o;
+void main() {
+  vec2 p = gl_FragCoord.xy / uView.z;
+  float fibre = vnoise(p * vec2(.035, .5), 7u) - .5, tooth = vnoise(p / 2.5, 8u) - .5;
+  o = vec4(uPaper + fibre * .018 + tooth * .022 + grain() * .03, 1);
+}`;
+const GLOW_VS = HEAD + COMMON + `
+layout(location=0) in vec2 aCorner; layout(location=1) in vec4 iP; layout(location=2) in vec4 iC;
+uniform vec3 uRight, uUp;
+out vec2 vUV; out vec4 vC;
+void main() {
+  vUV = aCorner; vC = iC;
+  gl_Position = uVP * vec4(iP.xyz + (uRight * aCorner.x + uUp * aCorner.y) * iP.w * grow(iP.xyz), 1);
+}`;
+const GLOW_FS = HEAD_FS + COMMON + `
+in vec2 vUV; in vec4 vC; out vec4 o;
+void main() {
+  float r = dot(vUV, vUV), edge = 1. - smoothstep(0., 1.4 * uBand, winSD(gl_FragCoord.xy / uView.z));
+  o = vec4(vC.rgb * vC.a * exp(-r * 4.5) * (1. - smoothstep(.7, 1., r)) * edge, 1);
+}`;
+const CLOUD_VS = HEAD + `
+uniform vec4 uView, uBox;
+void main() {
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  gl_Position = vec4(mix(uBox.xy, uBox.zw, c) / uView.xy * 2. - 1., 0, 1);
+}`;
+// A fair-weather cloud over the page: overlapping puffs, softly joined, lit by the same sky as the land.
+const CLOUD_FS = HEAD_FS + COMMON + `
+uniform vec4 uPuff[12];  // centre (css px, y up), radius, and how far it stands out towards the eye
+uniform vec4 uShade;     // where its shadow falls on the page, how dark, and the cloud's own opacity
+uniform vec3 uMid, uSun, uSunCol, uAmb, uUp, uBack;
+uniform float uSoft, uNight;
+out vec4 o;
+vec2 rel(vec2 p, vec4 b) { vec2 d = p - b.xy; d.y *= d.y < 0. ? 1.35 : 1.; return d; }
+void main() {
+  vec2 p = gl_FragCoord.xy / uView.z;
+  float top = -1e9, cover = -1e9, dusk = 0.;
+  for (int i = 0; i < 12; i++) {
+    vec4 b = uPuff[i];
+    if (b.z <= 0.) continue;
+    vec2 d = rel(p, b), q = (p - b.xy - uShade.xy) / (b.z * vec2(1.4, .44));
+    float d2 = dot(d, d);
+    cover = max(cover, b.z - sqrt(d2));
+    if (d2 < b.z * b.z) top = max(top, b.w + sqrt(b.z * b.z - d2));
+    dusk += exp(-dot(q, q) * 1.5);
+  }
+  vec3 n = vec3(0); float ws = 0.;
+  for (int i = 0; i < 12; i++) {
+    vec4 b = uPuff[i];
+    vec2 d = rel(p, b);
+    float d2 = dot(d, d);
+    if (b.z <= 0. || d2 >= b.z * b.z) continue;
+    float h = sqrt(b.z * b.z - d2), w = exp((b.w + h - top) * uSoft);
+    n += w * vec3(d, h) / b.z; ws += w;
+  }
+  float a = smoothstep(0., 1.2, cover) * uShade.w;
+  vec3 col = vec3(0);
+  if (ws > 0.) {
+    n /= ws;
+    vec3 N = normalize(n.x * vec3(1, 0, 0) + n.y * uUp + n.z * uBack);
+    float diff = smoothstep(-.3, .85, dot(N, uSun)), above = .5 + .5 * N.y;
+    float under = 1. - smoothstep(-.85, .3, clamp((p.y - uMid.y) / uMid.z, -1., 1.) * .7 + n.y * .6);
+    vec3 base = vec3(.985, .978, .962), lit = base * (uAmb * (.7 + .3 * above) + uSunCol * diff);
+    col = mix(base, lit, .5) * mix(vec3(1), vec3(.8, .8, .93), under) * mix(vec3(1), vec3(.76, .77, .82), uNight) + grain() * .035;
+  }
+  float sa = uShade.z * (1. - exp(-dusk * 1.3)) * (1. - a);
+  o = vec4(col * a + vec3(.28, .3, .42) * sa, a + sa);
+}`;
+
+// ---- light through the day --------------------------------------------------------
+const KEYS = [
+  [0, [0.2, 0.25, 0.42], [0.17, 0.2, 0.36]], [4.5, [0.2, 0.25, 0.42], [0.2, 0.22, 0.38]], [6, [0.55, 0.4, 0.33], [0.55, 0.55, 0.66]],
+  [8, [0.5, 0.46, 0.4], [0.55, 0.56, 0.6]], [13, [0.46, 0.45, 0.42], [0.57, 0.59, 0.6]], [18, [0.55, 0.43, 0.3], [0.55, 0.54, 0.57]],
+  [20.5, [0.38, 0.27, 0.33], [0.4, 0.4, 0.55]], [22, [0.2, 0.25, 0.42], [0.2, 0.23, 0.4]], [24, [0.2, 0.25, 0.42], [0.17, 0.2, 0.36]],
+];
+const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+export function sky(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  let k = 0;
+  while (KEYS[k + 1][0] < h) k++;
+  const [h0, s0, a0] = KEYS[k], [h1, s1, a1] = KEYS[k + 1], t = ss(h0, h1, h);
+  const night = h < 12 ? 1 - ss(5, 6.5, h) : ss(19.5, 21.5, h);
+  const a = (Math.PI * (Math.min(Math.max(h, 6), 20) - 6)) / 14;
+  const day = norm([Math.cos(a), Math.max(Math.sin(a), 0) * 0.95 + 0.28, 0.55]), moon = norm([-0.45, 0.85, 0.35]);
+  return {
+    sun: norm(day.map((v, i) => v + (moon[i] - v) * night)), night,
+    sunCol: s0.map((v, i) => v + (s1[i] - v) * t), amb: a0.map((v, i) => v + (a1[i] - v) * t),
+  };
+}
+
+// ---- clouds ---------------------------------------------------------------------
+// Two fair-weather clouds for the window's top right corner: a flat-bottomed row of puffs with bigger ones heaped
+// on top and a few standing forward. Puffs are [x, y, radius, forwardness] in units of the cloud's size.
+export function makeClouds(R) {
+  const row = (out, n, span, y, r, z) => {
+    for (let i = 0; i < n; i++) out.push([(n > 1 ? i / (n - 1) - 0.5 : 0) * span + (R() - 0.5) * 0.16, y + (R() - 0.5) * 0.08, r[0] + R() * (r[1] - r[0]), z]);
+  };
+  const one = () => {
+    const puffs = [];
+    row(puffs, 4 + (R() < 0.5 ? 1 : 0), 2.5, -0.2, [0.36, 0.44], 0);
+    row(puffs, 3 + (R() < 0.5 ? 1 : 0), 1.7, 0.16, [0.46, 0.54], 0.08);
+    row(puffs, 1 + (R() < 0.6 ? 1 : 0), 0.6, 0.5, [0.5, 0.58], 0.12);
+    row(puffs, 2, 1.2 + R() * 0.3, -0.14, [0.32, 0.38], 0.36);
+    return puffs.slice(0, 12);
+  };
+  return [{ at: [0.62, 0], k: 0.86, ph: R() * 6.28, puffs: one() }, { at: [0.97, 0.1], k: 1, ph: R() * 6.28, puffs: one() }];
+}
+
+// ---- the renderer -------------------------------------------------------------
+function compile(gl, type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`agent(fleet) shader: ${gl.getShaderInfoLog(s)}`);
+  return s;
+}
+function link(gl, vs, fs) {
+  const p = gl.createProgram(), a = compile(gl, gl.VERTEX_SHADER, vs), b = compile(gl, gl.FRAGMENT_SHADER, fs);
+  gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`agent(fleet) program: ${gl.getProgramInfoLog(p)}`);
+  gl.deleteShader(a); gl.deleteShader(b);
+  const u = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name;
+    u[name.replace(/\[0\]$/, "")] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
+}
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = canvas.getContext("webgl2", { antialias: true, depth: true, alpha: false, powerPreference: "high-performance" });
+    if (!gl) throw new Error("WebGL2 unavailable");
+    this.gl = gl;
+    this.chunks = new Map();
+    this.sets = { static: null, dynamic: null };
+    this.glows = { data: new Float32Array(0), count: 0 };
+    this.lights = new Float32Array(32);
+    this.clouds = []; this.puffs = new Float32Array(48);
+    this.origin = [0, 0];
+    this.size = { W: 1, H: 1, dpr: 1 };
+    this.scale = 1; this.slow = 0; this.fast = 0;
+    this.win = { x: 0, y: 0, w: 1, h: 1 };
+    this.zoom = 1;
+    this.vp = new Float32Array(16);
+    this.lost = false;
+    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener("webglcontextrestored", () => { this.build(); this.lost = false; });
+    this.build();
+  }
+
+  build() {
+    const gl = this.gl;
+    this.prog = {
+      terrain: link(gl, TERRAIN_VS, TERRAIN_FS), part: link(gl, PART_VS, PART_FS), shadow: link(gl, SHADOW_VS, SHADOW_FS),
+      blur: link(gl, FULL_VS, BLUR_FS), paper: link(gl, FULL_VS, PAPER_FS), glow: link(gl, GLOW_VS, GLOW_FS),
+      cloud: link(gl, CLOUD_VS, CLOUD_FS),
+    };
+    this.empty = gl.createVertexArray();
+    const grid = new Uint16Array(CHUNK * CHUNK * 6), N = CHUNK + 1;
+    for (let j = 0, k = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++, k += 6) {
+      const a = j * N + i;
+      grid.set([a, a + N, a + 1, a + 1, a + N, a + N + 1], k);
+    }
+    this.gridIndex = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.gridIndex);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, grid, gl.STATIC_DRAW);
+    this.meshes = meshData().map(m => {
+      const vbo = gl.createBuffer(), ibo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.STATIC_DRAW);
+      const out = { count: m.index.length, sets: {} };
+      for (const kind of ["static", "dynamic"]) {
+        const vao = gl.createVertexArray(), inst = gl.createBuffer();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+        gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+        for (let a = 0; a < 5; a++) {
+          gl.enableVertexAttribArray(2 + a); gl.vertexAttribPointer(2 + a, 4, gl.FLOAT, false, PART_FLOATS * 4, a * 16); gl.vertexAttribDivisor(2 + a, 1);
+        }
+        if (!ibo.bound) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.index, gl.STATIC_DRAW); ibo.bound = true; }
+        else gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+        out.sets[kind] = { vao, inst, count: 0 };
+      }
+      return out;
+    });
+    this.glowVao = gl.createVertexArray(); this.glowBuf = gl.createBuffer();
+    gl.bindVertexArray(this.glowVao);
+    const quad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuf);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
+    gl.bindVertexArray(null);
+    this.shadowSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 1024);
+    this.targets = [0, 1].map(() => {
+      const tex = gl.createTexture(), fbo = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.shadowSize, this.shadowSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      return { tex, fbo };
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    for (const c of this.chunks.values()) this.uploadChunk(c);
+    for (const kind of ["static", "dynamic"]) if (this.sets[kind]) this.upload(kind, this.sets[kind]);
+  }
+
+  uploadChunk(c) {
+    const gl = this.gl;
+    c.vao = gl.createVertexArray(); c.buf = gl.createBuffer();
+    gl.bindVertexArray(c.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, c.buf); gl.bufferData(gl.ARRAY_BUFFER, c.verts, gl.STATIC_DRAW);
+    const S = VERT_FLOATS * 4;
+    [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 4, 40], [4, 1, 56]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, S, off); });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.gridIndex);
+    gl.bindVertexArray(null);
+  }
+  addChunk(chunk) {
+    const key = `${chunk.cx},${chunk.cz}`;
+    if (this.chunks.has(key)) return;
+    const c = { ox: chunk.ox, oz: chunk.oz, verts: chunk.verts };
+    this.uploadChunk(c);
+    this.chunks.set(key, c);
+  }
+  dropChunk(key) {
+    const c = this.chunks.get(key);
+    if (!c) return;
+    this.gl.deleteBuffer(c.buf); this.gl.deleteVertexArray(c.vao);
+    this.chunks.delete(key);
+  }
+  // A part set is { arrays: Float32Array[MESHES], counts: number[MESHES] } in render space.
+  upload(kind, set) {
+    const gl = this.gl;
+    this.sets[kind] = set;
+    this.meshes.forEach((m, i) => {
+      const s = m.sets[kind];
+      s.count = set.counts[i];
+      gl.bindBuffer(gl.ARRAY_BUFFER, s.inst);
+      gl.bufferData(gl.ARRAY_BUFFER, set.arrays[i].subarray(0, Math.max(s.count, 1) * PART_FLOATS), kind === "static" ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
+    });
+  }
+  uploadGlows(data, count) {
+    const gl = this.gl;
+    this.glows.count = count;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, Math.max(count, 1) * GLOW_FLOATS), gl.DYNAMIC_DRAW);
+  }
+
+  resize(W, H, dpr) {
+    this.size = { W: Math.max(W, 1), H: Math.max(H, 1), dpr: Math.min(dpr || 1, 1.5) };
+    this.applySize();
+  }
+  applySize() {
+    const { W, H, dpr } = this.size, s = dpr * this.scale;
+    const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+  }
+  // The painted window, in css px from the top left of the canvas.
+  setWindow(x, y, w, h) { this.win = { x, y, w: Math.max(w, 1), h: Math.max(h, 1) }; }
+  setOrigin(x, z) { this.origin = [x, z]; }
+  setLights(list) {
+    this.lights.fill(0);
+    list.slice(0, 8).forEach((l, i) => this.lights.set(l, i * 4));
+  }
+  get ppu() { return Math.min(Math.max(Math.sqrt(this.win.w * this.win.h) / 36, 18), 34) * this.zoom; }
+  // How far from its target, along either axis, the window sees across level ground at a given zoom.
+  reach(zoom) {
+    const { W, H } = this.size, w = this.win, s = Math.sin(PITCH), c = Math.cos(PITCH);
+    const D = H / (2 * (this.ppu / this.zoom) * zoom * TAN), shift = [((w.x + w.w / 2) / W) * 2 - 1, 1 - ((w.y + w.h / 2) / H) * 2];
+    let far = 0;
+    for (const [sx, sy] of [[w.x, w.y], [w.x + w.w, w.y], [w.x, w.y + w.h], [w.x + w.w, w.y + w.h]]) {
+      const d = this.ray(sx, sy, shift), t = (-D * s) / Math.min(d[1], -1e-3);
+      far = Math.max(far, Math.abs(t * d[0]), Math.abs(D * c + t * d[2]));
+    }
+    return far;
+  }
+
+  camera(target) {
+    const { W, H } = this.size, win = this.win, ppu = this.ppu;
+    const D = H / (2 * ppu * TAN), s = Math.sin(PITCH), c = Math.cos(PITCH);
+    const T = [target[0] - this.origin[0], target[1], target[2] - this.origin[1]];
+    const E = [T[0], T[1] + D * s, T[2] + D * c];
+    const V = [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, -E[0], -(c * E[1] - s * E[2]), -(s * E[1] + c * E[2]), 1];
+    const wx = ((win.x + win.w / 2) / W) * 2 - 1, wy = 1 - ((win.y + win.h / 2) / H) * 2;
+    const f = 1 / TAN, n = 5, far = Math.max(220, D * 3);
+    const P = [f / (W / H), 0, 0, 0, 0, f, 0, 0, -wx, -wy, (far + n) / (n - far), -1, 0, 0, (2 * far * n) / (n - far), 0];
+    for (let col = 0; col < 4; col++) for (let r = 0; r < 4; r++) {
+      let v = 0;
+      for (let k = 0; k < 4; k++) v += P[k * 4 + r] * V[col * 4 + k];
+      this.vp[col * 4 + r] = v;
+    }
+    Object.assign(this, { T, E, shift: [wx, wy], ppuNow: ppu, up: [0, c, -s] });
+  }
+  // World position to css px (top left origin). w <= 0 means behind the eye.
+  project(x, y, z, out = {}) {
+    const m = this.vp, { W, H } = this.size, px = x - this.origin[0], pz = z - this.origin[1];
+    const cx = m[0] * px + m[4] * y + m[8] * pz + m[12], cy = m[1] * px + m[5] * y + m[9] * pz + m[13];
+    const cw = m[3] * px + m[7] * y + m[11] * pz + m[15];
+    out.x = (cx / cw * 0.5 + 0.5) * W; out.y = (0.5 - (cy / cw) * 0.5) * H; out.w = cw;
+    return out;
+  }
+  // The eye's ray through a css px, for a window centred by the given projection shift.
+  ray(sx, sy, shift = this.shift) {
+    const { W, H } = this.size, s = Math.sin(PITCH), c = Math.cos(PITCH);
+    const dx = ((sx / W) * 2 - 1 - shift[0]) * (W / H) * TAN, dy = (1 - (sy / H) * 2 - shift[1]) * TAN;
+    return [dx, c * dy - s, -s * dy - c];
+  }
+  // Css px to the world point on the ground beneath it.
+  unproject(sx, sy, heightAt = () => 0) {
+    if (!this.E) return null;
+    const dir = this.ray(sx, sy), E = this.E;
+    let h = 0, x = 0, z = 0;
+    for (let k = 0; k < 4; k++) {
+      const t = (h - E[1]) / dir[1];
+      x = E[0] + t * dir[0]; z = E[2] + t * dir[2];
+      h = heightAt(x + this.origin[0], z + this.origin[1]);
+    }
+    return [x + this.origin[0], z + this.origin[1]];
+  }
+
+  adapt(now, busy) {
+    const dt = now - (this.last ?? now);
+    this.last = now;
+    if (busy || dt <= 0 || dt > 120 || now - (this.born ??= now) < 2500) return;
+    if (dt > 24) {
+      this.fast = 0;
+      if (++this.slow > 24 && this.scale > 0.6) {
+        this.ceil = this.scale; this.scale = Math.max(0.6, this.scale * 0.85); this.slow = 0; this.applySize();
+      }
+    } else {
+      this.slow = Math.max(0, this.slow - 1);
+      const next = Math.min(1, this.scale / 0.85);
+      if (dt < 18 && ++this.fast > 240 && next < (this.ceil ?? 2) - 0.01 && next > this.scale) { this.scale = next; this.fast = 0; this.applySize(); }
+    }
+  }
+  uni(pr, vals) {
+    const gl = this.gl;
+    for (const k in vals) {
+      const loc = pr.u[k], v = vals[k];
+      if (loc == null) continue;
+      if (typeof v === "number") gl.uniform1f(loc, v);
+      else if (v.length === 2) gl.uniform2fv(loc, v);
+      else if (v.length === 3) gl.uniform3fv(loc, v);
+      else if (v.length === 16) gl.uniformMatrix4fv(loc, false, v);
+      else gl.uniform4fv(loc, v);
+    }
+    if (pr.u.uShadow) gl.uniform1i(pr.u.uShadow, 0);
+  }
+  drawParts(pr) {
+    const gl = this.gl;
+    for (const m of this.meshes) for (const kind of ["static", "dynamic"]) {
+      const s = m.sets[kind];
+      if (!s.count) continue;
+      gl.bindVertexArray(s.vao);
+      gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, s.count);
+    }
+  }
+
+  // One painted frame. target is the world point the window centres on.
+  frame({ target, hour, time, now = performance.now(), winScale = 1, wind = [1, 0.35], sway = 1, busy = false }) {
+    if (this.lost) return;
+    this.adapt(now, busy);
+    const gl = this.gl, { W, H } = this.size, cw = this.canvas.width, ch = this.canvas.height;
+    this.camera(target);
+    const L = sky(hour), sun = L.sun, T = this.T, size = this.shadowSize, clock = time % 3600;
+    const ext = Math.hypot(this.win.w, this.win.h) / this.ppuNow, S = Math.min(Math.max(ext + 50, 90), 170);
+    const shadowP = [T[0] - (sun[0] / sun[1]) * T[1], T[2] - (sun[2] / sun[1]) * T[1], 1 / S];
+    const common = {
+      uVP: this.vp, uWin: [this.win.x + this.win.w / 2, H - (this.win.y + this.win.h / 2), this.win.w / 2, this.win.h / 2],
+      uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uBand: Math.min(Math.max(1.1 * this.ppuNow, 18), 40),
+    };
+    const light = { uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uTime: clock, uShadowP: shadowP, uLight: this.lights };
+    const motion = { uWind: wind, uSway: sway, uClock: clock };
+    this.light = L;
+
+    // Shadows: highest occluder along each sun ray, then a soft blur.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets[0].fbo);
+    gl.viewport(0, 0, size, size);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
+    gl.useProgram(this.prog.shadow.p);
+    this.uni(this.prog.shadow, { ...common, ...motion, uSun: sun, uShadowP: shadowP });
+    this.drawParts();
+    gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+    gl.useProgram(this.prog.blur.p);
+    gl.bindVertexArray(this.empty);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.prog.blur.u.uSrc, 0);
+    [[1, [1 / size, 0]], [0, [0, 1 / size]]].forEach(([to, dir]) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets[to].fbo);
+      gl.bindTexture(gl.TEXTURE_2D, this.targets[1 - to].tex);
+      gl.uniform2fv(this.prog.blur.u.uDir, dir);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+
+    // The page, then the land inside the window, then everything standing on it.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cw, ch);
+    gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.prog.paper.p);
+    this.uni(this.prog.paper, { ...common, uPaper: [0.953, 0.941, 0.906] });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, this.targets[0].tex);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    const tp = this.prog.terrain;
+    gl.useProgram(tp.p);
+    this.uni(tp, { ...common, ...light, uOrigin: this.origin });
+    for (const c of this.chunks.values()) {
+      gl.uniform2f(tp.u.uChunk, c.ox - this.origin[0], c.oz - this.origin[1]);
+      gl.bindVertexArray(c.vao);
+      gl.drawElements(gl.TRIANGLES, CHUNK * CHUNK * 6, gl.UNSIGNED_SHORT, 0);
+    }
+    gl.useProgram(this.prog.part.p);
+    this.uni(this.prog.part, { ...common, ...light, ...motion, uEye: this.E });
+    this.drawParts();
+    if (this.glows.count) {
+      gl.useProgram(this.prog.glow.p);
+      this.uni(this.prog.glow, { ...common, uRight: [1, 0, 0], uUp: this.up });
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+      gl.bindVertexArray(this.glowVao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.glows.count);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+    }
+    this.drawClouds(common, L, sway ? time : 0, winScale);
+    gl.bindVertexArray(null);
+  }
+  // The clouds hang over the page rather than the land, so they stay put while the glen moves beneath them.
+  drawClouds(common, L, t, winScale) {
+    const k = ss(0.85, 1, winScale);
+    if (!this.clouds.length || k <= 0) return;
+    const gl = this.gl, pr = this.prog.cloud, { H } = this.size, w = this.win, P = this.puffs, sun = L.sun;
+    const tall = w.h > w.w * 1.1, size = Math.min(Math.max(w.w * (tall ? 0.05 : 0.025), 16), 40) * (0.75 + 0.25 * k);
+    // Each cloud floats well above the glen, so its shadow falls where the sun puts it, clear of the cloud itself.
+    const s = Math.sin(PITCH), c = Math.cos(PITCH), sy = Math.max(sun[1], 0.2), alt = 5 * size;
+    const dx = Math.min(Math.max((-sun[0] / sy) * alt, -1.7 * size), 1.7 * size);
+    const dy = Math.min(Math.max(-(c - (s * sun[2]) / sy) * alt, -2.1 * size), -1.15 * size);
+    gl.useProgram(pr.p);
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.empty);
+    for (const cl of this.clouds) {
+      const z = size * cl.k, fx = tall ? cl.at[0] - 0.08 : cl.at[0], fy = tall ? cl.at[1] * 0.6 : cl.at[1];
+      const cx = w.x + w.w * fx + Math.sin(t * 0.05 + cl.ph) * 0.5 * z, cy = H - (w.y + w.h * fy + 1.2 * z + Math.sin(t * 0.21 + cl.ph) * 0.06 * z);
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      P.fill(0);
+      cl.puffs.forEach(([px, py, pr2, pz], i) => {
+        const r = pr2 * z * (1 + 0.03 * Math.sin(t * 0.35 + i * 1.7 + cl.ph)), x = cx + px * z, y = cy + py * z;
+        P.set([x, y, r, pz * z], i * 4);
+        x0 = Math.min(x0, x - r, x + dx - 2.2 * r); x1 = Math.max(x1, x + r, x + dx + 2.2 * r);
+        y0 = Math.min(y0, y - r * 1.4, y + dy - r); y1 = Math.max(y1, y + r, y + dy + r);
+      });
+      this.uni(pr, {
+        uView: common.uView, uBox: [x0 - 2, y0 - 2, x1 + 2, y1 + 2], uPuff: P, uSoft: 5 / z, uMid: [cx, cy, z], uNight: L.night,
+        uShade: [dx, dy, 0.34 * k * (1 - 0.7 * L.night), k], uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uUp: this.up, uBack: [0, s, c],
+      });
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+  }
+  dispose() {
+    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    this.chunks.clear();
+  }
+}

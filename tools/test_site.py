@@ -57,7 +57,7 @@ class JournalTests(unittest.TestCase):
         self.assertFalse(home.select("[data-note-previous], [data-note-reset]"))
         self.assertEqual(home.select_one("[data-note-position]").get_text(), f"1 of {len(json.loads(home.select_one('#research-notes').string))}")
         self.assertFalse(home.select("h1 a, h1 button"))
-        self.assertEqual(len(home.select("main > section")), 2)
+        self.assertEqual(len(home.select("main > section")), 3)
         self.assertFalse(home.select("svg.line-study, .ideas"))
         self.assertFalse(home.select(".hero-geometry, .hero-field, .editorial-plane, .site-name"))
         self.assertEqual(len(home.select(".gallery-masthead .cover-signature")), 1)
@@ -137,6 +137,28 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(entry.select_one(".archive-art")["href"], f'/futurememo/{row["slug"]}/')
             self.assertEqual(entry.img["src"], row["cover"])
             self.assertEqual(entry.h2.get_text(), row["title"])
+
+    def test_agentfleet_doorway_and_world(self):
+        home = self.pages[OUT / "index.html"]
+        world = self.pages[OUT / "agentfleet" / "index.html"]
+        doorway = home.select_one("main > .doorway")
+        self.assertEqual({a["href"] for a in doorway.select("a")}, {"/agentfleet/"})
+        self.assertEqual(doorway.select_one(".doorway-poster")["loading"], "lazy")
+        self.assertEqual(doorway.select_one(".doorway-poster")["srcset"], world.select_one(".fleet-poster")["srcset"])
+        # Chromium settles a page's @view-transition opt-in when the parser reaches <body>; a stylesheet still in
+        # flight then counts as no opt-in, so both ends of the step declare it inline in the head.
+        for page, sheet in ((home, "gallery-home.css"), (world, "agentfleet/fleet.css")):
+            opt_in = [style.string for style in page.head.select("style") if "@view-transition" in style.string]
+            self.assertEqual(len(opt_in), 1)
+            self.assertIn("navigation: auto", opt_in[0])
+            self.assertIn("@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }", opt_in[0])
+            rules = re.sub(r"/\*.*?\*/", "", (OUT / "assets" / sheet).read_text(), flags=re.S)
+            self.assertNotIn("@view-transition", rules)
+        # With scripting on, a noscript's markup is raw text that display: contents would print on the page.
+        fleet = re.sub(r"/\*.*?\*/", "", (OUT / "assets" / "agentfleet" / "fleet.css").read_text(), flags=re.S)
+        contents = re.findall(r"(@media \(scripting: none\) \{\s*)?[^{}]*noscript[^{}]*\{[^}]*display:\s*contents", fleet)
+        self.assertTrue(contents)
+        self.assertTrue(all(contents))
 
     def test_motion_routes_and_anchors_are_explicit(self):
         home = self.pages[OUT / "index.html"]
@@ -459,7 +481,7 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(len(stamps), len(dated))
             self.assertEqual(stamps, sorted(stamps, reverse=True))
         xml = ET.parse(OUT / "sitemap.xml")
-        self.assertEqual(len(xml.findall("{*}url")), 30)
+        self.assertEqual(len(xml.findall("{*}url")), 31)
         for route in ["home", "member-site-homepage-1", "futurememo/tag", "futurememo/tag/June+2024+Edition", "store/p/buy-me-a-coffee", "store/p/chemex", "store/p/iced-coffee", "store/p/pour-over"]:
             self.assertTrue((OUT / route / "index.html").exists())
         self.assertTrue((OUT / ".nojekyll").exists())
