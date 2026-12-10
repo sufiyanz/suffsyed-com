@@ -181,7 +181,7 @@ def render_doorway(data, size):
     return f'''<section class="doorway" aria-labelledby="doorway-title">
 <a class="doorway-window" href="{PATH}" tabindex="-1" aria-hidden="true">{window}</a>
 <div class="doorway-margin">
-<div class="doorway-heading"><p class="section-context">Elsewhere, at work</p><h2 id="doorway-title">{escape(data["title"])}</h2></div>
+<div class="doorway-heading"><p class="section-context">Elsewhere, at work</p><h2 id="doorway-title">{escape(data["doorwayTitle"])}</h2></div>
 <div class="doorway-copy"><p class="doorway-deck">{escape(data["description"])}</p><p class="doorway-names">{escape(names)}</p></div>
 <a class="text-link reading-action" href="{PATH}">Step into the glen <span aria-hidden="true">↗</span></a>
 </div>

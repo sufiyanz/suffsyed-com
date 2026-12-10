@@ -245,8 +245,8 @@ environment, so it never weighs on the home page or the reader.
   reads `--fleet-feather` so the two stay in step. Leave the mask filter's region
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
 - **The stage never names the project.** Its heading is the live place name
-  (`data-fleet-region`), and "agent(fleet)" stays in the tab title, breadcrumbs,
-  footer and doorway only. Beside the window sit paper tools: full screen (F;
+  (`data-fleet-region`), and "agent(fleet)" stays in the tab title, breadcrumbs
+  and footer only; the home doorway says "Suff’s agents" (`doorwayTitle`). Beside the window sit paper tools: full screen (F;
   the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
   the API is missing, with Escape to leave) and zoom (− and +, `aria-disabled` at
   the limits). Under the heading, ten "Drop in on" slips, one per house (a row to
