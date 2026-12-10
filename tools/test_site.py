@@ -159,6 +159,11 @@ class JournalTests(unittest.TestCase):
         contents = re.findall(r"(@media \(scripting: none\) \{\s*)?[^{}]*noscript[^{}]*\{[^}]*display:\s*contents", fleet)
         self.assertTrue(contents)
         self.assertTrue(all(contents))
+        stage = world.select_one("[data-fleet-stage]")
+        self.assertNotIn("agent(fleet)", stage.get_text())
+        self.assertEqual(stage.select_one("h1")["id"], stage["aria-labelledby"])
+        self.assertEqual(stage.select_one("[data-fleet-full]")["aria-keyshortcuts"], "F")
+        self.assertEqual(sorted(b["data-fleet-zoom"] for b in stage.select("[data-fleet-zoom]")), ["-1", "1"])
 
     def test_motion_routes_and_anchors_are_explicit(self):
         home = self.pages[OUT / "index.html"]

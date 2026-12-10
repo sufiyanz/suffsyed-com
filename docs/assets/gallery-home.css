@@ -106,8 +106,8 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
   padding: 36px var(--page-right) 36px var(--page-left); background: var(--site-ground);
 }
 .library-colophon .cover-role { max-width: 54ch; padding: 0; font: 400 16px/1.5 var(--font-body); }
-/* agent(fleet): a window onto the glen. Nothing of the world loads here; stepping through carries the picture and
-   its name across to the world's own window. (The @view-transition opt-in rides inline in the head.) */
+/* agent(fleet): a window onto the glen. Nothing of the world loads here; stepping through carries the picture across
+   to the world's own window. (The @view-transition opt-in rides inline in the head.) */
 ::view-transition-group(agentfleet-window) { animation-duration: .65s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
 ::view-transition-old(agentfleet-window), ::view-transition-new(agentfleet-window) { height: 100%; object-fit: fill; }
 .doorway {
@@ -120,16 +120,13 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
    fold for Chromium's wide lazy-load margin to fetch the glen on every visit. The picture stays undisplayed, its
    window held open at full size, until the study has its scroll; the doorway then lies far below and ordinary lazy
    loading brings the glen in as a reader nears it. (Not content-visibility: Chromium counts a skipped window pushed
-   down by the study as a layout shift across the whole screen.) Its name is held back too: a page revealed before the
-   script has restored the reader's place would otherwise draw the glen's title down to where the doorway will no
-   longer be. */
+   down by the study as a layout shift across the whole screen.) */
 @media (scripting: enabled) {
   .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-window {
     height: clamp(420px, calc(100svh - 240px), 780px); background: #c9c7a8;
     -webkit-mask: var(--doorway-window) center / 100% 100% no-repeat; mask: var(--doorway-window) center / 100% 100% no-repeat;
   }
   .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-poster { display: none; }
-  .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-heading h2 { view-transition-name: none; }
 }
 .doorway-window { display: block; }
 .doorway-poster {
@@ -144,7 +141,6 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
 .gallery-home .doorway .section-context { margin-bottom: 12px; color: var(--site-muted); }
 .doorway-heading h2 {
   width: fit-content; margin: 0; font: 400 clamp(34px, 3.4vw, 50px)/1 var(--font-editorial); letter-spacing: -.04em; white-space: nowrap;
-  view-transition-name: agentfleet-title;
 }
 .doorway-copy { max-width: 56ch; padding-top: 26px; }
 .doorway-deck { margin: 0; font: 400 16px/1.55 var(--font-body); text-wrap: pretty; }

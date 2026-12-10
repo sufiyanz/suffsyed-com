@@ -21,6 +21,14 @@ OPT_IN = ("<style>@view-transition { navigation: auto; }"
 # Each roster card is set down by hand: its own tilt and a little drop.
 TILTS = ("-1.3deg", ".8deg", "-.5deg", "1.1deg", "-.9deg", ".6deg")
 DROPS = ("0px", "22px", "8px", "30px", "4px", "16px")
+# The quick-visit name slips in the margin lie a little askew, each its own way.
+SLIP_TILTS = ("-1.6deg", "1.1deg", "-.7deg", "1.4deg", "-1.2deg", ".8deg")
+# Line glyphs for the window's own controls, drawn in the ink's stroke (see .fleet-tool svg).
+ICON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">{}</svg>'
+FULL_ICON = ICON.format('<path class="fleet-tool__enter" d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4"/>'
+                        '<path class="fleet-tool__leave" d="M5.5 1.5v4h-4M14.5 5.5h-4v-4M10.5 14.5v-4h4M1.5 10.5h4v4"/>')
+ZOOM_OUT_ICON = ICON.format('<path d="M3 8h10"/>')
+ZOOM_IN_ICON = ICON.format('<path d="M3 8h10M8 3v10"/>')
 
 
 def load_fleet(root):
@@ -82,17 +90,36 @@ def agent_card(index, agent, out):
 </li>'''
 
 
+def visit_slip(index, agent):
+    """A name slip in the margin that takes the visitor straight to that agent."""
+    style = f'--paper:{escape(agent["paper"])};--tilt:{SLIP_TILTS[index % len(SLIP_TILTS)]}'
+    return (f'<li><button class="fleet-slip" type="button" data-fleet-visit="{escape(agent["id"])}" style="{style}">'
+            f'{escape(agent["name"])}<span class="sr-only">, at {escape(agent["place"])}</span></button></li>')
+
+
 def render_agentfleet(data, size, out):
     agents = "".join(agent_card(index, agent, out) for index, agent in enumerate(data["agents"]))
+    slips = "".join(visit_slip(index, agent) for index, agent in enumerate(data["agents"]))
     window = poster(size, SIZES, f'class="fleet-poster" data-fleet-window alt="{escape(data["posterAlt"])}" fetchpriority="high" decoding="async"')
+    # The page never names itself: the heading is wherever the visitor is standing, "The glen" until the world knows.
     return f'''<div class="fleet" data-fleet>
 <section class="fleet-stage" data-fleet-stage aria-labelledby="fleet-title">
 <canvas class="fleet-canvas" data-fleet-canvas tabindex="0" aria-label="The glen. A painting to walk about in." aria-describedby="fleet-how"></canvas>
 {window}<span class="fleet-ring" aria-hidden="true"></span>
 <div class="fleet-tags" data-fleet-tags></div>
+<div class="fleet-tools">
+<button class="fleet-tool fleet-tool--full" type="button" data-fleet-full aria-keyshortcuts="F">{FULL_ICON}<span data-fleet-full-label>Full screen</span><kbd aria-hidden="true">F</kbd></button>
+<div class="fleet-zoom" role="group" aria-label="Zoom">
+<button class="fleet-tool" type="button" data-fleet-zoom="-1" aria-label="Zoom out" aria-keyshortcuts="-">{ZOOM_OUT_ICON}</button>
+<button class="fleet-tool" type="button" data-fleet-zoom="1" aria-label="Zoom in" aria-keyshortcuts="+">{ZOOM_IN_ICON}</button>
+</div>
+</div>
 <div class="fleet-margin">
-<div class="fleet-heading"><h1 id="fleet-title">{escape(data["title"])}</h1><p class="fleet-whereabouts"><span data-fleet-region>The glen</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
-<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys">Walk with the arrow keys or WASD, or click where you’d like to go. Press E to ride, row or say hello.</span><span class="fleet-how__touch">Tap where you’d like to go, or tap a name to say hello.</span></p>
+<div class="fleet-heading"><h1 id="fleet-title" data-fleet-region>The glen</h1><p class="fleet-whereabouts"><span>The glen</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
+<div class="fleet-controls">
+<div class="fleet-visit"><p class="fleet-visit__label" id="fleet-visit-label">Drop in on</p><ul class="fleet-visit__list" aria-labelledby="fleet-visit-label">{slips}</ul></div>
+<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go. Press E to ride, row or say hello, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> or click to walk</span><span><kbd>E</kbd> to ride, row or say hello</span></span></span><span class="fleet-how__touch">Tap where you’d like to go, or tap a name to say hello.</span></p>
+</div>
 <p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead. Everyone is listed below.</p>
 <noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead. Everyone is listed below.</p></noscript>
 <a class="fleet-down" href="#whos-about">Who’s about <span aria-hidden="true">↓</span></a>

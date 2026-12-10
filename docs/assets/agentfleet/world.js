@@ -88,7 +88,10 @@ export class World {
     this.el = {
       stage: $("[data-fleet-stage]") ?? root, canvas: $("[data-fleet-canvas]"), window: $("[data-fleet-window]"), region: $("[data-fleet-region]"),
       time: $("[data-fleet-time]"), hint: $("[data-fleet-hint]"), tags: $("[data-fleet-tags]"), card: $("[data-fleet-card]"), status: $("[data-fleet-status]"),
+      full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"),
     };
+    this.slips = [...root.querySelectorAll("[data-fleet-visit]")];
+    this.zooms = [...root.querySelectorAll("[data-fleet-zoom]")];
     this.roster = readRoster(root);
     this.r = new Renderer(this.el.canvas);
     this.opts = opts;
@@ -107,7 +110,7 @@ export class World {
     this.t = opts.t ?? 0; this.zoomTo = 1;
     this.held = new Set(); this.target = null; this.pointer = null; this.started = false; this.frozen = false;
     this.card = null; this.dismissed = new Set(); this.still = 0; this.nowClock = 0;
-    this.winScale = 1; this.fadeAnim = null;
+    this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
     this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
     this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
     this.hourNow = 12; this.hintClock = 0; this.nowIndex = 0; this.sayTimer = 0; this.offs = [];
@@ -228,7 +231,13 @@ export class World {
     if (T.ride && d < RIDES[T.ride.k]) { this.target = null; this.mount(T.ride); return [0, 0, 0]; }
     if (d < stop) { this.target = null; if (T.agent) this.approach(T.agent); return [0, 0, 0]; }
     // Give up on somewhere that can't be reached.
-    if (d < T.best - 0.05) { T.best = d; T.since = 0; } else if ((T.since += dt) > 1.4) { this.target = null; return [0, 0, 0]; }
+    if (d < T.best - 0.05) { T.best = d; T.since = 0; } else if ((T.since += dt) > 1.4) {
+      // Stuck short of someone (a wall, a fence) but within earshot: they still come over to talk.
+      const a = T.agent && this.agent(T.agent);
+      this.target = null;
+      if (a && a.near < 6) this.openCard(a);
+      return [0, 0, 0];
+    }
     return [dx / d, dz / d, clamp((d - stop) / (P.mode === "walk" ? 1.2 : 3) + 0.15, 0, 1)];
   }
   control(dt) {
@@ -399,6 +408,72 @@ export class World {
     this.target = { x: a.x, z: a.z, stop: 2.3, agent: id, best: Infinity, since: 0 };
     this.started = true;
   }
+  // From a name slip or the roster: walk over to someone in sight, or go to their place first and then up to them.
+  // (Someone whose part of the glen hasn't been laid down yet is, by definition, a long way off.)
+  async visit(id) {
+    if (!this.ready || this.frozen) return;
+    const a = this.agent(id);
+    if (!a || a.near > 16) { if (!(await this.travel(id))) return; }
+    else this.reveal();
+    this.approach(id);
+  }
+  // Bring the glen into view and the keys back to walking.
+  reveal() {
+    if (!this.full) this.el.stage.scrollIntoView({ behavior: this.reduced.matches ? "auto" : "smooth", block: "start" });
+    this.el.canvas.focus({ preventScroll: true });
+  }
+  markHere(id) { for (const b of this.slips) b.classList.toggle("is-here", b.dataset.fleetVisit === id); }
+
+  // ---- the window's own controls ----
+  zoomBy(dir) {
+    this.zoomTo = clamp(this.zoomTo * 1.12 ** dir, ...ZOOM);
+    this.syncZoom();
+  }
+  // At either end of the zoom its button stays focusable but says it can go no further.
+  syncZoom() {
+    for (const b of this.zooms) {
+      const end = +b.dataset.fleetZoom < 0 ? this.zoomTo <= ZOOM[0] * 1.001 : this.zoomTo >= ZOOM[1] * 0.999;
+      if (end) b.setAttribute("aria-disabled", "true");
+      else b.removeAttribute("aria-disabled");
+    }
+  }
+  fullElement() { return document.fullscreenElement ?? document.webkitFullscreenElement ?? null; }
+  // The whole screen if the browser will give it, otherwise the stage laid over the page (an iPhone has no element full screen).
+  async toggleFull() {
+    if (this.fullElement()) {
+      try { await (document.exitFullscreen ?? document.webkitExitFullscreen).call(document); } catch { this.syncFull(); }
+      return;
+    }
+    if (this.full) { this.setFull(null); return; }
+    const s = this.el.stage, ask = s.requestFullscreen ?? s.webkitRequestFullscreen;
+    if (ask && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+      try { await ask.call(s, { navigationUI: "hide" }); return; } catch {}
+    }
+    this.setFull("css");
+  }
+  syncFull() {
+    if (this.fullElement() === this.el.stage) this.setFull("api");
+    else if (this.full === "api") this.setFull(null);
+  }
+  setFull(mode) {
+    if (mode === this.full) return;
+    const was = this.full;
+    this.full = mode;
+    this.root.classList.toggle("is-immersive", !!mode);
+    document.documentElement.classList.toggle("fleet-immersive", mode === "css");
+    if (this.el.fullLabel) this.el.fullLabel.textContent = mode ? "Exit full screen" : "Full screen";
+    // Everything outside the stage sleeps while it fills the screen, so Tab can't wander off behind it.
+    if (mode && !was) {
+      this.inerted = [];
+      for (let n = this.el.stage; n.parentElement && n !== document.body; n = n.parentElement)
+        for (const sib of n.parentElement.children) if (sib !== n && !sib.inert) { sib.inert = true; this.inerted.push(sib); }
+    } else if (!mode) {
+      for (const n of this.inerted ?? []) n.inert = false;
+      this.inerted = null;
+    }
+    this.layout();
+    this.wake();
+  }
 
   // ---- the margins ----
   say(text) {
@@ -433,10 +508,12 @@ export class World {
     box.style.setProperty("--paper", d.paper);
     box.style.setProperty("--tilt", `${((a.id.charCodeAt(0) * 7 + a.id.length * 13) % 9 - 4) * 0.4}deg`);
     box.hidden = false;
+    this.markHere(a.id);
     this.say(`${d.name}, ${d.role.toLowerCase()}. ${d.now[0] ?? ""}`);
   }
   closeCard(dismiss = false) {
     if (dismiss && this.card) this.dismissed.add(this.card);
+    if (this.card) this.markHere(null);
     this.card = null;
     const box = this.el.card;
     if (box && !box.hidden) { box.hidden = true; box.replaceChildren(); }
@@ -498,8 +575,13 @@ export class World {
   // Where the visitor is and what time it is for them.
   place() {
     this.hourNow = this.hour();
-    const name = regionName(this.P.x, this.P.z);
-    if (name !== this.regionName) { this.regionName = name; if (this.el.region) this.el.region.textContent = name; }
+    const name = regionName(this.P.x, this.P.z), el = this.el.region;
+    if (name !== this.regionName) {
+      // Walking into another part of the glen, its name settles into the heading.
+      if (el && this.regionName && !this.reduced.matches) el.animate([{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "0 0" }], { duration: 700, easing: "cubic-bezier(.2, .7, .2, 1)" });
+      this.regionName = name;
+      if (el) el.textContent = name;
+    }
     if (this.el.time) {
       const d = new Date(), h = this.hourNow;
       if (this.opts.hour != null) d.setHours(Math.floor(h), Math.round((h % 1) * 60) % 60, 0, 0);
@@ -515,12 +597,21 @@ export class World {
       if (e.altKey || e.metaKey || e.ctrlKey) return;
       if (KEYS[e.code]) { this.held.add(e.code); this.started = true; e.preventDefault(); }
       else if (e.code === "KeyE" || e.code === "Enter" || e.code === "Space") { if (!e.repeat) this.act(); e.preventDefault(); }
-      else if (e.key === "+" || e.key === "=") this.zoomTo = clamp(this.zoomTo * 1.12, ...ZOOM);
-      else if (e.key === "-" || e.key === "_") this.zoomTo = clamp(this.zoomTo / 1.12, ...ZOOM);
+      else if (e.key === "+" || e.key === "=") this.zoomBy(1);
+      else if (e.key === "-" || e.key === "_") this.zoomBy(-1);
     });
     on(c, "keyup", e => this.held.delete(e.code));
     on(c, "blur", () => this.held.clear());
-    on(this.root, "keydown", e => { if (e.key === "Escape" && this.card) { this.closeCard(true); c.focus({ preventScroll: true }); } });
+    on(this.root, "keydown", e => { if (e.key === "Escape" && this.card) { this.closeCard(true); c.focus({ preventScroll: true }); e.preventDefault(); } });
+    // F opens the glen out to the whole screen from anywhere in it, and Escape brings it back.
+    on(this.el.stage, "keydown", e => {
+      if (e.code !== "KeyF" || e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      this.toggleFull();
+    });
+    on(document, "keydown", e => { if (e.key === "Escape" && this.full === "css" && !e.defaultPrevented) this.setFull(null); });
+    on(document, "fullscreenchange", () => this.syncFull());
+    on(document, "webkitfullscreenchange", () => this.syncFull());
     on(c, "pointerdown", e => {
       if (e.button !== 0) return;
       c.focus({ preventScroll: true });
@@ -538,11 +629,16 @@ export class World {
     });
     on(c, "pointercancel", () => { this.pointer = null; });
     // A pinch on a trackpad arrives as a wheel with ctrl held; an ordinary wheel scrolls the page.
-    on(c, "wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); this.zoomTo = clamp(this.zoomTo * Math.exp(-e.deltaY * 0.01), ...ZOOM); }, { passive: false });
+    on(c, "wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); this.zoomTo = clamp(this.zoomTo * Math.exp(-e.deltaY * 0.01), ...ZOOM); this.syncZoom(); }, { passive: false });
     if (this.el.hint) on(this.el.hint, "click", () => { this.act(); c.focus({ preventScroll: true }); });
+    // The window's own controls. After a click, the keys go back to walking; from the keyboard, focus stays put.
+    const back = e => { if (e.detail) c.focus({ preventScroll: true }); };
+    if (this.el.full) on(this.el.full, "click", e => { this.toggleFull(); back(e); });
+    for (const b of this.zooms) on(b, "click", e => { this.zoomBy(Math.sign(+b.dataset.fleetZoom)); back(e); });
+    for (const b of this.slips) on(b, "click", () => this.visit(b.dataset.fleetVisit));
     for (const b of this.root.querySelectorAll("[data-fleet-go]")) {
       b.hidden = false;
-      on(b, "click", () => this.travel(b.dataset.fleetGo));
+      on(b, "click", () => this.visit(b.dataset.fleetGo));
     }
     on(document, "visibilitychange", () => this.wake());
     this.ro = new ResizeObserver(() => this.layout());
@@ -740,6 +836,7 @@ export class World {
     this.paint(performance.now());
     this.root.classList.add("is-live");
     this.listen();
+    this.syncZoom();
     this.wake();
     return this;
   }
@@ -792,14 +889,18 @@ export class World {
     if (!st || this.frozen || !this.ready) return false;
     this.frozen = true;
     this.closeCard();
-    this.el.stage.scrollIntoView({ behavior: this.reduced.matches ? "auto" : "smooth", block: "start" });
-    this.el.canvas.focus({ preventScroll: true });
+    this.reveal();
     await this.fade(0, 0.45);
     const L = stationLayout(st);
     this.teleport(L.gate[0] + Math.sin(st.yaw) * 2.2, L.gate[1] + Math.cos(st.yaw) * 2.2);
     this.paused = true; this.wake();
     await this.settle();
-    const [x, z] = this.free(this.P.x, this.P.z), who = this.agent(id) ?? st;
+    // Set down a few steps short of them, on the side the gate is, so the last of the way is a short walk up.
+    const near = this.agent(id);
+    let x = this.P.x, z = this.P.z;
+    if (near) { const d = Math.hypot(x - near.x, z - near.z) || 1; x = near.x + ((x - near.x) / d) * 4.4; z = near.z + ((z - near.z) / d) * 4.4; }
+    [x, z] = this.free(x, z);
+    const who = near ?? st;
     this.teleport(x, z, Math.atan2(who.x - x, who.z - z));
     this.cam.bias = 0;
     this.follow(0, true);
@@ -820,7 +921,8 @@ export class World {
       card: this.card, hint: this.hintText, region: this.regionName, chunks: this.built.size, queued: this.queue.length,
       winScale: num(this.winScale), tags: [...this.tagEls.values()].filter(e => !e.hidden).map(e => e.textContent),
       agents: this.life.agents.map(a => [a.id, num(a.near)]), parts: this.merged.counts.reduce((s, n) => s + n, 0),
-      dyn: this.dyn.total, glows: r.glows.count, ppu: num(r.ppuNow), scale: num(r.scale),
+      dyn: this.dyn.total, glows: r.glows.count, ppu: num(r.ppuNow), scale: num(r.scale), zoom: num(this.zoomTo), full: this.full,
+      win: [num(r.win.x), num(r.win.y), num(r.win.w), num(r.win.h)], near: this.near,
     };
   }
   // Run the world on a fixed clock, as if someone were holding keys or had clicked somewhere.
@@ -850,6 +952,7 @@ export class World {
   dispose() {
     this.alive = false;
     this.wake();
+    if (this.full) this.setFull(null);
     for (const off of this.offs) off();
     this.offs = [];
     this.ro?.disconnect(); this.io?.disconnect();
@@ -890,6 +993,8 @@ if (root) {
       ready: true, world: w, state: () => w.state(), sim: (s, o) => w.sim(s, o), act: () => { w.act(); return w.state(); },
       teleport: async (x, z, yaw) => { w.teleport(x, z, yaw); await w.settle(); return w.state(); },
       travel: async id => { w.paused = false; w.wake(); await w.travel(id); return w.state(); }, borrow: k => w.borrow(k) && w.state(),
+      visit: async id => { w.paused = false; w.wake(); await w.visit(id); return w.state(); },
+      full: mode => { w.setFull(mode ?? null); return w.state(); }, zoom: dir => { w.zoomBy(dir); return w.state(); },
       pause: (on = true) => { w.paused = on; w.wake(); },
     };
   }, e => {

@@ -229,6 +229,14 @@ environment, so it never weighs on the home page or the reader.
   that smoothstep, so postcard, painting and doorway dissolve alike. `world.js`
   reads `--fleet-feather` so the two stay in step. Leave the mask filter's region
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
+- **The stage never names the project.** Its heading is the live place name
+  (`data-fleet-region`), and "agent(fleet)" stays in the tab title, breadcrumbs,
+  footer and doorway only. Beside the window sit paper tools: full screen (F;
+  the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
+  the API is missing, with Escape to leave) and zoom (− and +, `aria-disabled` at
+  the limits). Under the heading, "Drop in on" slips travel to an agent from
+  anywhere in the glen: an agent far away is not loaded yet, so `visit()` lands
+  the visitor a few steps from its station before walking up.
 
 The home page carries the world only as a painted doorway (`render_doorway` in
 `tools/agentfleet.py`) with no script of its own, and every footer links to it.
@@ -239,9 +247,10 @@ the picture is not fetched on every visit and nothing moves when it arrives. The
 hold is deliberately not `content-visibility: hidden`: Chromium reports a skipped
 subtree that moves as a full-impact layout shift (a phantom CLS of 0.55 on home).
 
-Stepping through is a cross-document view transition: the doorway's window and
-title carry across to the world's own (`agentfleet-window`, `agentfleet-title`),
-and Back carries them home. Both pages opt in with an inline `<style>` in the head
+Stepping through is a cross-document view transition: the doorway's window
+carries across to the world's own (`agentfleet-window`), and Back carries it
+home. The world's heading is a place name, not the doorway's title, so the two
+no longer morph into each other. Both pages opt in with an inline `<style>` in the head
 (`OPT_IN` in `tools/agentfleet.py`), never from `gallery-home.css` or `fleet.css`.
 Chromium settles a page's `@view-transition` opt-in when the parser inserts
 `<body>` and resolves the transition before its next style update, so an opt-in
