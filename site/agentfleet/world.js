@@ -139,7 +139,8 @@ export class World {
   footing(mode, x, z) {
     const deck = this.deck(x, z);
     if (mode === "boat") {
-      if (deck != null || this.at(x, z).W > -0.9) return null;
+      const g = this.at(x, z);
+      if (deck != null || g.W > -0.9 || g.sea < 1) return null;
       for (let k = 0; k < 4; k++) if (this.deck(x + Math.sin(k * PI / 2) * 1.1, z + Math.cos(k * PI / 2) * 1.1) != null) return null;
       return WATER_Y;
     }
@@ -318,7 +319,7 @@ export class World {
       const x = P.x + mx, z = P.z + mz;
       let y = this.footing(P.mode, x, z);
       // Somewhere they shouldn't be (a teleport, a lost bridge): let them make for safer ground.
-      if (y == null && lost) { const W = this.at(x, z).W; if (P.mode === "boat" ? W < wet : W > wet) y = P.mode === "boat" ? WATER_Y : this.ground(x, z); }
+      if (y == null && lost) { const g = this.at(x, z), W = g.W; if (P.mode === "boat" ? W < wet && g.sea > 1 : W > wet) y = P.mode === "boat" ? WATER_Y : this.ground(x, z); }
       if (y == null) continue;
       const d = this.depth(x, z, r);
       if (d > 1e-3 && d > here - 1e-4) continue;

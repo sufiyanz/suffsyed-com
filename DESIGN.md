@@ -200,7 +200,7 @@ unavailable program and asset recovery.
 `/agentfleet/` is a walkable, endless Scottish glen in the clean, grainy painted
 style of the approved concept, where the author's agents go about their work.
 They live in ten houses, one per kind of work, each a place in the British
-countryside: Strategy & Market Intel keeps the Observatory on the Moor, Executive
+countryside: Strategy & Market Intel keeps the Observatory on the Headland, Executive
 Narrative the Manor House Library, Prototype Forge the Village Smithy, People &
 Org the Tea Room on the green, the future(memo) Newsroom the Printing House by
 the canal, Frontier Watch the Lighthouse, Creative Studio the Painter's Cottage,
@@ -226,6 +226,16 @@ environment, so it never weighs on the home page or the reader.
   `style.work` picks the pose `person()` draws live with its prop: telescope,
   hammer, pour, water, paint, ledger, speak, net, read, point, sort, camera,
   crook or plane.
+- **Each house is its own landscape**, rebuilt one at a time so no two share a
+  silhouette; the circular dry-stone dyke is the default, not the rule. The
+  observatory stands on an open headland (its `SEA` discs and `st.sea` in `land.js`, `headland()`
+  in `models.js`): no dyke, heath running to banded sandstone cliffs that drop
+  `CLIFF` to a turquoise sea, a rope fence and bench along the lip, sea stacks with
+  gulls, fallen boulders and a moored coble. `seaDist` is a smooth union of discs
+  with noise damped offshore so no islets form; `heightAt` drops the land over
+  `0 > sea > -CLIFF`, so walkers stop at the lip and boats stay below it. The
+  shader keys the waterline, strata and lace foam off the smooth sea field, never
+  the grid height, which would print the 1 m grid as steps.
 - **Fallbacks**: without WebGL2 or JavaScript the poster stays as a postcard and
   the roster below lists everyone. The no-JS note's `<noscript>` joins the margin
   grid (`display: contents`) only under `@media (scripting: none)`: with scripting

@@ -3,8 +3,11 @@ export const CHUNK = 32;
 export const LANE = 112;
 export const LANE_HALF = 1.15;
 export const WATER_Y = -0.12;
+// The sea lies well below the burns and lochs, at the foot of the cliffs.
+export const SEA_Y = -4.6;
+export const CLIFF = 4.2;
 export const FIELD_CELL = 22;
-export const VERT_FLOATS = 15;
+export const VERT_FLOATS = 16;
 export const OFF = 1048576;
 export const PALETTE = ["#9cc25a", "#a9c65c", "#86b054", "#95bb62", "#b4c95c", "#8db65e", "#cfc35a", "#d8c67c", "#a3c258"];
 
@@ -140,16 +143,40 @@ export const STATIONS = [];
 export const FORCED_LOCHS = [];
 // Straight-sided basins, as capsules: { x0, z0, x1, z1, r }.
 export const CANALS = [];
+// The observatory's sea fills the block below its crossroads: discs melted together, with a ragged shore.
+export const SEA = { discs: [], box: null };
 let headland = null;
 function canalDist(c, x, z) {
   const dx = c.x1 - c.x0, dz = c.z1 - c.z0, t = clamp(((x - c.x0) * dx + (z - c.z0) * dz) / (dx * dx + dz * dz), 0, 1);
   return Math.hypot(x - c.x0 - dx * t, z - c.z0 - dz * t) - c.r;
 }
+// Signed distance to the sea's edge, positive on land; it never comes within 13 of a lane.
+function seaDist(x, z, lane) {
+  const b = SEA.box;
+  if (!b || x < b[0] || x > b[2] || z < b[1] || z > b[3]) return 99;
+  let d = Infinity;
+  for (const c of SEA.discs) {
+    const e = Math.hypot(x - c.x, z - c.z) - c.r, k = 12, m = Math.max(k - Math.abs(d - e), 0) / k;
+    d = Math.min(d, e) - m * m * k * 0.25;
+  }
+  // A ragged shore, calming further out so no stray islets rise mid-bay.
+  const n = (fbm(x / 17 + 2.3, z / 17 - 6.1, 3, 91) - 0.5) * 11 + (vnoise(x / 4.2, z / 4.2, 93) - 0.5) * 2.6;
+  d += n * (1 - smoothstep(6, 18, -d));
+  return Math.max(d, 13 - lane);
+}
+// The land rises toward the sea, and highest on the observatory's headland.
+function coastLift(x, z, S) {
+  if (S > 60) return 0;
+  const o = SEA.home, near = o ? 1 - smoothstep(18, 52, Math.hypot(x - o[0], z - o[1])) : 0;
+  return (2.3 + 1.5 * near) * (1 - smoothstep(8, 48, Math.max(S, 0)));
+}
+const coastHeath = S => 0.78 * (1 - smoothstep(12, 40, S));
 for (const [id, i, j] of STATION_DEFS) {
   const c = crossing(i, j);
   const far = id === "lighthouse" ? 20 : 13;
   let bestQ = null, bestScore = -Infinity;
-  for (const q of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+  // The observatory always takes the corner that opens onto the sea.
+  for (const q of id === "observatory" ? [[1, 1]] : [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
     let score = Infinity;
     for (let k = 0; k < 9; k++) {
       const a = (k / 8) * Math.PI * 2, r = k ? 16 : 0, x = c[0] + q[0] * far + Math.cos(a) * r, z = c[1] + q[1] * far + Math.sin(a) * r;
@@ -181,7 +208,16 @@ for (const [id, i, j] of STATION_DEFS) {
     st.canal = { x0: mx - uz * half, z0: mz + ux * half, x1: mx + uz * half, z1: mz - ux * half, r: 2.6, ux, uz };
     CANALS.push(st.canal);
   }
+  // The observatory stands on a headland, with the open sea below it to the south and east.
+  if (id === "observatory") {
+    SEA.discs.push(...[[56, 47, 44], [33, 33, 15], [46, 9, 15], [13, 21, 13], [22, 3, 10]].map(([dx, dz, r]) => ({ x: x + dx, z: z + dz, r })));
+    SEA.box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const d of SEA.discs) SEA.box = [Math.min(SEA.box[0], d.x - d.r - 70), Math.min(SEA.box[1], d.z - d.r - 70), Math.max(SEA.box[2], d.x + d.r + 70), Math.max(SEA.box[3], d.z + d.r + 70)];
+    SEA.home = [x, z];
+    st.sea = [x + 22, z + 19];
+  }
 }
+for (const st of STATIONS) st.h = Math.max(landHeight(st.x, st.z) + coastLift(st.x, st.z, seaDist(st.x, st.z, laneDist(st.x, st.z))), 0.5);
 export const stationById = id => STATIONS.find(s => s.id === id);
 function nearestStation(x, z) {
   let best = null, bd = Infinity;
@@ -203,7 +239,7 @@ function pondAt(i, j) {
   if ((h & 0xff) < 190) {
     const x = (i + 0.15 + (((h >>> 8) & 0xff) / 255) * 0.7) * POND, z = (j + 0.15 + (((h >>> 16) & 0xff) / 255) * 0.7) * POND;
     const r = 3.4 + ((h >>> 24) / 255) * 2.4;
-    let ok = laneDist(x, z) > r + LANE_HALF + 6 && highMask(x, z) < 0.3 && riverDist(x, z) > r + 7 && lochDist(x, z) > r + 7;
+    let ok = laneDist(x, z) > r + LANE_HALF + 6 && highMask(x, z) < 0.3 && riverDist(x, z) > r + 7 && lochDist(x, z) > r + 7 && seaDist(x, z, laneDist(x, z)) > r + 30;
     for (const st of STATIONS) {
       const d = Math.hypot(x - st.x, z - st.z), off = Math.atan2(x - st.x, z - st.z) - st.yaw;
       if (d < r + 17 || (d < 48 && Math.cos(off) > 0.6)) ok = false;
@@ -246,6 +282,9 @@ function water(x, z, F, gx, gz, L, lx, lz, sv, sh) {
   // A burn that runs along a lane slips underground rather than flooding it.
   const along = smoothstep(0.8, 0.97, Math.abs(sv) < Math.abs(sh) ? Math.abs(fz) : Math.abs(fx));
   rw -= along * Math.max(0, LANE_HALF + rw + 4 - lane);
+  // Near the sea a burn sinks into the turf well short of the cliffs.
+  const S = seaDist(x, z, lane);
+  if (S < 26) rw -= (1 - smoothstep(10, 26, S)) * (rw + 12);
   let wl = Math.max((0.7 - L) / Math.max(Math.hypot(lx, lz), 0.0015), LANE_HALF + 7 - lane);
   for (const st of STATIONS) {
     const d = Math.hypot(x - st.x, z - st.z);
@@ -265,16 +304,24 @@ function water(x, z, F, gx, gz, L, lx, lz, sv, sh) {
   wl = Math.min(wl, Math.max(pondDist(x, z), LANE_HALF + 4 - lane));
   if (headland) wl = Math.max(wl, headland.r - Math.hypot(x - headland.x, z - headland.z));
   const W = Math.min(Math.abs(rs) - rw, wl);
-  return { rs, rw, wl, W, fx, fz, lane };
+  return { rs, rw, wl, W, fx, fz, lane, S };
 }
-function heightAt(x, z, W) {
-  let h = landHeight(x, z);
+// W is the inland water's distance (burns, lochs, ponds); S the sea's, whose cliffs drop from the land to SEA_Y.
+function heightAt(x, z, W, S) {
+  let h = landHeight(x, z) + coastLift(x, z, S);
   const [st, d] = nearestStation(x, z);
   if (d < 30) h = lerp(st.h, h, smoothstep(13, 26, d));
-  return lerp(WATER_Y + 0.22 * smoothstep(-0.6, 0.6, W), h, smoothstep(0, 12, W));
+  h = lerp(WATER_Y + 0.22 * smoothstep(-0.6, 0.6, W), h, smoothstep(0, 12, W));
+  if (S >= 0) return h;
+  if (S <= -CLIFF) return SEA_Y;
+  // A shelf of fallen rock at the foot, then the face, rounding over at the turf.
+  const t = (S + CLIFF) / CLIFF, rough = (vnoise(x / 1.6, z / 1.6, 95) - 0.5) * 1.4 * t * (1 - t) * 4;
+  return lerp(SEA_Y, h, 0.1 * smoothstep(0, 0.3, t) + 0.9 * smoothstep(0.18, 0.97, t)) + rough;
 }
 function yardAt(x, z) {
-  const [, d] = nearestStation(x, z);
+  const [st, d] = nearestStation(x, z);
+  // Out on the headland the worn ground has no neat edge.
+  if (st.id === "observatory") return 1 - smoothstep(8.8, 12.2, d + (vnoise(x / 4.5, z / 4.5, 97) - 0.5) * 5);
   return 1 - smoothstep(10.6, 12.6, d);
 }
 
@@ -284,8 +331,10 @@ export function sample(x, z) {
   const F = riverF(x, z), gx = (riverF(x + 1, z) - riverF(x - 1, z)) / 2, gz = (riverF(x, z + 1) - riverF(x, z - 1)) / 2;
   const L = lochL(x, z), lx = (lochL(x + 1, z) - lochL(x - 1, z)) / 2, lz = (lochL(x, z + 1) - lochL(x, z - 1)) / 2;
   const w = water(x, z, F, gx, gz, L, lx, lz, sv, sh);
-  return { h: heightAt(x, z, w.W), W: w.W, Wr: Math.abs(w.rs) - w.rw, Wl: w.wl, lane, sv, sh, yard: yardAt(x, z), high: highMask(x, z) };
+  return { h: heightAt(x, z, w.W, w.S), W: Math.min(w.W, w.S), Wr: Math.abs(w.rs) - w.rw, Wl: w.wl, lane, sv, sh, yard: yardAt(x, z), high: Math.max(highMask(x, z), coastHeath(w.S)), sea: w.S };
 }
+// The height of open water here: the sea or the inland level.
+export const waterY = (x, z) => (seaDist(x, z, laneDist(x, z)) < 0 ? SEA_Y : WATER_Y);
 
 // Fields: warped Voronoi patches. The terrain shader repeats this arithmetic exactly.
 const warpX = (x, z) => x + 5 * Math.sin(z * 0.07 + 2 * Math.sin(x * 0.031));
@@ -317,7 +366,7 @@ export function field(x, z) {
 
 // Chunks: a 33 x 33 vertex grid, plus aprons for normals and river gradients.
 const N = CHUNK + 1, M = N + 2, G = M + 2;
-const KEYS = ["h", "W", "Wr", "Wl", "lane", "yard", "high"];
+const KEYS = ["h", "W", "Wr", "Wl", "lane", "yard", "high", "sea"];
 export class Grid {
   constructor(ox, oz) {
     this.ox = ox; this.oz = oz;
@@ -348,7 +397,7 @@ export function buildChunk(cx, cz) {
     const x = ox + i - 1, z = oz + j - 1, g = (j + 1) * G + (i + 1);
     const sv = vLane(x, z), sh = hLane(x, z);
     const w = water(x, z, F[g], (F[g + 1] - F[g - 1]) / 2, (F[g + G] - F[g - G]) / 2, L[g], (L[g + 1] - L[g - 1]) / 2, (L[g + G] - L[g - G]) / 2, sv, sh);
-    H[j * M + i] = heightAt(x, z, w.W);
+    H[j * M + i] = heightAt(x, z, w.W, w.S);
     w.sv = sv; w.sh = sh;
     info[j * M + i] = w;
   }
@@ -357,14 +406,14 @@ export function buildChunk(cx, cz) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = (j + 1) * M + (i + 1), o = (j * N + i) * VERT_FLOATS, x = ox + i, z = oz + j, w = info[k];
     const nx = H[k - 1] - H[k + 1], nz = H[k - M] - H[k + M], nl = Math.hypot(nx, 2, nz);
-    const high = highMask(x, z), yard = yardAt(x, z);
+    const high = Math.max(highMask(x, z), coastHeath(w.S)), yard = yardAt(x, z);
     verts[o] = i; verts[o + 1] = H[k]; verts[o + 2] = j;
     verts[o + 3] = nx / nl; verts[o + 4] = 2 / nl; verts[o + 5] = nz / nl;
     verts[o + 6] = clamp(w.rs, -60, 60); verts[o + 7] = clamp(w.sv, -60, 60); verts[o + 8] = clamp(w.sh, -60, 60); verts[o + 9] = high;
-    verts[o + 10] = w.rw; verts[o + 11] = clamp(w.wl, -60, 60); verts[o + 12] = w.fx; verts[o + 13] = w.fz; verts[o + 14] = yard;
+    verts[o + 10] = w.rw; verts[o + 11] = clamp(w.wl, -60, 60); verts[o + 12] = w.fx; verts[o + 13] = w.fz; verts[o + 14] = yard; verts[o + 15] = clamp(w.S, -60, 60);
     const g = j * N + i;
-    grid.h[g] = H[k]; grid.W[g] = w.W; grid.Wr[g] = Math.abs(w.rs) - w.rw; grid.Wl[g] = w.wl;
-    grid.lane[g] = w.lane; grid.yard[g] = yard; grid.high[g] = high;
+    grid.h[g] = H[k]; grid.W[g] = Math.min(w.W, w.S); grid.Wr[g] = Math.abs(w.rs) - w.rw; grid.Wl[g] = w.wl;
+    grid.lane[g] = w.lane; grid.yard[g] = yard; grid.high[g] = high; grid.sea[g] = w.S;
   }
   return { cx, cz, ox, oz, verts, grid };
 }
@@ -406,7 +455,7 @@ function bridgesFor(out, ox, oz) {
 const HERDS = {
   garden: [["sheep", 6], ["cow", 3]], manor: [["sheep", 5], ["cow", 2]], lighthouse: [["sheep", 5], ["pony", 2]],
   smithy: [["cow", 3], ["pony", 2]], press: [["cow", 3], ["sheep", 5]], estate: [["sheep", 7], ["sheep", 5]],
-  observatory: [["cow", 3], ["pony", 2]], tearoom: [["sheep", 5], ["cow", 2]], painter: [["sheep", 6], ["pony", 2]], curio: [["sheep", 5], ["cow", 2]],
+  observatory: [["sheep", 5], ["pony", 2]], tearoom: [["sheep", 5], ["cow", 2]], painter: [["sheep", 6], ["pony", 2]], curio: [["sheep", 5], ["cow", 2]],
 };
 // How far a point lies from the flagstone path that runs from a station out to its crossroads.
 function pathDist(st, x, z) {
@@ -482,13 +531,18 @@ export function chunkContent(chunk) {
     const x0 = ox + 6 + r() * 20, z0 = oz + 6 + r() * 20, n = 4 + Math.floor(r() * 5);
     for (let k = 0; k < n; k++) {
       const a = r() * 6.28, d = 1.5 + r() * 5, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, v = r();
-      if (inside(x, z) && ok(x, z)) out.push({ k: v < 0.06 ? "blossom" : s.high > 0.4 ? "pine" : "tree", x, z, s: 0.8 + r() * 0.5, yaw: r() * 6.28, v });
+      if (inside(x, z) && ok(x, z) && s.sea > 34) out.push({ k: v < 0.06 ? "blossom" : s.high > 0.4 ? "pine" : "tree", x, z, s: 0.8 + r() * 0.5, yaw: r() * 6.28, v });
     }
   }
   for (let k = 0; k < 14; k++) {
     const x = ox + r() * CHUNK, z = oz + r() * CHUNK, roll = r(), v = r();
     if (!ok(x, z)) continue;
-    if (s.high > 0.45 && roll < 0.45) out.push({ k: "pine", x, z, s: 0.8 + v * 0.5, yaw: v * 6.28, v });
+    // The sea wind keeps the cliff tops to gorse, heather and bare rock.
+    if (s.sea < 34) {
+      if (roll < 0.3) out.push({ k: "gorse", x, z, s: 0.6 + v * 0.5, yaw: v * 6.28, v });
+      else if (roll < 0.62) out.push({ k: "heath", x, z, v });
+      else if (roll < 0.74) out.push({ k: "rock", x, z, s: 0.5 + v * 0.8, yaw: v * 6.28, v });
+    } else if (s.high > 0.45 && roll < 0.45) out.push({ k: "pine", x, z, s: 0.8 + v * 0.5, yaw: v * 6.28, v });
     else if ((s.high > 0.2 && roll < 0.6) || roll < 0.1) out.push({ k: "gorse", x, z, s: 0.7 + v * 0.6, yaw: v * 6.28, v });
     else if (s.high > 0.5 && roll < 0.75) out.push({ k: "rock", x, z, s: 0.6 + v, yaw: v * 6.28, v });
   }
@@ -548,8 +602,23 @@ export function chunkContent(chunk) {
   }
   for (let k = 0; k < 10; k++) {
     const x = ox + r() * CHUNK, z = oz + r() * CHUNK, g = at(x, z);
-    if (g && g.W < -0.8 && pondDist(x, z) > 3) {
+    if (g && g.W < -0.8 && g.sea > 1 && pondDist(x, z) > 3) {
       if (r() < 0.45) for (let d = 0, n = 2 + Math.floor(r() * 3); d < n; d++) out.push({ k: "duck", x: x + (r() - 0.5) * 2, z: z + (r() - 0.5) * 2, yaw: r() * 6.28, home: [x, z], v: r() });
+      break;
+    }
+  }
+  // Sandstone fallen from the cliffs lies along the foot, half in the surf; only where a real face rises.
+  const e = {}, seaAt = (x, z) => grid.at(x, z, e)?.sea ?? NaN;
+  for (let k = 0; k < 90; k++) {
+    const x = ox + r() * CHUNK, z = oz + r() * CHUNK, g = at(x, z), sc = 0.45 + r() * 0.8, yaw = r() * 6.28, v = r();
+    if (!g || !(g.sea < 0.6 - CLIFF && g.sea > -1.4 - CLIFF)) continue;
+    if (Math.hypot(seaAt(x + 1, z) - seaAt(x - 1, z), seaAt(x, z + 1) - seaAt(x, z - 1)) > 1.3) out.push({ k: "skerry", x, z, s: sc, yaw, v });
+  }
+  // Now and then a fishing coble rides at anchor off the cliffs.
+  for (let k = 0; k < 6; k++) {
+    const x = ox + 4 + r() * 24, z = oz + 4 + r() * 24, g = at(x, z);
+    if (g && g.sea < -12 && g.sea > -40) {
+      if (r() < 0.35) out.push({ k: "coble", x, z, yaw: r() * 6.28, v: r() });
       break;
     }
   }

@@ -1,5 +1,5 @@
 // The painted window: a small WebGL2 renderer for the endless glen.
-import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS } from "./land.js";
+import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF } from "./land.js";
 
 export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6 };
 export const MESHES = 7;
@@ -189,19 +189,19 @@ vec3 lamps(vec3 P) {
 `;
 const TERRAIN_VS = HEAD + COMMON + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
-layout(location=2) in vec4 aA; layout(location=3) in vec4 aB; layout(location=4) in float aYard;
+layout(location=2) in vec4 aA; layout(location=3) in vec4 aB; layout(location=4) in vec2 aYS;
 uniform vec2 uChunk, uOrigin;
-out vec3 vP, vN; out vec2 vW; out vec4 vA, vB; out float vYard;
+out vec3 vP, vN; out vec2 vW, vYS; out vec4 vA, vB;
 void main() {
   vP = vec3(aPos.x + uChunk.x, aPos.y, aPos.z + uChunk.y);
-  vW = vP.xz + uOrigin; vN = aNrm; vA = aA; vB = aB; vYard = aYard;
+  vW = vP.xz + uOrigin; vN = aNrm; vA = aA; vB = aB; vYS = aYS;
   gl_Position = uVP * vec4(vP, 1);
 }`;
 const TERRAIN_FS = HEAD_FS + COMMON + LIGHT + `
-in vec3 vP, vN; in vec2 vW; in vec4 vA, vB; in float vYard;
+in vec3 vP, vN; in vec2 vW, vYS; in vec4 vA, vB;
 out vec4 o;
 const vec3 PAL[9] = vec3[9](${PALETTE.map(h => `vec3(${hex(h)})`).join(",")});
-const float LANE_HALF = ${LANE_HALF.toFixed(3)};
+const float LANE_HALF = ${LANE_HALF.toFixed(3)}, SEA_Y = ${SEA_Y.toFixed(3)}, CLIFF = ${CLIFF.toFixed(3)};
 // Mirrors field() in land.js exactly: warped Voronoi fields with hedge, wall or open borders.
 void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
   vec2 p = vec2(w.x + 5. * sin(w.y * .07 + 2. * sin(w.x * .031)), w.y + 5. * sin(w.x * .06 - 2. * sin(w.y * .027))) / 22.;
@@ -234,6 +234,8 @@ void main() {
   // Interpolated fields jump where the nearest lane or burn changes; such texels are treated as far away.
   float lane = min(fwidth(vA.y) > jump ? 99. : abs(vA.y), fwidth(vA.z) > jump ? 99. : abs(vA.z));
   float wr = fwidth(vA.x) > jump ? 99. : abs(vA.x) - vB.x, W = min(wr, vB.y), high = vA.w;
+  // The observatory's sea: S is the distance to its edge, positive on land; the coast is the short turf above it.
+  float S = vYS.y, coast = 1. - smoothstep(14., 40., S), edge = 1. - smoothstep(2., 16., S);
   vec3 N = normalize(vN);
   float border; int type; uint id; vec2 dir;
   field(w, border, type, id, dir);
@@ -257,10 +259,20 @@ void main() {
   }
   vec3 moor = mix(vec3(.71, .67, .43), vec3(.63, .51, .6), smoothstep(.4, .68, vnoise(w * .07, 28u)));
   g = mix(g, moor * (.92 + .14 * vnoise(w * .8, 29u)), smoothstep(.3, .7, high));
+  vec3 turf = vec3(.6, .7, .4) * (.93 + .12 * vnoise(w * 1.1, 44u));
+  g = mix(g, turf, edge * .75);
+  if (S < 9.) {
+    vec2 tc = floor(w / .45);
+    if (hashf(tc, 45u) < .16 * (1. - smoothstep(2., 9., S))) {
+      vec2 to = (tc + .25 + .5 * vec2(hashf(tc, 46u), hashf(tc, 47u))) * .45;
+      g = mix(g, vec3(.93, .62, .72), (1. - smoothstep(.06 - px * .7, .06 + px * .7, distance(w, to))) * .9);
+    }
+  }
   float lw = LANE_HALF + .22 * (vnoise(w * .5, 30u) - .5) * 2.;
   g = mix(g, g * vec3(1.05, 1.04, .9), (1. - smoothstep(lw, lw + 1.4, lane)) * .6);
-  float yd = smoothstep(.4, .6, vYard + (vnoise(w * .6, 31u) - .5) * .14);
-  vec3 lawn = vec3(.7, .78, .38) * (.96 + .05 * vnoise(w * 1.3, 32u)) * (.985 + .03 * step(.5, fract(w.x / 2.2)));
+  float yd = smoothstep(.4, .6, vYS.x + (vnoise(w * .6, 31u) - .5) * .14);
+  vec3 lawn = vec3(.7, .78, .38) * (.96 + .05 * vnoise(w * 1.3, 32u)) * (.985 + .03 * step(.5, fract(w.x / 2.2)) * (1. - coast));
+  lawn = mix(lawn, turf * vec3(1.04, 1.02, .96), coast);
   g = mix(g, lawn, yd);
   // Hedges and dry-stone walls along field borders, with gaps for lanes and burns.
   float allow = smoothstep(lw + .2, lw + .8, lane) * smoothstep(.3, .9, W) * (1. - yd) * (1. - smoothstep(.45, .62, high));
@@ -292,7 +304,38 @@ void main() {
     wc = mix(wc, vec3(.6, .82, .93), (1. - smoothstep(0., .35, depth)) * .6);
     g = mix(g, wc, wet); N = normalize(mix(N, vec3(0, 1, 0), wet));
   }
-  float sh = max(shade(vP, .3, false), strip * .8 * (1. - wet));
+  float sea = 0.;
+  if (S < 1.) {
+    // Banded sandstone cliffs under a ragged turf lip, darkening to a wet foot.
+    float hy = vP.y - SEA_Y, lip = 1. - smoothstep(-.2, .5, S + (vnoise(w * 1.3, 48u) - .5) * .7);
+    // Strata dip gently and wander; joints run down the face; weed blackens the tide line.
+    float bh = hy + dot(w, vec2(.05, -.03)) + (vnoise(w * .18, 49u) - .5) * 1.6;
+    float band = fract(bh / 1.25), soft = smoothstep(.0, .12, band) * (1. - smoothstep(.55, .7, band));
+    vec3 rock = mix(vec3(.7, .57, .47), vec3(.82, .71, .58), smoothstep(.3, .7, vnoise(vec2(bh * .9, dot(w, vec2(.6, .8)) * .25), 50u)));
+    rock *= .93 + .07 * soft;
+    float joint = smoothstep(.78, .9, vnoise(vec2(dot(w, vec2(.8, -.6)) * 1.1, bh * .15), 56u));
+    rock *= 1. - .14 * joint * smoothstep(.6, 2., hy);
+    rock = mix(rock, vec3(.36, .35, .3), (1. - smoothstep(.3, 1.6, hy)) * .85);
+    g = mix(g, rock, lip);
+    // The sea: turquoise under the cliffs, deep further out, swell rolling in and foam at the foot.
+    // The waterline follows the smooth shore distance, not the stepped mesh.
+    sea = 1. - smoothstep(-CLIFF - .2, -CLIFF + .2, S + (vnoise(w * .9, 57u) - .5) * .35);
+    if (sea > 0.) {
+      float d = max(-S - CLIFF, 0.);
+      vec3 sc = mix(vec3(.4, .76, .76), vec3(.15, .42, .58), smoothstep(1., 24., d));
+      sc *= .97 + .06 * vnoise(w * .3 + uTime * vec2(.02, .05), 51u);
+      float crest = sin(d * 1.1 - uTime * 1.1 + vnoise(w * .05, 52u) * 5.);
+      float brk = smoothstep(.4, .7, vnoise(w * vec2(.16, .3) - uTime * .04, 53u)) * (1. - smoothstep(5., 22., d));
+      sc = mix(sc, vec3(.78, .92, .91), smoothstep(.94, .995, crest) * brk * .4);
+      // Foam: a thin bright line at the rocks and lace drawn back off it with each surge.
+      float surge = .5 + .5 * sin(uTime * 1.2 + vnoise(w * .2, 54u) * 6.);
+      float lace = smoothstep(.45, .75, vnoise(w * 1.7 + vec2(uTime * .15, -uTime * .1), 55u) * .6 + vnoise(w * vec2(4.1, 2.3) - uTime * .2, 58u) * .4);
+      float foam = (1. - smoothstep(.05, .45, d)) * .8 + (1. - smoothstep(.3, .9 + 1.4 * surge, d)) * lace * .6;
+      sc = mix(sc, vec3(.96, .97, .94), clamp(foam, 0., 1.) * .85 * (1. - .5 * uNight));
+      g = mix(g, sc, sea); N = normalize(mix(N, vec3(0, 1, 0), sea));
+    }
+  }
+  float sh = max(shade(vP, .3, false), strip * .8 * (1. - max(wet, sea)));
   float diff = clamp((dot(N, uSun) + .25) / 1.25, 0., 1.);
   vec3 col = g * (uAmb + uSunCol * diff * (1. - .65 * sh)) * mix(vec3(1), vec3(.88, .94, 1.06), sh * .6);
   col += g * lamps(vP);
@@ -581,7 +624,7 @@ export class Renderer {
     gl.bindVertexArray(c.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, c.buf); gl.bufferData(gl.ARRAY_BUFFER, c.verts, gl.STATIC_DRAW);
     const S = VERT_FLOATS * 4;
-    [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 4, 40], [4, 1, 56]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, S, off); });
+    [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 4, 40], [4, 2, 56]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, S, off); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.gridIndex);
     gl.bindVertexArray(null);
   }

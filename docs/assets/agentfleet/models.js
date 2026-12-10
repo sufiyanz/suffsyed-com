@@ -1,6 +1,6 @@
 // Everything that stands on the glen, built from seven instanced shapes.
 import { MESH, MAT, MESHES, PART_FLOATS, GLOW_FLOATS } from "./render.js";
-import { sample, laneDist, chunkContent, FORCED_LOCHS, LANE_HALF, WATER_Y, CHUNK, rng, hash3 } from "./land.js";
+import { sample, laneDist, chunkContent, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3 } from "./land.js";
 
 const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS } = MESH;
 const { MATTE, LEAF, WOOL, STONE, GLOW, PUFF } = MAT;
@@ -29,7 +29,7 @@ const K = {
   brass: C("#b8913a"), copper: C("#b87333"), honey: C("#d9b77a"), thatch: C("#cfae6a"), verdigris: C("#7fa89a"),
   oxblood: C("#6b3a2a"), navy: C("#2f3b4c"), soil: C("#6b4a32"), gold: C("#c9a24a"), iron: C("#3d3b3a"),
   coal: C("#ff8a3d"), ember: C("#ff6a2a"), cloth: C("#f3ecdc"), check: C("#b24b4b"), tea: C("#a0612e"), coffee: C("#5a3a22"),
-  water: C("#bcd7e6"), bug: C("#e8f58a"), sage: C("#7a8f6a"), cream: C("#efe6cf"),
+  water: C("#bcd7e6"), bug: C("#e8f58a"), sage: C("#7a8f6a"), cream: C("#efe6cf"), rope: C("#cdb98f"), sandstone: C("#b9997c"), turf: C("#8fae5c"),
 };
 const HEATHER = ["#9c6b9e", "#b07aa8", "#8a5c8c"].map(C);
 const LEAVES = ["#5f9e3a", "#6aa646", "#58933a", "#73ad4c"].map(C);
@@ -870,6 +870,86 @@ function shopWindow(p, x, y, z, w, h, col) {
 }
 
 
+// The observatory's cliff top: where the edge lies in each direction from the tower, out to `far`.
+function cliffEdge(x0, z0, far = 26) {
+  const out = [];
+  for (let k = 0; k < 120; k++) {
+    const a = (k / 120) * TAU, sx = Math.sin(a), sz = Math.cos(a);
+    let r = null;
+    for (let d = 3; d < far; d += 0.25) if (at(x0 + sx * d, z0 + sz * d).sea < 1.2) { r = d; break; }
+    out.push(r == null ? null : { a, r, x: x0 + sx * r, z: z0 + sz * r });
+  }
+  return out;
+}
+// A sandstone sea stack: courses of rock narrowing upward, a cap of turf, a gull or two.
+function seaStack(p, x, z, h, r0, seed) {
+  const R = rng(seed), n = Math.max(3, Math.round(h / 0.85));
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), r = r0 * (1 - 0.32 * t) * (0.9 + R() * 0.2), y = SEA_Y - 0.4 + i * (h / n);
+    p.frame(x + (R() - 0.5) * 0.3 * t, y, z + (R() - 0.5) * 0.3 * t, R() * TAU, 1, seed + i);
+    p.add(LUMP, 0, 0.45, 0, r, h / n * 0.75, r * (0.8 + R() * 0.2), shade(K.sandstone, 0.86 + (i % 3) * 0.07 + R() * 0.05), STONE);
+  }
+  const top = SEA_Y - 0.4 + h, rt = r0 * 0.7;
+  p.frame(x, top, z, R() * TAU, 1, seed);
+  p.add(LUMP, 0, 0.1, 0, rt * 0.95, 0.28, rt * 0.85, K.turf, LEAF);
+  for (let k = 0; k < 2; k++) if (R() < 0.7) {
+    const a = R() * TAU, d = rt * 0.4;
+    p.add(BALL, Math.cos(a) * d, 0.42, Math.sin(a) * d, 0.13, 0.12, 0.22, K.wool, MATTE, 0, 0, a);
+    p.add(BOX, Math.cos(a) * d, 0.46, Math.sin(a) * d, 0.5, 0.025, 0.1, C("#8a8f96"), MATTE, 0, 0, a);
+  }
+}
+// The cliff walk: a post-and-rope fence along the edge near the tower, a bench, stacks offshore and a coble at anchor.
+function headland(p, st, hx, hz) {
+  const edge = cliffEdge(hx, hz), R = rng(hash3(st.x | 0, st.z | 0, 61));
+  let last = null;
+  const posts = [];
+  for (const e of edge) {
+    if (!e || e.r > 17) { last = null; continue; }
+    const g = at(e.x, e.z);
+    if (g.lane < LANE_HALF + 2) { last = null; continue; }
+    if (last && Math.hypot(e.x - last.x, e.z - last.z) < 1.9) continue;
+    const ok = last && Math.hypot(e.x - last.x, e.z - last.z) < 3.4;
+    const x = e.x - Math.sin(e.a) * 0.9, z = e.z - Math.cos(e.a) * 0.9, y = ground(x, z), lean = (R() - 0.5) * 0.12;
+    p.frame(x, y - 0.1, z, e.a, 1, x);
+    p.add(BOX, 0, 0.5, 0, 0.13, 1.05, 0.13, shade(K.wood, 0.85 + R() * 0.2), MATTE, 0, 0, 0, lean, lean * 0.6);
+    p.solid(0, 0, 0.15);
+    const pt = { x, z, y };
+    if (ok) {
+      // Two ropes, each sagging a little between posts.
+      const q = posts[posts.length - 1], dx = x - q.x, dz = z - q.z;
+      p.frame(q.x, 0, q.z, 0, 1, q.x);
+      for (const hy of [0.8, 0.45]) {
+        const my = (q.y + y) / 2 + hy - 0.12;
+        p.seg(0, q.y + hy, 0, dx / 2, my, dz / 2, 0.035, K.rope);
+        p.seg(dx / 2, my, dz / 2, dx, y + hy, dz, 0.035, K.rope);
+      }
+    }
+    posts.push(pt); last = pt;
+  }
+  // The bench sits back from where the edge comes nearest, looking straight out to sea.
+  let near = null;
+  for (const e of edge) if (e && (!near || e.r < near.r)) near = e;
+  if (near) {
+    const d = Math.max(near.r - 3.4, 3.2), bx = hx + Math.sin(near.a) * d, bz = hz + Math.cos(near.a) * d;
+    if (at(bx, bz).sea > 2) bench(p, bx, bz, near.a);
+  }
+  // Stacks stand off the headland a little either side of the bench's view, each clear of the cliff foot.
+  if (!near) return;
+  const offshore = (a, extra, need) => {
+    const sx = Math.sin(a), sz = Math.cos(a);
+    for (let d = near.r; d < 50; d += 0.5) if (at(hx + sx * d, hz + sz * d).sea < -CLIFF - 1) {
+      const x = hx + sx * (d + extra), z = hz + sz * (d + extra);
+      return at(x, z).sea < need ? [x, z] : null;
+    }
+    return null;
+  };
+  for (const [da, extra, h, r] of [[-0.5, 2.5, 7.2, 1.7], [0.05, 4, 5.6, 1.35], [-0.85, 5, 4.4, 1.1]]) {
+    const q = offshore(near.a + da, extra + r, -CLIFF - r - 0.8);
+    if (q) seaStack(p, q[0], q[1], h, r, hash3(q[0] | 0, q[1] | 0, 63));
+  }
+  const a = near.a - 0.3, q = offshore(a, 8, -CLIFF - 3);
+  if (q) coble(p, { x: q[0], z: q[1], yaw: a + 1.9, v: 0.3 });
+}
 const BUILD = {
   garden(p, st, L, f) {
     const h = house(p, ...L.house, f, 0.8, { door: DOORS[0], smoke: true });
@@ -1052,8 +1132,10 @@ const BUILD = {
     p.solid(0, 0, 2.35);
     noticeBoard(p, ...L.at(-3.6, -0.9), f + 0.3);
     { const [x, z] = ahead(L, 1, 0.75); table(p, x, z, facing(L, 1), 1.2, 0.8); dress(p, "weather"); }
-    [[7.6, 4.8], [-8.4, 3.4], [-6.4, 6.6], [5.8, -6.6], [-7.2, -5.6], [8.6, -1.6]].forEach(([x, z], k) => heather(p, ...L.at(x, z), k + 1));
-    for (const [x, z, s, v] of [[-8.6, -1.2, 0.9, 0.3], [7.9, 1.6, 1.0, 0.7]]) { const [gx, gz] = L.at(x, z); gorse(p, { x: gx, z: gz, s, yaw: v * 7, v }); }
+    const dry = (x, z, d = 1.8) => at(x, z).sea > d;
+    [[7.6, 4.8], [-8.4, 3.4], [-6.4, 6.6], [5.8, -6.6], [-7.2, -5.6], [8.6, -1.6]].forEach(([x, z], k) => { const [hx2, hz2] = L.at(x, z); if (dry(hx2, hz2)) heather(p, hx2, hz2, k + 1); });
+    for (const [x, z, s, v] of [[-8.6, -1.2, 0.9, 0.3], [7.9, 1.6, 1.0, 0.7]]) { const [gx, gz] = L.at(x, z); if (dry(gx, gz)) gorse(p, { x: gx, z: gz, s, yaw: v * 7, v }); }
+    headland(p, st, hx, hz);
     return { door: L.at(0, -0.55), keep: footprint(hx, hz, f, 2.7, 2.7) };
   },
   tearoom(p, st, L, f) {
@@ -1112,10 +1194,13 @@ const BUILD = {
 
 function station(p, it) {
   const st = it.st, L = stationLayout(st), f = L.face, seed = hash3(st.x | 0, st.z | 0, 21);
-  ringDyke(p, st.x, st.z, RING, [[st.yaw, GAP]], seed);
-  const g = POST / RING;
-  for (const s of [-1, 1]) { const a = st.yaw + s * g; gatePost(p, st.x + Math.sin(a) * RING, st.z + Math.cos(a) * RING, a); }
-  { const a = st.yaw - g; gateLeaf(p, st.x + Math.sin(a) * RING, st.z + Math.cos(a) * RING, st.yaw, 1.75, 2.0); }
+  // The observatory's headland is open to the wind; every other yard keeps its dyke and gate.
+  if (!st.sea) {
+    ringDyke(p, st.x, st.z, RING, [[st.yaw, GAP]], seed);
+    const g = POST / RING;
+    for (const s of [-1, 1]) { const a = st.yaw + s * g; gatePost(p, st.x + Math.sin(a) * RING, st.z + Math.cos(a) * RING, a); }
+    { const a = st.yaw - g; gateLeaf(p, st.x + Math.sin(a) * RING, st.z + Math.cos(a) * RING, st.yaw, 1.75, 2.0); }
+  }
   const [jx, jz] = st.junction, out = [];
   let [x, z] = L.gate;
   const dd = Math.hypot(jx - x, jz - z), ux = (jx - x) / dd, uz = (jz - z) / dd;
@@ -1620,7 +1705,7 @@ const LOCK_Y = WATER_Y + 0.44, LOCK_Z = -0.3, INB = 0.62, OUTB = 1.6;
 // A clinker rowing boat, bow toward +z. `o.row` is the stroke angle; a rower faces the stern.
 export function boat(p, x, z, yaw, o = {}) {
   const t = o.t ?? 0, v = o.v ?? 0, ph = v * 17, [hull, trim] = o.cols ?? pick(BOATS, v), rower = o.rower, row = o.row;
-  const yg = WATER_Y + 0.3;
+  const wy = o.y ?? WATER_Y, yg = wy + 0.3, lockY = LOCK_Y - WATER_Y + wy;
   p.frame(x, 0, z, yaw, 1, ph);
   p.push(0, Math.sin(t * 1.3 + ph) * 0.02, 0, 0, Math.sin(t * 0.9 + ph) * 0.015, Math.sin(t * 1.1 + ph) * 0.03);
   p.add(TORUS, 0, yg, 0, 1.44, 2.9, 1, trim, MATTE, 0, 0, 0, HALF);
@@ -1629,7 +1714,7 @@ export function boat(p, x, z, yaw, o = {}) {
   p.add(BALL, 0, yg - 0.22, 0, 0.5, 0.05, 1.2, K.plank);
   for (const [tz, tw] of [[-0.85, 1.0], [0.1, 1.25], [0.85, 0.95]]) p.add(BOX, 0, yg - 0.05, tz, tw, 0.05, 0.22, K.plank);
   p.seg(0, yg - 0.3, 1.38, 0, yg + 0.1, 1.5, 0.08, trim);
-  for (const sx of [-1, 1]) p.seg(sx * 0.7, yg, LOCK_Z, sx * 0.7, LOCK_Y, LOCK_Z, 0.03, K.steel);
+  for (const sx of [-1, 1]) p.seg(sx * 0.7, yg, LOCK_Z, sx * 0.7, lockY, LOCK_Z, 0.03, K.steel);
   const hands = RIG.hands;
   if (row == null) {
     for (const sx of [-1, 1]) {
@@ -1696,7 +1781,28 @@ function penned(p, st) {
     p.movers.push({ k: "sheep", id: `${p.key}:pen${n}`, x, z, yaw: L.face + turn, home: [px, pz], pen: [px, pz, pr], lamb: !!lamb, v: (n * 0.37 + 0.11) % 1 });
   });
 }
-const STILL = { tree, pine, gorse, rock, bale, cottage, stone: standingStone };
+// A fallen block of sandstone at the cliff foot, dark where the sea wets it.
+function skerry(p, it) {
+  const R = rng(hash3((it.x * 7) | 0, (it.z * 7) | 0, 65)), y = Math.min(ground(it.x, it.z), SEA_Y + 0.7);
+  p.frame(it.x, y, it.z, it.yaw, it.s, it.v * 5);
+  p.add(LUMP, 0, 0.1, 0, 1, 0.55 + R() * 0.4, 0.8, shade(K.sandstone, 0.72 + R() * 0.16), STONE);
+  if (R() < 0.55) p.add(LUMP, 0.85, -0.05, 0.35, 0.55, 0.42, 0.5, shade(K.sandstone, 0.66 + R() * 0.16), STONE, 0, 0, R() * 3);
+}
+// A fishing coble at anchor, creels stacked aft and a marker buoy off the bow.
+function coble(p, it) {
+  const v = it.v ?? 0;
+  boat(p, it.x, it.z, it.yaw, { v, y: SEA_Y });
+  p.frame(it.x, SEA_Y + 0.12, it.z, it.yaw, 1, v * 9);
+  for (const [cx, cz, cy] of [[-0.25, -0.95, 0.08], [0.25, -0.95, 0.08], [0, -0.95, 0.38]]) {
+    p.add(BOX, cx, cy, cz, 0.44, 0.28, 0.52, C("#6d5a44"));
+    p.add(BOX, cx, cy + 0.15, cz, 0.38, 0.03, 0.46, C("#c8b27e"));
+  }
+  p.seg(0, 0.2, 1.5, 0.4, -0.1, 3.4, 0.02, K.rope);
+  p.add(BALL, 0.45, -0.1, 3.5, 0.2, 0.17, 0.2, K.red);
+  p.seg(0.45, 0, 3.5, 0.45, 0.7, 3.5, 0.025, K.dark);
+  p.add(BOX, 0.58, 0.6, 3.5, 0.24, 0.16, 0.02, K.red);
+}
+const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)) };
 const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck"]);
 // Everything that stands still in a chunk, plus what the living world needs from it.
 export function buildStatic(chunk, items = chunkContent(chunk)) {
