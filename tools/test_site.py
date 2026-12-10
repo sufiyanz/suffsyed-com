@@ -142,9 +142,25 @@ class JournalTests(unittest.TestCase):
         home = self.pages[OUT / "index.html"]
         world = self.pages[OUT / "agentfleet" / "index.html"]
         doorway = home.select_one("main > .doorway")
-        self.assertEqual({a["href"] for a in doorway.select("a")}, {"/agentfleet/"})
-        self.assertEqual(doorway.select_one(".doorway-poster")["loading"], "lazy")
-        self.assertEqual(doorway.select_one(".doorway-poster")["srcset"], world.select_one(".fleet-poster")["srcset"])
+        houses = json.loads(world.select_one("script[data-fleet-houses]").string)
+        ids = [house["id"] for house in houses]
+        # One window per house, in the world's order, each opening the world at that house. The pictures wait for
+        # the reader, and the world's arrival script offers each one's exact sources so the browser reuses its pick.
+        tiles = doorway.select("a.doorway-house")
+        self.assertEqual([a["href"] for a in tiles], [f"/agentfleet/?at={i}" for i in ids])
+        self.assertEqual([a["href"] for a in doorway.select("a:not(.doorway-house)")], ["/agentfleet/"])
+        script = world.select_one(".fleet-poster").find_next_sibling()
+        self.assertEqual(script.name, "script")
+        arrival = (OUT / script["src"].lstrip("/")).read_text()
+        self.assertEqual(world.head.select_one('link[rel="expect"]')["href"], "#" + script.find_next_sibling()["id"])
+        for a in tiles:
+            img = a.select_one("img")
+            self.assertEqual((img["loading"], img["alt"]), ("lazy", ""))
+            self.assertTrue(a.select_one(".doorway-house__phrase").get_text(strip=True))
+            self.assertIn(json.dumps(img["srcset"])[1:-1], arrival)
+            for candidate in img["srcset"].split(","):
+                self.assertTrue((OUT / candidate.split()[0].lstrip("/")).is_file())
+        self.assertEqual(world.select_one(".fleet-poster")["loading"], "lazy")
         # Chromium settles a page's @view-transition opt-in when the parser reaches <body>; a stylesheet still in
         # flight then counts as no opt-in, so both ends of the step declare it inline in the head.
         for page, sheet in ((home, "gallery-home.css"), (world, "agentfleet/fleet.css")):
@@ -166,8 +182,6 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(sorted(b["data-fleet-zoom"] for b in stage.select("[data-fleet-zoom]")), ["-1", "1"])
         # world.js reads the houses from the page's JSON island. Every slip and roster card names one by its id, and each
         # agent's session is ticked off in order, with exactly one step under way.
-        houses = json.loads(world.select_one("script[data-fleet-houses]").string)
-        ids = [house["id"] for house in houses]
         self.assertEqual(len(ids), 10)
         self.assertEqual([b["data-fleet-visit"] for b in stage.select("[data-fleet-visit]")], ids)
         self.assertEqual([li["id"] for li in world.select("li.fleet-house")], [f"house-{i}" for i in ids])

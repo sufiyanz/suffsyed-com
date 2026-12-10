@@ -1146,6 +1146,9 @@ export async function start(root, opts = {}) {
     world?.dispose();
     root.classList.add("is-flat");
     root.classList.remove("is-live");
+    // A postcard that arrived as a house's doorway window was sized for the step across; it stays now, so let it fill out.
+    const poster = root.querySelector("[data-fleet-window]");
+    if (poster) poster.sizes = "100vw";
     throw e;
   }
 }

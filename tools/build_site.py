@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 from PIL import Image
 
 from agentfleet import (CARD as FLEET_CARD, OPT_IN as FLEET_OPT_IN, PATH as FLEET_PATH, POSTER as FLEET_POSTER, load_fleet,
-                        preloads as fleet_preloads, render_agentfleet, render_doorway, write_posters)
+                        preloads as fleet_preloads, render_agentfleet, render_doorway, write_house_windows, write_posters)
 from corpus import connect, measure, reading_plate
 from foundation_home import render_foundation
 from library import preload_papers, render_library
@@ -284,9 +284,9 @@ def feeds(rows, pages, dated=None):
     write("/.nojekyll", "")
 
 
-def agentfleet_page(fleet, size):
+def agentfleet_page(fleet, size, house_size):
     trail = [("Home", "/"), (fleet["title"], FLEET_PATH)]
-    page = layout(fleet["title"], fleet["description"], render_agentfleet(fleet, size, OUT), FLEET_PATH, kind="world",
+    page = layout(fleet["title"], fleet["description"], render_agentfleet(fleet, size, house_size, OUT), FLEET_PATH, kind="world",
                   cover=FLEET_CARD, styles=("agentfleet/fleet.css",), scripts=("agentfleet/world.js",),
                   meta={"image_alt": fleet["posterAlt"], "schema": [breadcrumbs(FLEET_PATH, trail)]})
     write(FLEET_PATH + "index.html", page.replace("</head>", FLEET_OPT_IN + fleet_preloads() + "</head>", 1))
@@ -347,6 +347,7 @@ def main():
     write_share_card(OUT / rows[0]["cover"].lstrip("/"), OUT / DEFAULT_CARD.lstrip("/"))
     fleet = load_fleet(ROOT)
     fleet_size = write_posters(OUT)
+    house_size = write_house_windows(OUT, fleet["houses"])
     write_share_card(OUT / FLEET_POSTER.lstrip("/"), OUT / FLEET_CARD.lstrip("/"), margin=0)
     signature = ET.fromstring((ROOT / "site/suff-syed-signature.svg").read_text())
     write_grain(OUT / "assets/foundation")
@@ -377,11 +378,11 @@ def main():
         "photos": playground_photos, "passages": playground_passages,
     }))
     home = render_foundation(rows, image, series, cover_size=image_size(OUT, rows[0]["cover"]),
-                             doorway=render_doorway(fleet, fleet_size))
+                             doorway=render_doorway(fleet, house_size))
     write("/index.html", home.replace("</head>", FLEET_OPT_IN + "</head>", 1))
     archive_page(rows, data)
     gallery_page(data)
-    agentfleet_page(fleet, fleet_size)
+    agentfleet_page(fleet, fleet_size, house_size)
     for page in data["pages"]:
         content = (ROOT / "content/pages" / f'{page["slug"]}.html').read_text()
         if page["slug"] == "the-end-of-design-report":

@@ -1,8 +1,8 @@
 /* agent(fleet): the painted glen, the margins around it and the people in it.
    The @view-transition opt-in rides inline in the head; these only shape the step once it is under way. */
-::view-transition-group(agentfleet-window) { animation-duration: .65s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
-/* The home doorway and this window differ in shape, so both pictures stretch to the moving frame rather than spill. */
-::view-transition-old(agentfleet-window), ::view-transition-new(agentfleet-window) { height: 100%; object-fit: fill; }
+::view-transition-group(.agentfleet) { animation-duration: .65s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+/* A doorway window and this one differ in shape, so both pictures stretch to the moving frame rather than spill. */
+::view-transition-old(.agentfleet), ::view-transition-new(.agentfleet) { height: 100%; object-fit: fill; }
 
 .world.writing-frame .sheet { padding: 0; }
 .fleet {
@@ -31,7 +31,8 @@
 .fleet-poster {
   max-width: none; object-fit: cover; background: #c9c7a8;
   -webkit-mask: var(--fleet-window) center / 100% 100% no-repeat; mask: var(--fleet-window) center / 100% 100% no-repeat;
-  view-transition-name: agentfleet-window;
+  /* Arriving at a house, the page names the postcard after that house's doorway window (see arrival() in agentfleet.py). */
+  view-transition-name: var(--fleet-window-name, agentfleet-window); view-transition-class: agentfleet;
   transition: opacity .8s ease, visibility 0s linear .8s;
 }
 /* Once the glen is painted underneath, the postcard steps aside. */

@@ -11,8 +11,15 @@ PATH = "/agentfleet/"
 # the build copies it across and only resizes it.
 POSTER = "/assets/agentfleet/glen.webp"
 POSTER_WIDTHS = (640, 1280, 1920)
-# The home doorway and the world ask for the same width, so stepping through reuses the picture already fetched.
 SIZES = "100vw"
+# Each house's own corner of the glen, painted the same way (15:00, seed 7, nobody visiting) from 960×720 sources in
+# site/agentfleet/houses. The home doorway shows all ten as small windows; the world wears the one you stepped through.
+HOUSES = "/assets/agentfleet/houses/"
+ARRIVAL = "/assets/agentfleet/arrival.js"
+HOUSE_WIDTHS = (320, 640)
+# Five across, or two on phones. The world asks for the same width when you arrive from a window, so it picks the
+# picture already fetched and the step between the pages carries it across.
+HOUSE_SIZES = "(max-width: 700px) 46vw, 18vw"
 CARD = "/assets/agentfleet/share.jpg"
 MODULES = ("render.js", "land.js", "models.js", "life.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
@@ -44,6 +51,8 @@ def load_fleet(root):
     for house in houses:
         if len(house["agents"]) != 3:
             raise ValueError(f'agent(fleet) house {house["id"]} needs three agents to stand at its three places')
+        if not house.get("phrase"):
+            raise ValueError(f'agent(fleet) house {house["id"]} needs a phrase for its window on the home page')
         if not house["lately"]:
             raise ValueError(f'agent(fleet) house {house["id"]} needs something it did lately')
     for agent in agents:
@@ -73,6 +82,30 @@ def write_posters(out):
                 im.resize((width, round(im.height * width / im.width)), Image.Resampling.LANCZOS).save(
                     source.with_name(f"{source.stem}-{width}.webp"), "WEBP", quality=80, method=6)
         return im.size
+
+
+def write_house_windows(out, houses):
+    """Resized copies of each house's window for srcset; the 960w source serves the widest."""
+    sizes = set()
+    for house in houses:
+        source = Path(out) / HOUSES.lstrip("/") / f'{house["id"]}.webp'
+        with Image.open(source) as im:
+            im.load()
+            sizes.add(im.size)
+            for width in HOUSE_WIDTHS:
+                im.resize((width, round(im.height * width / im.width)), Image.Resampling.LANCZOS).save(
+                    source.with_name(f"{source.stem}-{width}.webp"), "WEBP", quality=80, method=6)
+    if len(sizes) != 1:
+        raise ValueError("agent(fleet) house windows must all be painted the same size")
+    return sizes.pop()
+
+
+def house_srcset(hid, size):
+    return ", ".join([f"{HOUSES}{hid}-{w}.webp {w}w" for w in HOUSE_WIDTHS] + [f"{HOUSES}{hid}.webp {size[0]}w"])
+
+
+def house_alt(house):
+    return f'{house["place"]} seen from above, its agents at work in the yard.'
 
 
 def poster(size, sizes, attrs):
@@ -124,15 +157,31 @@ def island(data):
     return '<script type="application/json" data-fleet-houses>' + text.replace("<", "\\u003c") + "</script>"
 
 
-def render_agentfleet(data, size, out):
+def write_arrival(out, data, house_size):
+    """Arriving at a house (?at=), the postcard is that house's own window, and the step from the home doorway carries
+    the one you chose across. The postcard is lazy in the markup so the glen isn't fetched only to be swapped out; this
+    small script runs as the parser passes it (the head holds the first paint until it has) and asks for it at once
+    either way. It's written here because it carries every house's sources and words."""
+    houses = {house["id"]: [house_srcset(house["id"], house_size), house_alt(house)] for house in data["houses"]}
+    known = json.dumps(houses, separators=(",", ":"))
+    (out / ARRIVAL.lstrip("/")).write_text(
+        '(()=>{const p=document.currentScript.previousElementSibling,h=' + known +
+        ',at=new URLSearchParams(location.search).get("at");if(at&&Object.hasOwn(h,at)){[p.srcset,p.alt]=h[at];'
+        f'p.sizes="{HOUSE_SIZES}";p.src="{HOUSES}"+at+"-{HOUSE_WIDTHS[-1]}.webp";p.width={house_size[0]};p.height={house_size[1]};'
+        'p.style.setProperty("--fleet-window-name","agentfleet-"+at)}p.loading="eager"})()\n')
+
+
+def render_agentfleet(data, size, house_size, out):
     houses = "".join(house_card(index, house) for index, house in enumerate(data["houses"]))
     slips = "".join(visit_slip(index, house) for index, house in enumerate(data["houses"]))
-    window = poster(size, SIZES, f'class="fleet-poster" data-fleet-window alt="{escape(data["posterAlt"])}" fetchpriority="high" decoding="async"')
+    window = poster(size, SIZES, f'class="fleet-poster" data-fleet-window alt="{escape(data["posterAlt"])}" loading="lazy" fetchpriority="high" decoding="async"')
+    write_arrival(out, data, house_size)
+    window += f'<script src="{ARRIVAL}"></script>'
     # The page never names itself: the heading is wherever the visitor is standing, "The glen" until the world knows.
     return f'''<div class="fleet" data-fleet>
 <section class="fleet-stage" data-fleet-stage aria-labelledby="fleet-title">
 <canvas class="fleet-canvas" data-fleet-canvas tabindex="0" aria-label="The glen. A painting to walk about in." aria-describedby="fleet-how"></canvas>
-{window}<span class="fleet-ring" aria-hidden="true"></span>
+{window}<span class="fleet-ring" id="fleet-ring" aria-hidden="true"></span>
 <div class="fleet-tags" data-fleet-tags></div>
 <div class="fleet-tools" data-fleet-tools>
 <button class="fleet-tool fleet-tool--full" type="button" data-fleet-full aria-keyshortcuts="F">{FULL_ICON}<span data-fleet-full-label>Full screen</span><kbd aria-hidden="true">F</kbd></button>
@@ -165,11 +214,23 @@ def render_agentfleet(data, size, out):
 
 
 def preloads():
-    return "".join(f'<link rel="modulepreload" href="/assets/agentfleet/{name}">' for name in MODULES)
+    # The first paint waits for the parser to pass the postcard and its arrival script (see write_arrival).
+    return ('<link rel="expect" href="#fleet-ring" blocking="render">' +
+            "".join(f'<link rel="modulepreload" href="/assets/agentfleet/{name}">' for name in MODULES))
 
 
-def render_doorway(data, size):
-    """A window onto the glen for the home page. No script: the world only loads once someone steps through."""
+def house_window(house, size):
+    """One house's window in the home doorway, and a few words on what its agents do there."""
+    hid = escape(house["id"])
+    img = (f'<img src="{HOUSES}{hid}-{HOUSE_WIDTHS[-1]}.webp" srcset="{house_srcset(hid, size)}" sizes="{HOUSE_SIZES}" '
+           f'width="{size[0]}" height="{size[1]}" alt="" loading="lazy" decoding="async" style="view-transition-name:agentfleet-{hid}">')
+    return (f'<li><a class="doorway-house" href="{PATH}?at={hid}"><span class="doorway-house__window">{img}</span>'
+            f'<span class="doorway-house__phrase">{escape(house["phrase"])}</span></a></li>')
+
+
+def render_doorway(data, house_size):
+    """Ten windows onto the glen for the home page, one for each house, so a visitor can choose where to arrive.
+    No script: the world only loads once someone steps through."""
     houses = data["houses"]
     total = sum(house["count"] for house in houses)
     count = {10: "Ten", 1000: "a thousand"}
@@ -177,9 +238,9 @@ def render_doorway(data, size):
     first, last = (re.sub(r"^The ", "the ", place.split(" and ")[0]) for place in (houses[0]["place"], houses[-1]["place"]))
     names = (f'{count.get(len(houses), len(houses))} houses and {count.get(total, f"{total:,}")} agents are at work today, '
              f"from {first} to {last}.")
-    window = poster(size, SIZES, 'class="doorway-poster" alt="" loading="lazy" decoding="async"')
+    windows = "".join(house_window(house, house_size) for house in houses)
     return f'''<section class="doorway" aria-labelledby="doorway-title">
-<a class="doorway-window" href="{PATH}" tabindex="-1" aria-hidden="true">{window}</a>
+<ol class="doorway-houses">{windows}</ol>
 <div class="doorway-margin">
 <div class="doorway-heading"><p class="section-context">Elsewhere, at work</p><h2 id="doorway-title">{escape(data["doorwayTitle"])}</h2></div>
 <div class="doorway-copy"><p class="doorway-deck">{escape(data["description"])}</p><p class="doorway-names">{escape(names)}</p></div>

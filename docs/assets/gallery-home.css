@@ -106,14 +106,15 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
   padding: 36px var(--page-right) 36px var(--page-left); background: var(--site-ground);
 }
 .library-colophon .cover-role { max-width: 54ch; padding: 0; font: 400 16px/1.5 var(--font-body); }
-/* agent(fleet): a window onto the glen. Nothing of the world loads here; stepping through carries the picture across
-   to the world's own window. (The @view-transition opt-in rides inline in the head.) */
-::view-transition-group(agentfleet-window) { animation-duration: .65s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
-::view-transition-old(agentfleet-window), ::view-transition-new(agentfleet-window) { height: 100%; object-fit: fill; }
+/* agent(fleet): ten windows onto the glen, one for each house. Nothing of the world loads here; stepping through a
+   window carries its picture across to the world's own, and Back carries it home. (The @view-transition opt-in rides
+   inline in the head.) */
+::view-transition-group(.agentfleet) { animation-duration: .65s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+::view-transition-old(.agentfleet), ::view-transition-new(.agentfleet) { height: 100%; object-fit: fill; }
 .doorway {
-  /* The glen's window: the renderer's superellipse (exponent 5), stretched to the box and feathered into the ground,
-     72px here and 40px on phones, exactly as the world feathers its own (see fleet.css). */
-  --doorway-window: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s' color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur stdDeviation='40'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .002 .01 .022 .038 .058 .083 .112 .144 .181 .222 .267 .316 .369 .427 .489 .556 .627 .703 .783 .864 .941 .996 1 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cg filter='url(%23s)'%3E%3Csvg width='100%25' height='100%25' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100 50 99.9 31.2 99.7 25.2 99.3 20.9 98.8 17.4 98.1 14.6 97.2 12.1 96.2 10 94.9 8.1 93.5 6.5 91.9 5.1 90 3.8 87.9 2.8 85.4 1.9 82.6 1.2 79.1 0.7 74.8 0.3 68.8 0.1 50 0 31.2 0.1 25.2 0.3 20.9 0.7 17.4 1.2 14.6 1.9 12.1 2.8 10 3.8 8.1 5.1 6.5 6.5 5.1 8.1 3.8 10 2.8 12.1 1.9 14.6 1.2 17.4 0.7 20.9 0.3 25.2 0.1 31.2 0 50 0.1 68.8 0.3 74.8 0.7 79.1 1.2 82.6 1.9 85.4 2.8 87.9 3.8 90 5.1 91.9 6.5 93.5 8.1 94.9 10 96.2 12.1 97.2 14.6 98.1 17.4 98.8 20.9 99.3 25.2 99.7 31.2 99.9 50 100 68.8 99.9 74.8 99.7 79.1 99.3 82.6 98.8 85.4 98.1 87.9 97.2 90 96.2 91.9 94.9 93.5 93.5 94.9 91.9 96.2 90 97.2 87.9 98.1 85.4 98.8 82.6 99.3 79.1 99.7 74.8 99.9 68.8Z'/%3E%3C/svg%3E%3C/g%3E%3C/svg%3E");
+  /* Each window is the renderer's superellipse (exponent 5), stretched to the box and feathered 16px into the ground
+     with the world's own alpha table (see --fleet-window in fleet.css), only the blur scaled down to suit. */
+  --doorway-window: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s' color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur stdDeviation='8.9'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .002 .01 .022 .038 .058 .083 .112 .144 .181 .222 .267 .316 .369 .427 .489 .556 .627 .703 .783 .864 .941 .996 1 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cg filter='url(%23s)'%3E%3Csvg width='100%25' height='100%25' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100 50 99.9 31.2 99.7 25.2 99.3 20.9 98.8 17.4 98.1 14.6 97.2 12.1 96.2 10 94.9 8.1 93.5 6.5 91.9 5.1 90 3.8 87.9 2.8 85.4 1.9 82.6 1.2 79.1 0.7 74.8 0.3 68.8 0.1 50 0 31.2 0.1 25.2 0.3 20.9 0.7 17.4 1.2 14.6 1.9 12.1 2.8 10 3.8 8.1 5.1 6.5 6.5 5.1 8.1 3.8 10 2.8 12.1 1.9 14.6 1.2 17.4 0.7 20.9 0.3 25.2 0.1 31.2 0 50 0.1 68.8 0.3 74.8 0.7 79.1 1.2 82.6 1.9 85.4 2.8 87.9 3.8 90 5.1 91.9 6.5 93.5 8.1 94.9 10 96.2 12.1 97.2 14.6 98.1 17.4 98.8 20.9 99.3 25.2 99.7 31.2 99.9 50 100 68.8 99.9 74.8 99.7 79.1 99.3 82.6 98.8 85.4 98.1 87.9 97.2 90 96.2 91.9 94.9 93.5 93.5 94.9 91.9 96.2 90 97.2 87.9 98.1 85.4 98.8 82.6 99.3 79.1 99.7 74.8 99.9 68.8Z'/%3E%3C/svg%3E%3C/g%3E%3C/svg%3E");
   padding: 96px var(--page-right) 72px var(--page-left); background: var(--site-ground); color: var(--site-ink);
 }
 /* Until the study's script gives it its scroll, the study is one screen tall and the doorway sits close enough to the
@@ -122,21 +123,38 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
    loading brings the glen in as a reader nears it. (Not content-visibility: Chromium counts a skipped window pushed
    down by the study as a layout shift across the whole screen.) */
 @media (scripting: enabled) {
-  .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-window {
-    height: clamp(420px, calc(100svh - 240px), 780px); background: #c9c7a8;
+  .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-house__window {
+    background: #c9c7a8;
     -webkit-mask: var(--doorway-window) center / 100% 100% no-repeat; mask: var(--doorway-window) center / 100% 100% no-repeat;
   }
-  .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-poster { display: none; }
+  .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-house img { display: none; }
 }
-.doorway-window { display: block; }
-.doorway-poster {
-  display: block; width: 100%; max-width: none; height: clamp(420px, calc(100svh - 240px), 780px);
-  object-fit: cover; background: #c9c7a8;
+.doorway-houses {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 36px 20px; margin: 0; padding: 0; list-style: none;
+}
+.doorway-house { display: block; color: inherit; text-decoration: none; }
+.doorway-house__window { display: block; aspect-ratio: 4 / 3; }
+/* The mask sits on the picture itself, so the feathered edge travels with it into the world. */
+.doorway-house img {
+  display: block; width: 100%; max-width: none; height: 100%; object-fit: cover; background: #c9c7a8;
   -webkit-mask: var(--doorway-window) center / 100% 100% no-repeat; mask: var(--doorway-window) center / 100% 100% no-repeat;
-  view-transition-name: agentfleet-window;
+  view-transition-class: agentfleet; transition: transform .6s cubic-bezier(.2, .7, .2, 1);
+}
+.doorway-house__phrase {
+  display: block; margin-top: 10px; font: 400 15px/1.35 var(--font-body); text-wrap: balance;
+  text-decoration: underline transparent; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  transition: text-decoration-color .3s ease;
+}
+.doorway-house:hover img { transform: scale(1.035); }
+.doorway-house:is(:hover, :focus-visible) .doorway-house__phrase { text-decoration-color: currentColor; }
+.doorway-house:focus-visible { outline: none; }
+.doorway-house:focus-visible .doorway-house__window { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 18%; }
+@media (prefers-reduced-motion: reduce) {
+  .doorway-house img { transition: none; }
+  .doorway-house:hover img { transform: none; }
 }
 .doorway-margin {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 20px 64px; padding-top: 28px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 20px 64px; padding-top: 56px;
 }
 .gallery-home .doorway .section-context { margin-bottom: 12px; color: var(--site-muted); }
 .doorway-heading h2 {
@@ -146,7 +164,6 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
 .doorway-deck { margin: 0; font: 400 16px/1.55 var(--font-body); text-wrap: pretty; }
 .doorway-names { margin: 10px 0 0; font: 400 14px/1.5 var(--font-body); color: var(--site-muted); }
 .doorway .reading-action { margin-top: 26px; white-space: nowrap; }
-.doorway:has(.doorway-window:hover) .reading-action > [aria-hidden] { background: var(--site-ink); color: var(--site-paper); }
 @media (max-width: 1050px) {
   .gallery-home .writing { gap: 36px; grid-template-columns: .8fr 1.2fr; }
   .gallery-home .writing-plane { grid-template-columns: minmax(0, 1fr) 112px; gap: 20px; }
@@ -161,13 +178,9 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
   .gallery-home .writing-plane { grid-template-columns: minmax(0, 1fr) 88px; gap: 16px; }
   .gallery-home .writing-list h3 { font-size: 25px; }
   .library-colophon { display: block; padding-block: 28px; }
-  .doorway {
-    padding-block: 56px 48px;
-    --doorway-window: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s' color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur stdDeviation='22.2'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .002 .01 .022 .038 .058 .083 .111 .144 .181 .222 .266 .315 .369 .426 .489 .555 .627 .702 .782 .863 .94 .996 1 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cg filter='url(%23s)'%3E%3Csvg width='100%25' height='100%25' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100 50 99.9 31.2 99.7 25.2 99.3 20.9 98.8 17.4 98.1 14.6 97.2 12.1 96.2 10 94.9 8.1 93.5 6.5 91.9 5.1 90 3.8 87.9 2.8 85.4 1.9 82.6 1.2 79.1 0.7 74.8 0.3 68.8 0.1 50 0 31.2 0.1 25.2 0.3 20.9 0.7 17.4 1.2 14.6 1.9 12.1 2.8 10 3.8 8.1 5.1 6.5 6.5 5.1 8.1 3.8 10 2.8 12.1 1.9 14.6 1.2 17.4 0.7 20.9 0.3 25.2 0.1 31.2 0 50 0.1 68.8 0.3 74.8 0.7 79.1 1.2 82.6 1.9 85.4 2.8 87.9 3.8 90 5.1 91.9 6.5 93.5 8.1 94.9 10 96.2 12.1 97.2 14.6 98.1 17.4 98.8 20.9 99.3 25.2 99.7 31.2 99.9 50 100 68.8 99.9 74.8 99.7 79.1 99.3 82.6 98.8 85.4 98.1 87.9 97.2 90 96.2 91.9 94.9 93.5 93.5 94.9 91.9 96.2 90 97.2 87.9 98.1 85.4 98.8 82.6 99.3 79.1 99.7 74.8 99.9 68.8Z'/%3E%3C/svg%3E%3C/g%3E%3C/svg%3E");
-  }
-  .doorway-poster { height: clamp(360px, 62svh, 560px); }
-  .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-window { height: clamp(360px, 62svh, 560px); }
-  .doorway-margin { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 22px; }
+  .doorway { padding-block: 56px 48px; }
+  .doorway-houses { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
+  .doorway-margin { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 40px; }
   .doorway-copy { padding-top: 16px; }
   .doorway .reading-action { grid-column: auto; margin-top: 20px; }
   .library-colophon .text-link { margin-top: 16px; }
@@ -178,6 +191,6 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
 @media print {
   .gallery-home .writing { display: block; background: none; padding: 32px 0; }
   .doorway { padding: 32px 0; background: none; }
-  .doorway-poster { height: auto; aspect-ratio: 1.9; }
+  .doorway-houses { gap: 16px; }
   .gallery-home .writing-plane { break-inside: avoid; }
 }

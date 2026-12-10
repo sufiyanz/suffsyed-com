@@ -235,13 +235,19 @@ environment, so it never weighs on the home page or the reader.
 - **The poster**, `site/agentfleet/glen.webp` (2400×1260), is a capture from the
   world's own renderer: the lighthouse at 15:00, seed 7. The build copies it,
   writes the 640, 1280 and 1920 px srcset widths beside it and derives `share.jpg`.
+- **The house windows**, `site/agentfleet/houses/<id>.webp` (960×720 each), are
+  captures from the same renderer at the same hour and seed, one per house: the
+  house, its three agents and its landmark (loch, lake, canal, sea) framed from
+  above with nobody visiting. The build writes 320 and 640 px widths beside each
+  (`write_house_windows`). Retake them whenever a house's model or yard changes.
 - **The window's edge** is soft and diffused, never a hard frame: the renderer's
   superellipse (exponent 5) fades into the paper over a 72 px feather (40 px at
   700 px and below) as `smoothstep(0, feather, depth)`, with a faint dither so the
   falloff never bands. `veil()` in `render.js` paints it; the poster and the home
   doorway wear the same edge as a CSS mask (`--fleet-window`, `--doorway-window`),
   a blurred superellipse (σ = feather / 1.8) whose alpha table remaps the blur to
-  that smoothstep, so postcard, painting and doorway dissolve alike. `world.js`
+  that smoothstep, so postcard, painting and doorway dissolve alike. The doorway's
+  small windows feather 16 px. `world.js`
   reads `--fleet-feather` so the two stay in step. Leave the mask filter's region
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
 - **The stage never names the project.** Its heading is the live place name
@@ -278,24 +284,37 @@ environment, so it never weighs on the home page or the reader.
 
 The home page carries the world only as a painted doorway (`render_doorway` in
 `tools/agentfleet.py`) with no script of its own, and every footer links to it.
-The doorway's poster is `loading="lazy"`; until the papers above it have settled
+The doorway is ten small windows, one per house, five across (two at 700 px and
+below), each with a few words on what its agents do there (the house's `phrase`
+in `content/agentfleet.json`) and linking to `/agentfleet/?at=<id>`, so a reader
+picks where to land; "Step into the glen" below opens the world as it is. The
+windows are `loading="lazy"`; until the papers above have settled
 (`data-paper-segments` or `data-paper-failed`), a `@media (scripting: enabled)`
-hold keeps the `<img>` at `display: none` inside a sized, masked sage window, so
-the picture is not fetched on every visit and nothing moves when it arrives. The
+hold keeps each `<img>` at `display: none` inside its masked, 4:3 sage window, so
+the pictures are not fetched on every visit and nothing moves when they arrive. The
 hold is deliberately not `content-visibility: hidden`: Chromium reports a skipped
 subtree that moves as a full-impact layout shift (a phantom CLS of 0.55 on home).
 
-Stepping through is a cross-document view transition: the doorway's window
-carries across to the world's own (`agentfleet-window`), and Back carries it
-home. The world's heading is a place name, not the doorway's title, so the two
+Stepping through a window is a cross-document view transition: the house's
+picture (`agentfleet-<id>`, class `agentfleet`) grows into the world's own window
+and dissolves into the live glen, and Back carries it home. The world's postcard
+is `loading="lazy"` so the glen is never fetched only to be swapped out: the
+build writes `/assets/agentfleet/arrival.js`, a parser-blocking script straight
+after it that, at `?at=<id>`, gives it that house's picture with the doorway's
+exact `srcset` and `sizes` (so the browser reuses the window it already has),
+alt text and transition name, then asks for it at once. The head's
+`<link rel="expect" href="#fleet-ring" blocking="render">` holds the first paint
+until the parser has passed it. The site allows no inline scripts. Without WebGL
+the house's postcard stays, so `world.js` lets it choose a full-size source. The world's heading is a place name, not the doorway's title, so the two
 no longer morph into each other. Both pages opt in with an inline `<style>` in the head
 (`OPT_IN` in `tools/agentfleet.py`), never from `gallery-home.css` or `fleet.css`.
 Chromium settles a page's `@view-transition` opt-in when the parser inserts
 `<body>` and resolves the transition before its next style update, so an opt-in
 still arriving in a stylesheet counts as none and the step is skipped, which on a
 real network was most of the time. Reduced motion turns the step off.
-`test_site.py` pins the doorway, the shared poster, the inline opt-in and the
-scripting-only `noscript` rule.
+`test_site.py` pins the ten windows and their links, the arrival script's
+sources, the lazy postcard, the inline opt-in and the scripting-only `noscript`
+rule.
 
 ## Rejected direction: immersive essay worlds
 
