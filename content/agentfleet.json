@@ -1283,7 +1283,7 @@
           },
           "style": {
             "hat": "bucket",
-            "work": "water"
+            "work": "chalk"
           },
           "session": {
             "cmd": "juggle week --family --conflicts",

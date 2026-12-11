@@ -3,7 +3,7 @@ import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF, STATIONS } from "
 
 export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6 };
 export const MESHES = 7;
-export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5 };
+export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5, GLASS: 6 };
 export const PART_FLOATS = 20;
 export const GLOW_FLOATS = 8;
 const AREAS = new Float32Array(STATIONS.flatMap((st, i) => [st.x, st.z, i, Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)))]));
@@ -239,28 +239,57 @@ float bond(vec2 l, vec2 sz, out vec2 cell) {
 }
 // Joints fade out as they shrink below a pixel.
 float joint(float j, float jw, float px) { return (1. - smoothstep(jw, jw + px * 1.2, j)) * (1. - smoothstep(.025, .07, px)); }
+// Soft red brick laid stretcher bond along q.x, each brick its own shade.
+vec3 bricks(vec2 q, float px, float n) {
+  vec2 cell;
+  float j = bond(q, vec2(.24, .12), cell);
+  vec3 b = vec3(.71, .43, .34) * (.92 + .1 * n) * (.92 + .14 * hashf(cell, 62u));
+  return mix(b, vec3(.6, .56, .49), joint(j, .012, px) * .8);
+}
 // Each yard's own ground, in its house's frame: x along the front, z out of the door.
 vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
   float n1 = vnoise(w * 1.6, 60u), n2 = vnoise(w * .45, 61u);
   vec3 g = lawn;
   vec2 cell;
   if (k == 0) {
-    // The kitchen garden: dark beds of crops in rows, between brick paths.
-    vec3 brick = vec3(.71, .45, .36) * (.92 + .1 * n1);
-    float j = bond(l * vec2(1, 1), vec2(.24, .12), cell);
-    brick *= .95 + .1 * hashf(cell, 62u);
-    g = mix(brick, vec3(.56, .5, .44), joint(j, .012, px) * .8);
-    vec2 cs = vec2(4.6, 3.6), q = l - vec2(.6, -.2), c = floor(q / cs), f = q - (c + .5) * cs;
-    float bed = max(rbox(f, cs * .5 - vec2(.5, .48), .12), 1.2 - rbox(l - vec2(0, -3.2), vec2(4.2, 3.), .4));
-    bed = max(bed, .5 - abs(l.x - 11.));
-    float kind = hashf(c, 63u);
-    vec3 soil = vec3(.42, .31, .22) * (.88 + .18 * n1) * (.94 + .1 * vnoise(w * 5., 64u));
-    float row = abs(fract(f.y / .48) - .5) * .48, wob = vnoise(l * vec2(2.6, .8) + c * 13., 65u);
-    vec3 crop = kind < .3 ? vec3(.52, .74, .3) : kind < .55 ? vec3(.42, .6, .52) : kind < .8 ? vec3(.38, .6, .24) : vec3(.86, .74, .46);
-    float leafy = kind < .8 ? smoothstep(.17, .1, row + (wob - .5) * .12) * smoothstep(.25, .5, vnoise(l * 3.4 + c * 7., 66u) + .25) : smoothstep(.6, .8, vnoise(vec2(f.x * 9., f.y * 1.2), 67u));
-    vec3 bedc = mix(soil, crop * (.85 + .3 * vnoise(l * 4. + c, 68u)), leafy * (kind < .8 ? 1. : .7));
-    g = mix(g, bedc, 1. - smoothstep(-px, px, bed));
-    g = mix(g, vec3(.62, .48, .34), (1. - smoothstep(.05, .05 + px, abs(bed))) * .8);
+    // The walled kitchen garden, a wedge narrowing east to its gate. A brick walk runs in from the gate past the
+    // dipping pond to the west wall, another up to the seat on the north wall, and a brick terrace along the
+    // cottage to the glasshouse door; gravel behind. Vegetables north-west, the cutting bed and drying green under
+    // the terrace, an orchard in long grass in the east, and a herb bed in the corner by the glass.
+    g = lawn * vec3(.97, 1.04, .95) * (.96 + .07 * step(.5, fract(l.x / 1.6)));
+    if (l.x > 0. && l.y > 0.) {
+      g = lawn * vec3(.86, .96, .8) * (.86 + .22 * vnoise(w * 3.2, 82u));
+      vec2 fc = floor(w * 6.), fj = vec2(hashf(fc, 83u), hashf(fc, 84u));
+      float fl = hashf(fc, 85u);
+      g = mix(g, fl > .95 ? vec3(.97, .96, .9) : vec3(.95, .8, .28), step(.9, fl) * dot2(w * 6., fc + .2 + fj * .6, .17, px * 6.));
+    }
+    // The lean-to glasshouse in its own frame: x along the south-east wall, z out through its door.
+    vec2 gq = mat2(.7071, -.7071, .7071, .7071) * (l - vec2(4.7, -5.25));
+    float gh = rbox(gq, vec2(3.6, 1.5), 0.), apron = rbox(gq - vec2(0, 2.15), vec2(3.85, .65), 0.);
+    vec3 grav = vec3(.81, .77, .67) * (.94 + .08 * n1) * (.92 + .11 * hashf(floor(w * 16.), 86u));
+    g = mix(g, grav, 1. - smoothstep(-px, px, min(l.y + 5.35, apron)));
+    vec3 soil = vec3(.42, .31, .22) * (.88 + .18 * n1) * (.94 + .1 * vnoise(w * 5., 87u));
+    float veg = min(rbox(l - vec2(-6.1, 3.05), vec2(4.1, 1.85), .1), rbox(l - vec2(-5.7, 7.75), vec2(4.5, 2.05), .1));
+    float herb = max(rbox(l - vec2(3.6, -2.1), vec2(1.6, .8), .05), (l.x - l.y - 5.9) * .7071);
+    float beds = min(min(veg, rbox(l - vec2(-7.95, -2.15), vec2(2.25, .85), .1)), herb);
+    vec3 bedc = soil * mix(1., .9 + .12 * smoothstep(.02, .1, abs(fract(l.y / .36) - .5) * .36), step(veg, 0.));
+    bedc = mix(bedc, vec3(.5, .6, .42) * (.85 + .3 * vnoise(l * 7., 88u)), smoothstep(.36, .56, vnoise(l * 2.4, 89u)) * step(herb, 0.));
+    g = mix(g, bedc, 1. - smoothstep(-px, px, beds));
+    // The glasshouse floor, in red quarry tiles.
+    vec2 tq = gq / .3, te = (.5 - abs(fract(tq) - .5)) * .3;
+    vec3 tile = vec3(.64, .33, .25) * (.88 + .2 * hashf(floor(tq), 90u)) * (.94 + .08 * n1);
+    g = mix(g, mix(tile, vec3(.52, .45, .39), joint(min(te.x, te.y), .01, px) * .7), 1. - smoothstep(-px, px, gh));
+    // Brick walks: laid along their length, with a darker soldier course at the edges.
+    float ew = min(abs(l.y) - .75, max(rbox(l - vec2(-3., -4.45), vec2(7.45, .9), 0.), -gh));
+    float ns = max(abs(l.x) - .75, abs(l.y - 3.5) - 7.05);
+    float walk = min(ew, ns);
+    vec3 bc = ew < ns ? bricks(l, px, n1) : bricks(l.yx + 7., px, n1);
+    bc *= 1. - .12 * smoothstep(-.14 - px, -.14 + px, walk);
+    g = mix(g, bc, 1. - smoothstep(-px, px, walk));
+    // The dipping pond at the crossing: bricks laid round it in rings, and a pale stone kerb.
+    float r = length(l);
+    g = mix(g, bricks(vec2(atan(l.y, l.x) * 1.9, r), px, n1), 1. - smoothstep(-px, px, r - 2.3));
+    g = mix(g, vec3(.83, .79, .7) * (.93 + .1 * n1), 1. - smoothstep(-px, px, r - 1.5));
   } else if (k == 1) {
     // The manor: a striped lawn, a cream gravel forecourt round the fountain, the drive out to the gate between the limes,
     // and gravel walks through the parterre.
@@ -510,7 +539,9 @@ vec3 place(out vec3 A, out float lid) {
   if (tag > 0 && uCut[0].w > 0.) {
     vec2 d = iA.xz - uCut[0].xy;
     float c = cos(uCut[0].z), s = sin(uCut[0].z), lx = c * d.x - s * d.y, lz = s * d.x + c * d.y;
-    if (abs(lx) < uCut[1].x + .8 && abs(lz) < uCut[1].y + .8) {
+    // The lid reaches a little further than the walls, to take eaves and porch hoods with it.
+    float m = (tag & 1) != 0 ? 1.05 : .8;
+    if (abs(lx) < uCut[1].x + m && abs(lz) < uCut[1].y + m) {
       // The eye looks from +z, so the front wall and whichever side wall turns towards it come down.
       bool eye = lz > uCut[1].y - .7 || (abs(s) > .05 && -sign(s) * lx > uCut[1].x - .7);
       if ((tag & 1) != 0) lid = uCut[0].w;
@@ -550,6 +581,15 @@ void main() {
   vec3 col = c * (uAmb * ao + uSunCol * (diff + rim)) + c * lamps(vP) * .6;
   if (vMat == 4) col = mix(col, vec3(1., .8, .48) * 1.15, uNight * vC.a);
   if (vMat == 5) col = mix(c, col, .45);
+  if (vMat == 6) {
+    // Glass: clear, but for pairs of diagonal glints that catch the sky, the way glass is drawn in a picture
+    // book. Their edges break up in the paper grain; seen edge-on the pane mists over a little.
+    float fr = pow(1. - abs(dot(N, normalize(uEye - vP))), 2.);
+    col = mix(col, mix(vec3(1., .99, .95), vec3(.5, .56, .7), uNight), .55 + fr * .3);
+    float g = fract(dot(vP, vec3(.42, .3, .42)) * .55 + vC.a * 7.31);
+    float glint = max(1. - abs(g - .2) / .05, 0.) + .8 * max(1. - abs(g - .29) / .018, 0.);
+    if (min(glint * 1.4, 1.) + .1 * fr < hashf(gl_FragCoord.xy, 57u) + .04) discard;
+  }
   o = onPaper(sp, col, vis);
 }`;
 const SHADOW_VS = HEAD + COMMON + PART_IN + `

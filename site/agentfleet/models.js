@@ -3,7 +3,7 @@ import { MESH, MAT, MESHES, PART_FLOATS, GLOW_FLOATS } from "./render.js";
 import { sample, laneDist, outlineRay, chunkContent, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3 } from "./land.js";
 
 const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS } = MESH;
-const { MATTE, LEAF, WOOL, STONE, GLOW, PUFF } = MAT;
+const { MATTE, LEAF, WOOL, STONE, GLOW, PUFF, GLASS } = MAT;
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 
 const colours = new Map();
@@ -842,7 +842,8 @@ function thatched(p, x, z, yaw, o = {}) {
 // Door on local +z. Inside it is limewashed and boarded; step in and the walls nearer the eye go with the roof.
 function lakeland(p, x, z, yaw, o = {}) {
   const hw = o.hw ?? 4.8, hd = o.hd ?? 3.0, H = 2.7, T = 0.42, B = 0.55, a = 0.68, t = 0.16;
-  const rubble = C("#8a8d82"), roofC = C("#56635f"), slab = C("#5d6660"), lime = C("#f1ede2"), R = rng(hash3(x | 0, z | 0, 7));
+  const rubble = o.walls ?? C("#8a8d82"), roofC = o.roof ?? C("#56635f"), slab = o.slab ?? C("#5d6660"), lime = C("#f1ede2"), R = rng(hash3(x | 0, z | 0, 7));
+  const quoin = o.quoin ?? shade(rubble, 1.16), hood = o.porch === "hood";
   const gone = Math.sin(yaw) > 0 ? -1 : 1, keep = -gone, dx = o.dx ?? -0.6, dw = 1.0, dh = 1.95, e = hd + T / 2;
   p.frame(x, 0, z, yaw);
   let lo = Infinity, hi = -Infinity;
@@ -854,8 +855,15 @@ function lakeland(p, x, z, yaw, o = {}) {
   const y = hi + 0.08, drop = y - lo + 0.25;
   p.frame(x, y, z, yaw, 1, 3);
   p.add(BOX, 0, -drop / 2, 0, 2 * hw + T + 0.12, drop, 2 * e + 0.12, shade(rubble, 0.8), STONE);
-  // Oak boards, end to end along the room.
+  // Oak boards, end to end along the room; or red quarry tiles, for a kitchen.
   const board = C("#b48c5e"), ix = hw - T / 2, iz = hd - T / 2;
+  if (o.floor === "quarry") {
+    const red = C("#a4503a");
+    p.add(BOX, 0, -0.03, 0, 2 * ix, 0.07, 2 * iz, red);
+    for (let fx = -ix + 0.3; fx < ix - 0.05; fx += 0.3) p.add(BOX, fx, 0.007, 0, 0.014, 0.004, 2 * iz, C("#7e5a48"));
+    for (let fz = -iz + 0.3; fz < iz - 0.05; fz += 0.3) p.add(BOX, 0, 0.007, fz, 2 * ix, 0.004, 0.014, C("#7e5a48"));
+    for (let k = 0; k < 40; k++) p.add(BOX, -ix + 0.15 + ((R() * (2 * ix / 0.3)) | 0) * 0.3, 0.006, -iz + 0.15 + ((R() * (2 * iz / 0.3)) | 0) * 0.3, 0.28, 0.004, 0.28, shade(red, R() < 0.5 ? 0.86 : 1.1));
+  } else {
   p.add(BOX, 0, -0.03, 0, 2 * ix, 0.07, 2 * iz, shade(board, 0.5));
   for (let r = 0, fz = -iz; fz < iz - 0.04; r++, fz += 0.26) {
     const d = Math.min(0.26, iz - fz);
@@ -864,6 +872,7 @@ function lakeland(p, x, z, yaw, o = {}) {
       if (a1 - a0 > 0.1) p.add(BOX, (a0 + a1) / 2, 0.005, fz + d / 2, a1 - a0 - 0.02, 0.02, d - 0.022, shade(board, 0.86 + R() * 0.2));
       fx += w;
     }
+  }
   }
   // The porch floor is one great slab, a step down to the path.
   p.add(BOX, dx, -drop / 2, e + 0.6, dw + 0.9, drop, 1.2, shade(slab, 0.9), STONE);
@@ -882,24 +891,30 @@ function lakeland(p, x, z, yaw, o = {}) {
       if (y0 > B) part(hx, (B + y0) / 2, w, y0 - B);
       part(hx, (y1 + H) / 2, w, H - y1);
     }
-    // Rubble laid in rough courses, a few stones standing proud, lighter or darker than the rest.
-    for (let cy = B + 0.03, k = 0; cy < H - 0.2; cy += 0.24, k++) {
-      const over = holes.filter(([, , y0, y1]) => cy + 0.22 > y0 - 0.1 && cy < y1 + 0.2).map(([hx, w]) => [hx, w + 0.42]);
+    // Rubble laid in rough courses, a few stones standing proud, lighter or darker than the rest. Brick goes in
+    // tighter courses of even bricks, a scatter of them a shade off.
+    const cH = o.brick ? 0.15 : 0.24;
+    for (let cy = B + 0.03, k = 0; cy < H - 0.2; cy += cH, k++) {
+      const over = holes.filter(([, , y0, y1]) => cy + cH - 0.02 > y0 - 0.1 && cy < y1 + 0.2).map(([hx, w]) => [hx, w + (o.brick ? 0.32 : 0.42)]);
       for (const [a0, a1] of spans(-len / 2 + 0.12, len / 2 - 0.12, over)) {
-        for (let sx = a0 + (k % 2) * 0.2; sx < a1 - 0.24;) {
-          const sw = 0.26 + R() * 0.3;
-          if (R() < 0.34 && sx + sw < a1) p.add(BOX, sx + sw / 2, cy + 0.1, T / 2 + 0.012, sw - 0.05, 0.16 + R() * 0.05, 0.05, shade(rubble, R() < 0.5 ? 0.78 + R() * 0.08 : 1.1 + R() * 0.12), STONE);
+        for (let sx = a0 + (k % 2) * (o.brick ? 0.12 : 0.2); sx < a1 - 0.24;) {
+          const sw = o.brick ? 0.245 : 0.26 + R() * 0.3;
+          if (o.brick) { if (R() < 0.22) p.add(BOX, sx + sw / 2, cy + 0.07, T / 2 + 0.008, 0.23, 0.065, 0.03, shade(rubble, 0.8 + R() * 0.35), STONE); }
+          else if (R() < 0.34 && sx + sw < a1) p.add(BOX, sx + sw / 2, cy + 0.1, T / 2 + 0.012, sw - 0.05, 0.16 + R() * 0.05, 0.05, shade(rubble, R() < 0.5 ? 0.78 + R() * 0.08 : 1.1 + R() * 0.12), STONE);
           sx += sw;
         }
       }
     }
     for (const [hx, w, y0, y1] of holes) {
-      // Painted margins round every opening, as the dales do it.
-      p.add(BOX, hx, y1 + 0.09, T / 2 + 0.014, w + 0.36, 0.18, 0.03, K.white);
-      for (const s of [-1, 1]) p.add(BOX, hx + s * (w / 2 + 0.09), (Math.max(y0, B) + y1) / 2, T / 2 + 0.014, 0.18, y1 - Math.max(y0, B), 0.03, K.white);
+      // Painted margins round every opening, as the dales do it; or a plain dressed lintel over brick.
+      if (o.margin) p.add(BOX, hx, y1 + 0.1, T / 2 + 0.02, w + 0.3, 0.2, 0.05, o.margin, STONE);
+      else {
+        p.add(BOX, hx, y1 + 0.09, T / 2 + 0.014, w + 0.36, 0.18, 0.03, K.white);
+        for (const s of [-1, 1]) p.add(BOX, hx + s * (w / 2 + 0.09), (Math.max(y0, B) + y1) / 2, T / 2 + 0.014, 0.18, y1 - Math.max(y0, B), 0.03, K.white);
+      }
       if (y0 < 0.1) continue;
       const hh = y1 - y0, n = Math.max(2, Math.round(w / 0.34)), fz = T / 2 - 0.1;
-      p.add(BOX, hx, y0 - 0.05, T / 2 + 0.06, w + 0.4, 0.09, 0.18, slab, STONE);
+      p.add(BOX, hx, y0 - 0.05, T / 2 + 0.06, w + 0.4, 0.09, 0.18, o.margin ?? slab, STONE);
       p.add(BOX, hx, (y0 + y1) / 2, fz - 0.02, w, hh, 0.04, K.pane, GLOW, 0, 1);
       for (let k = 1; k < n; k++) p.add(BOX, hx - w / 2 + (k * w) / n, (y0 + y1) / 2, fz, 0.03, hh, 0.03, K.white);
       for (const k of [1 / 4, 3 / 4]) p.add(BOX, hx, y0 + hh * k, fz, w, 0.03, 0.03, K.white);
@@ -921,7 +936,7 @@ function lakeland(p, x, z, yaw, o = {}) {
     p.add(BOX, sx * hw, (B + H) / 2, sz * hd, T, H - B, T, rubble, STONE);
     for (let k = 0, qy = B; qy < H - 0.1; k++, qy += 0.3) {
       const lx = k % 2 ? 0.26 : 0.48, lz = k % 2 ? 0.48 : 0.26;
-      p.add(BOX, sx * (hw + T / 2 - lx / 2 + 0.02), qy + 0.14, sz * (hd + T / 2 - lz / 2 + 0.02), lx, 0.26, lz, shade(rubble, 1.16), STONE);
+      p.add(BOX, sx * (hw + T / 2 - lx / 2 + 0.02), qy + 0.14, sz * (hd + T / 2 - lz / 2 + 0.02), lx, 0.26, lz, quoin, STONE);
     }
   }
   // The plank door stands open into the room.
@@ -933,22 +948,40 @@ function lakeland(p, x, z, yaw, o = {}) {
   for (const ly of [0.35, dh - 0.35]) p.add(BOX, -dw / 2, ly, -0.045, dw - 0.12, 0.12, 0.03, shade(paint, 0.9));
   p.add(TORUS, -dw + 0.14, 1.0, 0.05, 0.1, 0.1, 0.2, K.iron);
   p.pop();
-  // The porch: two upright slabs and a little pitched slate roof, ivy climbing it.
-  p.tag(2);
-  for (const s of [-1, 1]) p.add(BOX, dx + s * (dw / 2 + 0.34), 1.05, e + 0.55, 0.13, 2.1, 1.1, shade(slab, s > 0 ? 1.04 : 0.94), STONE);
-  p.tag(1);
-  p.add(ROOF, dx, 2.1, e + 0.6, dw + 1.05, 0.55, 1.3, roofC, STONE);
-  p.add(BOX, dx, 2.62, e + 0.6, 0.12, 0.12, 1.34, shade(roofC, 0.7), STONE, 0, 0, 0, PI / 4);
-  p.add(BOX, dx, 1.98, e + 0.95, 0.13, 0.18, 0.13, K.warm, GLOW, 0, 1);
-  p.add(CONE, dx, 2.07, e + 0.95, 0.2, 0.08, 0.2, K.iron);
-  p.seg(dx, 2.12, e + 0.95, dx, 2.3, e + 0.95, 0.025, K.iron);
+  // The porch: two upright slabs and a little pitched slate roof, ivy climbing it. Or, on brick, a painted
+  // hood over the door on two brackets, and a lantern beside it.
+  if (hood) {
+    p.tag(1);
+    p.push(dx, 2.22, e + 0.32, 0, 0.32);
+    p.add(BOX, 0, 0, 0, dw + 0.55, 0.06, 0.7, roofC, STONE);
+    p.add(BOX, 0, -0.06, 0.33, dw + 0.6, 0.08, 0.05, K.white);
+    p.pop();
+    for (const s of [-1, 1]) {
+      p.seg(dx + s * (dw / 2 + 0.16), 1.82, e + 0.04, dx + s * (dw / 2 + 0.16), 2.2, e + 0.6, 0.06, K.white);
+      p.add(BOX, dx + s * (dw / 2 + 0.16), 2.06, e + 0.1, 0.06, 0.32, 0.08, K.white);
+    }
+    p.add(BOX, dx, 2.0, e + 0.03, dw + 0.12, 0.08, 0.06, o.door ?? K.sage);
+    p.tag(2);
+    p.add(BOX, dx + dw / 2 + 0.36, 1.68, e + 0.12, 0.13, 0.18, 0.13, K.warm, GLOW, 0, 1);
+    p.add(CONE, dx + dw / 2 + 0.36, 1.77, e + 0.12, 0.2, 0.08, 0.2, K.iron);
+    p.add(BOX, dx + dw / 2 + 0.36, 1.6, e + 0.04, 0.04, 0.04, 0.12, K.iron);
+  } else {
+    p.tag(2);
+    for (const s of [-1, 1]) p.add(BOX, dx + s * (dw / 2 + 0.34), 1.05, e + 0.55, 0.13, 2.1, 1.1, shade(slab, s > 0 ? 1.04 : 0.94), STONE);
+    p.tag(1);
+    p.add(ROOF, dx, 2.1, e + 0.6, dw + 1.05, 0.55, 1.3, roofC, STONE);
+    p.add(BOX, dx, 2.62, e + 0.6, 0.12, 0.12, 1.34, shade(roofC, 0.7), STONE, 0, 0, 0, PI / 4);
+    p.add(BOX, dx, 1.98, e + 0.95, 0.13, 0.18, 0.13, K.warm, GLOW, 0, 1);
+    p.add(CONE, dx, 2.07, e + 0.95, 0.2, 0.08, 0.2, K.iron);
+    p.seg(dx, 2.12, e + 0.95, dx, 2.3, e + 0.95, 0.025, K.iron);
+  }
   const ivy = [C("#3f6b3a"), C("#4f7a32"), C("#466f36"), C("#355e33")];
-  [[-4.55, 0.5], [-4.62, 1.05], [-4.5, 1.6], [-4.58, 2.15], [-4.25, 2.55], [-3.6, 2.62], [-2.9, 2.64], [-2.2, 2.56], [-4.2, 0.85], [-1.62, 2.4], [-1.66, 1.75]].forEach(([vx, vy], k) =>
+  if (o.ivy !== false) [[-4.55, 0.5], [-4.62, 1.05], [-4.5, 1.6], [-4.58, 2.15], [-4.25, 2.55], [-3.6, 2.62], [-2.9, 2.64], [-2.2, 2.56], [-4.2, 0.85], [-1.62, 2.4], [-1.66, 1.75]].forEach(([vx, vy], k) =>
     p.add(LUMP, vx, vy, e + 0.07, 0.36, 0.36, 0.13, ivy[k % 4], LEAF, 0.08));
-  [[0.84, 0.5, 1.16], [0.86, 1.1, 1.16], [0.82, 1.7, 1.16], [0.72, 2.2, 1.18], [-0.84, 1.85, 1.16], [-0.72, 2.22, 1.18], [0.3, 2.36, 1.3]].forEach(([vx, vy, vz], k) =>
+  if (o.ivy !== false) [[0.84, 0.5, 1.16], [0.86, 1.1, 1.16], [0.82, 1.7, 1.16], [0.72, 2.2, 1.18], [-0.84, 1.85, 1.16], [-0.72, 2.22, 1.18], [0.3, 2.36, 1.3]].forEach(([vx, vy, vz], k) =>
     p.add(LUMP, dx + vx, vy, e + vz, 0.24, 0.26, 0.11, ivy[(k + 1) % 4], LEAF, 0.08));
   p.tag(0);
-  for (const [vz, vy] of [[-2.5, 0.6], [-2.6, 1.3], [-2.2, 2.0], [-1.6, 2.6], [-0.9, 3.1], [-2.7, 2.4], [-1.9, 1.0]]) p.add(LUMP, keep * (hw + T / 2 + 0.07), vy, vz, 0.13, 0.38, 0.4, ivy[(vy * 7 | 0) % 4], LEAF, 0.08);
+  if (o.ivy !== false) for (const [vz, vy] of [[-2.5, 0.6], [-2.6, 1.3], [-2.2, 2.0], [-1.6, 2.6], [-0.9, 3.1], [-2.7, 2.4], [-1.9, 1.0]]) p.add(LUMP, keep * (hw + T / 2 + 0.07), vy, vz, 0.13, 0.38, 0.4, ivy[(vy * 7 | 0) % 4], LEAF, 0.08);
   // The roof: slate slabs over stone gables, laid in courses that narrow towards a dark ridge.
   const cs = Math.cos(a), sn = Math.sin(a), ta = sn / cs, hb = e + 0.3, y0 = H + e * ta, top = y0 + t / cs;
   const Lx = 2 * hw + T + 0.36, at2 = (s, u, n) => [y0 - u * sn + n * cs, s * (u * cs + n * sn)];
@@ -973,15 +1006,29 @@ function lakeland(p, x, z, yaw, o = {}) {
   p.add(BOX, 0, top - 0.03, 0, Lx + 0.04, 0.2, 0.2, C("#3f4744"), STONE, 0, 0, 0, PI / 4);
   // A north light let into the slates over the studio end: it lights the easels by day and glows by night.
   const nx = gone * 2.2, nw = 2.3, n0 = 0.5, n1 = 2.15, nl = n1 - n0, [ny, nz] = at2(1, (n0 + n1) / 2, t + 0.02), [gy2, gz2] = at2(1, (n0 + n1) / 2, t + 0.055);
+  if (o.northLight !== false) {
   p.add(BOX, nx, ny, nz, nw + 0.2, 0.06, nl + 0.2, K.white, MATTE, 0, 0, 0, a);
   p.add(BOX, nx, gy2, gz2, nw, 0.02, nl, K.pane, GLOW, 0, 1, 0, a);
   const [by, bz] = at2(1, (n0 + n1) / 2, t + 0.075);
   for (let k = 1; k < 5; k++) p.add(BOX, nx - nw / 2 + (k * nw) / 5, by, bz, 0.035, 0.03, nl, K.white, MATTE, 0, 0, 0, a);
   for (const k of [1 / 3, 2 / 3]) { const [qy, qz] = at2(1, n0 + nl * k, t + 0.075); p.add(BOX, nx, qy, qz, nw, 0.03, 0.035, K.white, MATTE, 0, 0, 0, a); }
   p.glow(nx, ny + 0.3, nz + 0.2, 1.4, K.warm, 0.4);
-  // Round chimneys on both gables, each capped with two slates leaning together against the rain.
+  }
+  // Round chimneys on both gables, each capped with two slates leaning together against the rain. Brick ones
+  // are square stacks with an oversailing course and a row of terracotta pots, three on the kitchen end.
   const render = C("#a3a59b");
-  for (const sx of [-1, 1]) {
+  if (o.stacks === "brick") for (const sx of [-1, 1]) {
+    const cx = sx * (hw - 0.15), b0 = top - 0.6, n = sx === keep ? 3 : 2, cw = n * 0.36 + 0.1;
+    p.add(BOX, cx, (b0 + top + 0.55) / 2, 0, 0.62, top + 0.55 - b0, cw, rubble, STONE);
+    p.add(BOX, cx, top + 0.5, 0, 0.72, 0.08, cw + 0.1, shade(rubble, 0.85), STONE);
+    p.add(BOX, cx, top + 0.6, 0, 0.66, 0.06, cw + 0.04, quoin, STONE);
+    for (let k = 0; k < n; k++) {
+      const pz = (k - (n - 1) / 2) * 0.36;
+      p.add(CYL, cx, top + 0.62, pz, 0.24, 0.42 + (k % 2) * 0.08, 0.24, K.pot, STONE);
+      p.add(CYL, cx, top + 1.02 + (k % 2) * 0.08, pz, 0.3, 0.05, 0.3, shade(K.pot, 0.88), STONE);
+    }
+  }
+  else for (const sx of [-1, 1]) {
     const cx = sx * (hw - 0.1), b0 = top - 0.6;
     p.add(BOX, cx, (b0 + top + 0.3) / 2, 0, 0.66, top + 0.3 - b0, 0.78, rubble, STONE);
     p.add(BOX, cx, top + 0.33, 0, 0.78, 0.06, 0.9, slab, STONE);
@@ -1002,7 +1049,7 @@ function lakeland(p, x, z, yaw, o = {}) {
   p.block(gone * hw, 0, th, hd + 0.2);
   p.block(keep * hw, 0, th, hd + 0.2);
   for (const [a0, a1] of spans(-hw - 0.2, hw + 0.2, [[dx, dw]])) p.block((a0 + a1) / 2, hd, (a1 - a0) / 2, th);
-  for (const s of [-1, 1]) p.block(dx + s * (dw / 2 + 0.34), e + 0.55, 0.08, 0.56);
+  if (!hood) for (const s of [-1, 1]) p.block(dx + s * (dw / 2 + 0.34), e + 0.55, 0.08, 0.56);
   p.room(0, 0, hw - 0.1, hd - 0.02, 0, B);
   const ca = Math.cos(yaw), sa = Math.sin(yaw), at = (lx2, lz) => [x + ca * lx2 + sa * lz, z - sa * lx2 + ca * lz];
   return { y, hw, hd, H, top, front: e, dx, at, door: at(dx, hd + 1.7), keep: footprint(x, z, yaw, hw + 0.9, hd + 1.8), paved: o.paved ?? false };
@@ -1456,7 +1503,7 @@ const SPOTS = {
   lighthouse: { house: [-3.5, -1.5], agents: [[2.6, 2.78, PI - 0.45], [5.6, -0.4, -0.35, "bench"], [5.2, 3.4, 0]] },
   painter: { house: [0, -3], agents: [[-2.7, -4.85, PI - 0.6], [9.5, 5.5, 1.0], [18.4, 2.0, HALF + 1.2]] },
   estate: { house: [-3.6, -4.4], agents: [[-0.4, -0.35, 0], [-2.6, 1.6, 0.2], [0.9, 3.9, 0.45]] },
-  garden: { house: [0, -3], agents: [[-3.4, 2.25, 0], [-5.6, -0.7, 0.4], [4.6, 3.3, 0]] },
+  garden: { house: [-4.6, -8.0], agents: [[-6.0, -8.3, 0], [5.69, -4.26, 2.356], [-0.6, -3.8, PI - 0.55]] },
   curio: { house: [0, -3], agents: [[-4.2, 2.0, 0], [-0.9, 2.4, 0], [5.0, 4.1, -0.3]] },
 };
 // Where things stand around a station, shared by the statics and the living world.
@@ -1934,6 +1981,147 @@ function beanPoles(p, x, z, yaw) {
   for (let k = 0; k < 6; k++) p.add(BALL, (k < 3 ? -0.55 : 0.55) + 0.14, 0.6 + (k % 3) * 0.42, 0.13, 0.04, 0.04, 0.04, C("#e9785d"));
   p.block(0, 0, 0.75, 0.4);
 }
+// A hen: a round body, a cocked tail, a red comb and yellow legs.
+function hen(p, x, z, yaw, col) {
+  p.frame(x, ground(x, z), z, yaw, 0.85, x * 3 + z);
+  p.add(BALL, 0, 0.24, 0, 0.2, 0.17, 0.27, col, WOOL);
+  p.add(BALL, 0, 0.36, -0.21, 0.09, 0.15, 0.08, shade(col, 0.82), WOOL, 0.2, 0, 0, -0.55);
+  p.add(BALL, 0, 0.42, 0.17, 0.09, 0.1, 0.09, col, WOOL);
+  p.add(BOX, 0, 0.53, 0.17, 0.025, 0.07, 0.11, K.red);
+  p.add(BALL, 0, 0.36, 0.24, 0.022, 0.04, 0.02, K.red);
+  p.add(CONE, 0, 0.42, 0.24, 0.05, 0.08, 0.05, K.gold, MATTE, 0, 0, 0, HALF);
+  for (const sx of [-1, 1]) p.add(BALL, sx * 0.085, 0.45, 0.2, 0.015, 0.015, 0.015, K.dark);
+  for (const sx of [-0.06, 0.06]) p.seg(sx, 0.11, 0.02, sx, 0, 0.05, 0.025, K.gorse);
+}
+// A WBC hive: white lifts that flare over each other, under a gabled roof.
+function hive(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, x + z);
+  const w = K.white;
+  for (const sx of [-0.21, 0.21]) for (const sz of [-0.21, 0.21]) p.add(BOX, sx, 0.16, sz, 0.06, 0.32, 0.06, w);
+  p.add(BOX, 0, 0.33, 0, 0.58, 0.05, 0.58, w);
+  p.add(BOX, 0, 0.3, 0.42, 0.5, 0.03, 0.26, w, MATTE, 0, 0, 0, 0.35);
+  p.add(BOX, 0, 0.42, 0.3, 0.32, 0.035, 0.01, K.dark);
+  for (let k = 0; k < 4; k++) {
+    const y0 = 0.36 + k * 0.17;
+    p.add(BOX, 0, y0 + 0.09, 0, 0.56, 0.17, 0.56, shade(w, 0.97 + (k % 2) * 0.03));
+    p.add(BOX, 0, y0 + 0.03, 0, 0.66, 0.05, 0.66, shade(w, 0.92));
+  }
+  p.add(BOX, 0, 1.08, 0, 0.62, 0.06, 0.62, w);
+  p.add(ROOF, 0, 1.11, 0, 0.74, 0.22, 0.74, shade(w, 0.95));
+  for (let k = 0; k < 7; k++) {
+    const a = k * 2.4, r = 0.12 + (k % 3) * 0.1;
+    p.add(BALL, Math.cos(a) * r, 0.5 + (k % 4) * 0.12, 0.42 + Math.sin(a) * r * 0.5, 0.016, 0.012, 0.016, C("#3a2f1a"), MATTE, 1.2);
+  }
+  p.solid(0, 0, 0.4);
+}
+// An A-frame chalkboard of the family's week: seven columns, the clashes ringed in red, Saturday kept clear.
+function weekBoard(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, x - z);
+  const slate = C("#2e3a34"), chalk = [C("#f2a7c6"), C("#9cc7e8"), C("#f6e08a"), C("#b5dca0"), C("#efe8d8")];
+  for (const back of [false, true]) {
+    p.push(0, 0, back ? -0.24 : 0.24, back ? PI : 0, -0.14);
+    for (const sx of [-0.66, 0.66]) p.add(BOX, sx, 0.85, 0, 0.05, 1.7, 0.05, K.oak);
+    p.add(BOX, 0, 1.2, 0, 1.38, 1.0, 0.04, K.oak);
+    p.add(BOX, 0, 1.2, 0.022, 1.26, 0.88, 0.01, slate);
+    p.add(BOX, 0, 0.69, 0.05, 1.3, 0.03, 0.09, K.oak);
+    if (!back) {
+      for (const [k, c] of [[-0.3, 4], [0.1, 1], [0.35, 0]]) p.add(BOX, k, 0.715, 0.06, 0.07, 0.018, 0.018, chalk[c]);
+      p.add(BOX, -0.18, 1.585, 0.03, 0.62, 0.035, 0.004, chalk[4]);
+      p.add(BOX, 0, 1.53, 0.03, 1.12, 0.008, 0.004, chalk[4]);
+      for (let d = 0; d < 7; d++) {
+        const cx = -0.54 + d * 0.18;
+        p.add(BOX, cx, 1.49, 0.03, 0.07, 0.022, 0.004, chalk[4]);
+        if (d < 6) p.add(BOX, cx + 0.09, 1.12, 0.03, 0.005, 0.72, 0.004, shade(chalk[4], 0.7));
+        if (d === 5) {
+          p.add(CYL, cx, 1.22, 0.028, 0.07, 0.006, 0.07, chalk[2], MATTE, 0, 0, 0, HALF);
+          for (let r = 0; r < 8; r++) p.add(BOX, cx + Math.cos((r * PI) / 4) * 0.06, 1.22 + Math.sin((r * PI) / 4) * 0.06, 0.03, 0.028, 0.006, 0.004, chalk[2], MATTE, 0, 0, 0, 0, (r * PI) / 4);
+          continue;
+        }
+        const n = 1 + ((d * 7 + 3) % 3);
+        for (let e = 0; e < n; e++) p.add(BOX, cx, 1.4 - e * 0.15 - ((d * 5) % 3) * 0.04, 0.03, 0.13, 0.045, 0.004, chalk[(d + e * 2) % 4]);
+        if (d === 1 || d === 3) p.add(TORUS, cx, 1.4 - ((d * 5) % 3) * 0.04, 0.034, 0.2, 0.12, 0.1, K.red);
+      }
+    }
+    p.pop();
+  }
+  p.block(0, 0, 0.72, 0.32);
+}
+// A scarecrow in an old tweed coat, straw at the cuffs; the crow on his arm isn't fooled.
+function scarecrow(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, x - z);
+  const coat = C("#5d6a4c"), crow = C("#1e1d1f");
+  p.add(CYL, 0, 0, 0, 0.07, 1.75, 0.07, K.wood);
+  p.add(BOX, 0, 1.3, 0, 1.3, 0.06, 0.06, K.wood);
+  p.add(BOX, 0, 1.1, 0, 0.42, 0.56, 0.24, coat, WOOL, 0.3);
+  p.add(BOX, 0, 1.31, 0, 1.08, 0.17, 0.2, coat, WOOL, 0.3);
+  p.add(BOX, 0.1, 1.02, 0.125, 0.11, 0.11, 0.01, C("#b5473a"));
+  p.add(BOX, -0.12, 1.2, 0.125, 0.012, 0.3, 0.01, K.dark);
+  for (const sx of [-1, 1]) p.add(LUMP, sx * 0.6, 1.28, 0, 0.08, 0.11, 0.1, K.straw, WOOL, 0.6);
+  p.add(LUMP, 0, 0.8, 0, 0.21, 0.1, 0.13, K.straw, WOOL, 0.5);
+  p.add(BALL, 0, 1.58, 0, 0.15, 0.17, 0.15, C("#d9c48a"), WOOL);
+  p.add(CYL, 0, 1.44, 0, 0.2, 0.04, 0.2, K.rope);
+  for (const sx of [-0.05, 0.05]) p.add(BALL, sx, 1.62, 0.14, 0.022, 0.022, 0.01, K.dark);
+  p.add(BOX, 0, 1.53, 0.145, 0.08, 0.012, 0.01, K.dark);
+  p.add(CYL, 0, 1.69, 0, 0.5, 0.025, 0.5, K.straw);
+  p.add(CYL, 0, 1.7, 0, 0.26, 0.16, 0.26, K.straw);
+  p.add(CYL, 0, 1.72, 0, 0.27, 0.04, 0.27, K.red);
+  p.push(0.46, 1.39, 0, -0.6);
+  p.add(BALL, 0, 0.08, 0, 0.07, 0.07, 0.12, crow, WOOL);
+  p.add(BALL, 0, 0.15, 0.09, 0.05, 0.05, 0.05, crow, WOOL);
+  p.add(CONE, 0, 0.15, 0.13, 0.03, 0.07, 0.03, C("#3a3a3e"), MATTE, 0, 0, 0, HALF);
+  p.add(BOX, 0, 0.07, -0.15, 0.06, 0.015, 0.1, crow, MATTE, 0, 0, 0, -0.3);
+  p.pop();
+  p.solid(0, 0, 0.3);
+}
+// A pear trained flat against the warm wall, three tiers of arms on wires.
+function espalier(p, x, z, yaw, seed) {
+  p.frame(x, ground(x, z), z, yaw, 1, seed);
+  const pear = C("#c9c45a");
+  p.add(CYL, 0, 0, 0, 0.12, 1.7, 0.12, K.trunk);
+  for (const [t, y] of [0.55, 1.05, 1.55].entries()) {
+    p.add(BOX, 0, y, -0.06, 2.9, 0.008, 0.008, K.steel);
+    for (const s of [-1, 1]) {
+      p.seg(0, y - 0.1, 0, s * 0.22, y, 0, 0.07, K.trunk);
+      p.seg(s * 0.22, y, 0, s * 1.3, y + 0.02, 0, 0.055, K.trunk);
+      for (let k = 0; k < 4; k++) {
+        p.add(LUMP, s * (0.34 + k * 0.28), y + 0.09, 0.05, 0.19, 0.15, 0.11, LEAVES[(k + t + seed) % 4], LEAF, 0.15);
+        if ((k + t + (s > 0 ? seed : 0)) % 2 === 0) p.add(BALL, s * (0.42 + k * 0.28), y - 0.09, 0.12, 0.055, 0.075, 0.055, pear, MATTE, 0.2);
+      }
+    }
+  }
+  p.add(LUMP, 0, 1.78, 0.04, 0.2, 0.16, 0.12, LEAVES[seed % 4], LEAF, 0.2);
+  p.block(0, 0, 1.35, 0.2);
+}
+// An apple tree in the orchard grass, reddening apples on the outside of the crown, a few windfalls.
+function appleTree(p, x, z, s, v) {
+  tree(p, { x, z, s, yaw: v * 7, v });
+  const red = [C("#c23a2a"), C("#d8562e"), C("#a8322a")];
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * TAU + v * 5, d = 0.9 + ((k * 37) % 5) * 0.04, y = 2.6 - (0.18 + ((k * 13) % 3) * 0.1);
+    for (const [da, dy] of [[-0.32, -0.28], [0.3, 0.05], [0.05, -0.5]]) {
+      const b = a + da;
+      p.add(BALL, Math.cos(a) * d + Math.cos(b) * 0.78, y + dy, Math.sin(a) * d + Math.sin(b) * 0.78, 0.1, 0.095, 0.1, red[(k + (dy > 0)) % 3], MATTE, 1);
+    }
+  }
+  for (const [lx, lz] of [[1.2, 0.4], [-0.6, 1.3], [0.4, -1.4]]) p.add(BALL, lx, 0.12, lz, 0.1, 0.09, 0.1, red[(lx * 10 | 0) & 1]);
+}
+// A sage-painted hen house up on legs, with a ramp from the pop hole and a nest box on the end.
+function henHouse(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, x);
+  const sage = C("#8fa58a");
+  for (const sx of [-0.55, 0.55]) for (const sz of [-0.38, 0.38]) p.add(BOX, sx, 0.2, sz, 0.08, 0.42, 0.08, K.wood);
+  p.add(BOX, 0, 0.71, 0, 1.3, 0.62, 0.92, sage);
+  for (let k = 0; k < 4; k++) p.add(BOX, 0, 0.47 + k * 0.15, 0.465, 1.31, 0.012, 0.01, shade(sage, 0.84));
+  p.add(ROOF, 0, 1.02, 0, 1.18, 0.42, 1.6, C("#5a4a3e"), MATTE, 0, 0, HALF);
+  p.add(BOX, -0.3, 0.56, 0.466, 0.22, 0.26, 0.01, K.dark);
+  p.add(BOX, -0.3, 0.21, 0.82, 0.26, 0.025, 0.84, K.plank, MATTE, 0, 0, 0, 0.53);
+  for (let k = 0; k < 4; k++) p.add(BOX, -0.3, 0.36 - k * 0.1, 0.6 + k * 0.17, 0.26, 0.02, 0.025, K.wood);
+  p.add(BOX, 0.3, 0.8, 0.466, 0.3, 0.2, 0.01, K.dark);
+  for (const k of [-0.07, 0, 0.07]) p.add(BOX, 0.3 + k, 0.8, 0.47, 0.008, 0.2, 0.008, K.cream);
+  p.add(BOX, 0.79, 0.72, 0, 0.3, 0.36, 0.72, sage);
+  p.add(BOX, 0.81, 0.92, 0, 0.36, 0.035, 0.78, C("#5a4a3e"));
+  p.block(0, 0, 0.95, 0.55);
+}
 function shopWindow(p, x, y, z, w, h, col) {
   p.add(BOX, x, y, z, w, h, 0.05, K.pane, GLOW, 0, 1);
   for (const s of [-1, 1]) {
@@ -2026,32 +2214,487 @@ function headland(p, st, hx, hz) {
   if (q) coble(p, { x: q[0], z: q[1], yaw: a + 1.9, v: 0.3 });
 }
 const BUILD = {
+  // The walled kitchen garden: a brick cottage whose kitchen is the house's warm heart, a lean-to glasshouse on the
+  // hot wall, a dipping pond where the walks cross, the vegetable beds, an orchard where the hens are let out, and a
+  // chalk week-board on the terrace that the whole household lives by.
   garden(p, st, L, f) {
-    const h = house(p, ...L.house, f, 0.8, { door: DOORS[0], smoke: true });
-    const tr = (lx, lz, s, v, pink) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }, pink); };
-    tr(-7.6, -6.2, 1.5, 0.31); tr(9.8, -8.9, 1.3, 0.62); tr(-8.9, 1.4, 1.05, 0.12, true);
-    table(p, ...L.at(-3.4, 3.0), f, 1.8, 0.8);
-    p.add(BOX, 0, 0.885, 0.02, 1.3, 0.015, 0.62, C("#efe1bf"), MATTE, 0, 0, 0.06);
-    const pins = [[-0.45, 0.12], [0.02, -0.14], [0.42, 0.14]];
+    const h = lakeland(p, ...L.house, f, {
+      hw: 4.0, hd: 2.5, dx: 1.0,
+      front: [[-2.2, 1.3, 0.9, 1.95], [3.0, 1.0, 0.9, 1.95]], back: [[-1.8, 1.1, 1.15, 1.95]], side: [[0, 1.2, 0.9, 1.95]],
+      walls: C("#a9583f"), roof: C("#4a5052"), slab: C("#b9b2a3"), margin: C("#d6cdb9"), quoin: C("#c9c0ae"),
+      brick: true, porch: "hood", ivy: false, northLight: false, stacks: "brick", floor: "quarry", door: C("#3f5f4a"),
+    });
+    const [hx, hz] = L.house, H = h.at, I = (ph = 0) => p.frame(hx, h.y, hz, f, 1, ph), Hh = h.H;
+    const cream = C("#eee3c8"), brick = C("#9c5440"), duck = C("#a9c2bd"), lime = C("#f1ede2"), glass = C("#dfeae4");
+    const Rk = rng(hash3(hx | 0, hz | 0, 67));
+    // The range in the old hearth: a cream Aga between brick piers, under an oak bressumer.
+    I(1);
+    for (const z of [-1.08, 0.28]) p.add(BOX, 3.5, 0.8, z, 0.62, 1.6, 0.3, brick, STONE);
+    p.add(BOX, 3.45, 1.65, -0.4, 0.72, 0.1, 1.72, K.oak);
+    p.add(BOX, 3.56, 2.18, -0.4, 0.48, 0.96, 1.7, lime);
+    p.add(BOX, 3.47, 0.04, -0.4, 0.66, 0.08, 1.0, K.dark);
+    p.add(BOX, 3.47, 0.47, -0.4, 0.64, 0.8, 1.0, cream);
+    p.add(BOX, 3.46, 0.885, -0.4, 0.68, 0.03, 1.02, shade(cream, 0.92));
+    for (const y of [0.27, 0.63]) for (const z of [-0.65, -0.15]) {
+      p.add(BOX, 3.14, y, z, 0.02, 0.3, 0.42, shade(cream, 1.05));
+      p.add(BOX, 3.12, y + 0.1, z, 0.03, 0.03, 0.24, K.steel);
+    }
+    p.seg(3.07, 0.8, -0.9, 3.07, 0.8, 0.1, 0.03, K.steel);
+    p.add(BOX, 3.06, 0.67, -0.3, 0.015, 0.26, 0.28, K.check);
+    p.add(BOX, 3.06, 0.69, 0.0, 0.015, 0.22, 0.2, C("#e8dfcc"));
+    p.add(CYL, 3.4, 0.9, -0.65, 0.38, 0.02, 0.38, K.steel);
+    p.add(BALL, 3.4, 0.91, -0.65, 0.18, 0.07, 0.18, K.steel);
+    p.add(BALL, 3.4, 0.99, -0.65, 0.03, 0.02, 0.03, K.dark);
+    p.add(BALL, 3.42, 0.99, -0.15, 0.14, 0.11, 0.14, C("#2f5a3a"));
+    p.seg(3.3, 0.98, -0.15, 3.22, 1.06, -0.15, 0.03, C("#2f5a3a"));
+    p.add(TORUS, 3.42, 1.1, -0.15, 0.13, 0.12, 0.25, K.dark, MATTE, 0, 0, HALF);
+    p.add(CYL, 3.62, 0.9, -0.4, 0.14, 0.76, 0.14, K.iron);
+    // Along the bressumer: jars, candlesticks and a clock; copper pans on the piers.
+    for (const [z, c, ht] of [[-1.05, C("#c9b27a"), 0.16], [-0.86, C("#e8e0cc"), 0.12], [0.02, C("#a7c2b8"), 0.14], [0.22, K.copper, 0.1]]) p.add(CYL, 3.2, 1.7, z, 0.1, ht, 0.1, c);
+    for (const z of [-0.6, -0.2]) { p.add(CYL, 3.2, 1.7, z, 0.06, 0.1, 0.06, K.brass); p.add(CYL, 3.2, 1.8, z, 0.025, 0.14, 0.025, K.cream); }
+    p.add(BOX, 3.24, 1.82, -0.4, 0.08, 0.24, 0.2, K.oak);
+    p.add(CYL, 3.2, 1.86, -0.4, 0.15, 0.01, 0.15, K.paper, MATTE, 0, 0, 0, 0, HALF);
+    for (const z of [-1.08, 0.28]) {
+      p.add(CYL, 3.18, 1.18, z, 0.24, 0.03, 0.24, K.copper, MATTE, 0, 0, 0, 0, HALF);
+      p.seg(3.17, 1.3, z, 3.17, 1.5, z, 0.025, K.copper);
+    }
+    // A rag rug before the range, and the cat on it.
+    [[1.3, 1.0, "#7a4a3a"], [1.1, 0.82, "#c9a24a"], [0.86, 0.62, "#4f6b5a"], [0.6, 0.4, "#b5473a"], [0.3, 0.18, "#e8dcc0"]].forEach(([a, b, c], k) =>
+      p.add(CYL, 2.45, 0.004 + k * 0.003, -0.4, a, 0.006, b, C(c)));
+    p.push(2.55, 0.02, -0.35, 2.4);
+    p.add(LUMP, -0.02, 0.1, 0.04, 0.2, 0.1, 0.15, C("#2e2a28"), WOOL, 0, 0, 0.5);
+    p.add(BALL, 0.1, 0.1, 0.14, 0.085, 0.075, 0.08, C("#2e2a28"), WOOL);
+    p.add(BALL, 0.13, 0.07, 0.17, 0.05, 0.04, 0.05, K.white, WOOL);
+    for (const k of [-0.04, 0.04]) p.add(CONE, 0.1 + k, 0.15, 0.13, 0.05, 0.06, 0.035, C("#2e2a28"));
+    for (let k = 0; k < 5; k++) {
+      const a = 2.5 + k * 0.45;
+      p.add(BALL, -0.02 + Math.cos(a) * 0.17, 0.04, 0.04 - Math.sin(a) * 0.13, 0.042, 0.036, 0.042, k === 4 ? K.white : C("#2e2a28"), WOOL);
+    }
+    p.pop();
+    p.block(3.47, -0.4, 0.4, 0.85);
+    // The dresser: willow-pattern plates on the rack, jugs on the top, cups on their hooks.
+    I(2);
+    p.add(BOX, 1.2, 0.45, -2.04, 1.4, 0.9, 0.5, duck);
+    p.add(BOX, 1.2, 0.92, -2.03, 1.48, 0.04, 0.54, K.oak);
+    for (const sx of [-0.35, 0.35]) {
+      p.add(BOX, 1.2 + sx, 0.4, -1.785, 0.6, 0.62, 0.02, shade(duck, 0.93));
+      p.add(BALL, 1.2 + sx * 0.25, 0.48, -1.77, 0.03, 0.03, 0.03, K.brass);
+      p.add(BOX, 1.2 + sx, 0.8, -1.785, 0.62, 0.13, 0.02, shade(duck, 0.96));
+      p.add(BALL, 1.2 + sx, 0.8, -1.77, 0.025, 0.025, 0.025, K.brass);
+    }
+    p.add(BOX, 1.2, 1.51, -2.26, 1.4, 1.14, 0.04, shade(duck, 0.88));
+    for (const sx of [-0.68, 0.68]) p.add(BOX, 1.2 + sx, 1.51, -2.15, 0.04, 1.14, 0.26, duck);
+    for (const y of [1.25, 1.62]) p.add(BOX, 1.2, y, -2.15, 1.36, 0.03, 0.24, duck);
+    p.add(BOX, 1.2, 2.1, -2.12, 1.52, 0.08, 0.32, shade(duck, 0.95));
+    for (const y of [1.265, 1.635]) for (const k of [-0.45, -0.15, 0.15, 0.45]) {
+      p.add(CYL, 1.2 + k, y + 0.13, -2.23, 0.25, 0.012, 0.25, K.white, MATTE, 0, 0, 0, HALF - 0.12);
+      p.add(CYL, 1.2 + k, y + 0.13, -2.215, 0.17, 0.006, 0.17, C("#4b6c9e"), MATTE, 0, 0, 0, HALF - 0.12);
+    }
+    for (let k = 0; k < 5; k++) {
+      const x = 0.68 + k * 0.26;
+      p.add(CYL, x, 1.06, -2.08, 0.08, 0.08, 0.08, [K.white, C("#4b6c9e"), K.cream, C("#b5473a"), K.white][k]);
+      p.add(BOX, x, 1.17, -2.12, 0.015, 0.06, 0.015, K.brass);
+    }
+    p.add(CYL, 0.72, 0.94, -1.98, 0.15, 0.2, 0.15, K.white);
+    p.add(CYL, 1.0, 0.94, -2.1, 0.12, 0.14, 0.12, C("#c9b27a"));
+    p.add(CYL, 1.66, 0.94, -1.96, 0.13, 0.16, 0.13, C("#4b6c9e"));
+    p.add(BOX, 1.38, 0.95, -1.95, 0.3, 0.02, 0.22, K.oak);
+    p.add(LUMP, 1.38, 1.0, -1.95, 0.12, 0.07, 0.08, C("#d9a95c"), WOOL);
+    p.block(1.2, -2.04, 0.72, 0.27);
+    // The Belfast sink under the back window, a gingham skirt below, the drainer and its plate rack beside.
+    for (const x of [-2.18, -1.42]) p.add(BOX, x, 0.37, -2.05, 0.14, 0.74, 0.48, brick, STONE);
+    p.add(BOX, -1.8, 0.36, -1.84, 0.62, 0.68, 0.02, K.check, WOOL, 0.05);
+    p.add(BOX, -1.8, 0.86, -2.04, 0.78, 0.24, 0.5, K.white);
+    p.add(BOX, -1.8, 0.981, -2.04, 0.64, 0.004, 0.36, shade(K.white, 0.75));
+    p.add(BOX, -1.06, 0.46, -2.05, 0.68, 0.92, 0.46, duck);
+    p.add(BOX, -1.06, 0.95, -2.05, 0.72, 0.04, 0.5, K.oak);
+    for (let k = 0; k < 6; k++) p.add(CYL, -1.26 + k * 0.06, 1.1, -2.05, 0.24, 0.012, 0.24, k % 3 ? K.white : C("#4b6c9e"), MATTE, 0, 0, 0, 0, HALF);
+    p.seg(-1.32, 0.98, -2.05, -0.92, 0.98, -2.05, 0.02, K.oak);
+    for (const x of [-1.94, -1.66]) {
+      p.seg(x, 1.08, -2.29, x, 1.08, -2.14, 0.035, K.brass);
+      p.seg(x, 1.08, -2.14, x, 1.0, -2.14, 0.03, K.brass);
+      p.add(BOX, x, 1.12, -2.22, 0.08, 0.02, 0.02, K.brass);
+    }
+    for (const x of [-2.12, -1.8, -1.48]) {
+      p.add(CYL, x, 1.15, -2.42, 0.13, 0.11, 0.13, K.pot);
+      p.add(LUMP, x, 1.3, -2.42, 0.1, 0.09, 0.09, LEAVES[(x * 7 | 0) & 3], LEAF, 0.1);
+    }
+    p.block(-1.45, -2.05, 0.75, 0.26);
+    // The pine table where the trip is planned: the map pinned out, the globe, the guidebooks.
+    table(p, ...H(-1.4, 0.65), f, 1.6, 0.9, C("#d8b98a"));
+    p.add(BOX, 0, 0.885, 0.02, 1.1, 0.015, 0.6, C("#efe1bf"), MATTE, 0, 0, 0.06);
+    p.add(BOX, -0.2, 0.893, -0.05, 0.3, 0.002, 0.22, C("#bfd6c9"), MATTE, 0, 0, 0.06);
+    p.add(BOX, 0.25, 0.893, 0.1, 0.36, 0.002, 0.26, C("#d9ccab"), MATTE, 0, 0, 0.06);
+    const pins = [[-0.38, 0.12], [0.02, -0.14], [0.36, 0.14]];
     pins.forEach(([a, b], k) => {
       p.add(BALL, a, 0.93, b, 0.045, 0.045, 0.045, K.red);
       if (k) p.seg(pins[k - 1][0], 0.9, pins[k - 1][1], a, 0.9, b, 0.022, C("#8a5a3a"));
     });
-    p.add(CYL, 0.68, 0.88, -0.22, 0.17, 0.05, 0.17, K.oak);
-    p.seg(0.68, 0.9, -0.22, 0.68, 1.0, -0.22, 0.035, K.oak);
-    p.add(BALL, 0.68, 1.14, -0.22, 0.17, 0.17, 0.17, C("#5a86b5"));
-    p.add(BALL, 0.75, 1.2, -0.1, 0.09, 0.07, 0.06, C("#7aa65a"));
-    p.add(BALL, 0.6, 1.08, -0.08, 0.07, 0.06, 0.07, C("#7aa65a"));
-    place(p, L, -5.05, 2.75, 0.3);
-    p.add(BOX, 0, 0.27, 0, 0.74, 0.52, 0.26, C("#a8643a"));
-    for (const sx of [-0.2, 0.2]) p.add(BOX, sx, 0.27, 0, 0.06, 0.53, 0.27, C("#d9b98a"));
-    p.add(TORUS, 0, 0.55, 0, 0.32, 0.22, 0.5, C("#6e4a2e"));
-    p.add(BOX, 0.12, 0.36, 0.135, 0.15, 0.1, 0.01, C("#e9785d"));
-    p.add(BOX, -0.14, 0.2, 0.135, 0.12, 0.12, 0.01, C("#f6d55c"));
-    p.solid(0, 0, 0.42);
-    raisedBed(p, ...L.at(4.6, 4.2), f);
-    beanPoles(p, ...L.at(7.4, 4.0), f);
-    return h;
+    p.add(CYL, 0.6, 0.88, -0.28, 0.17, 0.05, 0.17, K.oak);
+    p.seg(0.6, 0.9, -0.28, 0.6, 1.0, -0.28, 0.035, K.oak);
+    p.add(BALL, 0.6, 1.14, -0.28, 0.17, 0.17, 0.17, C("#5a86b5"));
+    p.add(BALL, 0.67, 1.2, -0.16, 0.09, 0.07, 0.06, C("#7aa65a"));
+    p.add(BALL, 0.52, 1.08, -0.14, 0.07, 0.06, 0.07, C("#7aa65a"));
+    [["#b5473a", 0.04], ["#e9c46a", 0.035], ["#3f6e9e", 0.045]].reduce((y, [c, t], k) => {
+      p.add(BOX, -0.62, y + t / 2, 0.28, 0.2, t, 0.27, C(c), MATTE, 0, 0, 0.25 - k * 0.2);
+      return y + t;
+    }, 0.88);
+    p.add(CYL, 0.66, 0.88, 0.3, 0.1, 0.11, 0.1, K.cream);
+    p.add(CYL, 0.66, 0.985, 0.3, 0.08, 0.005, 0.08, C("#6b4a32"));
+    // A basket of the morning's eggs.
+    p.add(CYL, -0.5, 0.88, -0.25, 0.26, 0.1, 0.26, K.wicker);
+    p.add(TORUS, -0.5, 0.98, -0.25, 0.24, 0.24, 0.3, K.wicker, MATTE, 0, 0, HALF);
+    for (let k = 0; k < 6; k++) p.add(BALL, -0.5 + Math.cos(k * 1.1) * 0.07, 0.99, -0.25 + Math.sin(k * 1.1) * 0.07, 0.03, 0.038, 0.03, k % 3 ? C("#e9d2b0") : K.white);
+    chair(p, ...H(-2.35, 0.65), f + HALF);
+    chair(p, ...H(-0.45, 0.65), f - HALF);
+    // The suitcase, half packed, by the front window; wellingtons and a mac by the door.
+    {
+      const [sx, sz] = H(-3.0, 1.5);
+      p.frame(sx, h.y, sz, f + 0.3, 1, 5);
+      p.add(BOX, 0, 0.27, 0, 0.74, 0.52, 0.26, C("#a8643a"));
+      for (const k of [-0.2, 0.2]) p.add(BOX, k, 0.27, 0, 0.06, 0.53, 0.27, C("#d9b98a"));
+      p.add(TORUS, 0, 0.55, 0, 0.32, 0.22, 0.5, C("#6e4a2e"));
+      p.add(BOX, 0.12, 0.36, 0.135, 0.15, 0.1, 0.01, C("#e9785d"));
+      p.add(BOX, -0.14, 0.2, 0.135, 0.12, 0.12, 0.01, C("#f6d55c"));
+      p.block(0, 0, 0.4, 0.16);
+    }
+    I(3);
+    for (const [x, c, s] of [[1.78, C("#2f4a3a"), 1], [1.98, C("#2f4a3a"), 1], [2.2, C("#c8443a"), 0.7], [2.32, C("#c8443a"), 0.7]]) {
+      p.add(BOX, x, 0.025 * s, 2.0, 0.1 * s, 0.05 * s, 0.24 * s, c);
+      p.add(CYL, x, 0, 1.96, 0.11 * s, 0.38 * s, 0.12 * s, c);
+    }
+    p.add(BOX, 2.05, 1.75, 2.27, 0.6, 0.06, 0.04, K.oak);
+    p.add(BOX, 1.92, 1.3, 2.2, 0.34, 0.86, 0.1, C("#3f5a4a"), WOOL, 0.05);
+    p.add(BOX, 2.24, 1.45, 2.22, 0.16, 0.5, 0.05, C("#c9a24a"), WOOL, 0.05);
+    // A clothes airer hauled up under the ceiling: tea towels, and herbs hung to dry.
+    for (let k = 0; k < 4; k++) p.seg(2.6 + k * 0.2, 2.3, -1.0, 2.6 + k * 0.2, 2.3, 0.6, 0.035, K.plank);
+    for (const z of [-1.0, 0.6]) {
+      p.add(BOX, 2.9, 2.32, z, 0.72, 0.08, 0.03, K.iron);
+      p.seg(2.9, 2.36, z, 2.9, Hh, z, 0.012, K.rope);
+    }
+    [[2.6, -0.6, K.check], [2.8, 0.1, C("#f1ece2")], [3.0, -0.3, C("#c8443a")]].forEach(([x, z, c]) => p.add(BOX, x, 2.12, z, 0.012, 0.34, 0.36, c, WOOL, 0.1));
+    for (const [x, z] of [[3.2, -0.75], [3.2, -0.45], [3.2, 0.25], [2.6, 0.35]]) {
+      p.seg(x, 2.3, z, x, 2.18, z, 0.012, K.rope);
+      p.add(CONE, x, 2.18, z, 0.14, 0.24, 0.14, LEAVES[(z * 10 | 0) & 3], LEAF, 0.2, 0, 0, PI);
+    }
+    // Two enamel pendants over the table, lit after dark.
+    for (const x of [-1.85, -0.95]) {
+      p.seg(x, Hh, 0.65, x, 1.86, 0.65, 0.012, K.dark);
+      p.add(CONE, x, 1.68, 0.65, 0.38, 0.2, 0.38, C("#2f4a3a"));
+      p.add(CYL, x, 1.675, 0.65, 0.32, 0.01, 0.32, K.cream);
+      p.add(BALL, x, 1.65, 0.65, 0.05, 0.05, 0.05, K.warm, GLOW, 0, 1);
+      p.glow(x, 1.55, 0.65, 0.9, K.warm, 0.6);
+    }
+    p.lamp(-1.4, 0.65, 3.6, 0.55);
+    // Climbing roses either side of the door; they go with the lid rather than fold down with the wall.
+    I(6).tag(1);
+    for (const [rx, rc] of [[-0.1, C("#e7a0a8")], [2.1, C("#f3e3c4")]]) {
+      p.seg(rx, -0.15, 2.8, rx + 0.05, 2.3, 2.78, 0.05, K.trunk);
+      for (let k = 0; k < 9; k++) {
+        const y = 0.3 + k * 0.26, ox = (Rk() - 0.5) * 0.7 * Math.min(1, y / 1.6);
+        p.add(LUMP, rx + ox, y, 2.82, 0.24, 0.2, 0.1, LEAVES[k % 3], LEAF, 0.1);
+        for (let j = 0; j < 2; j++) p.add(BALL, rx + ox + (Rk() - 0.5) * 0.3, y + (Rk() - 0.5) * 0.2, 2.89, 0.05, 0.045, 0.04, rc, PUFF, 0.1);
+      }
+    }
+    p.tag(0);
+
+    // The lean-to glasshouse on the hot wall, its door open to the garden.
+    const G = (ph = 0) => place(p, L, 4.7, -5.25, -PI / 4, ph);
+    G(8);
+    p.add(BOX, 0, 1.55, -1.5, 7.5, 3.9, 0.24, C("#b0614a"), STONE);
+    p.add(BOX, 0, 3.54, -1.5, 7.7, 0.08, 0.36, K.flag, STONE);
+    p.add(BOX, 0, 1.7, -1.37, 7.2, 3.4, 0.02, lime);
+    for (const [a0, a1] of [[-3.6, -0.45], [0.45, 3.6]]) p.add(BOX, (a0 + a1) / 2, 0.1, 1.5, a1 - a0 + 0.24, 1.0, 0.24, C("#b0614a"), STONE);
+    for (const sx of [-3.6, 3.6]) p.add(BOX, sx, 0.1, 0.0, 0.24, 1.0, 3.0, C("#b0614a"), STONE);
+    for (const [a0, a1] of [[-3.72, -0.45], [0.45, 3.72]]) p.add(BOX, (a0 + a1) / 2, 0.62, 1.5, a1 - a0, 0.05, 0.32, K.flag, STONE);
+    for (const sx of [-3.6, 3.6]) p.add(BOX, sx, 0.62, 0.0, 0.32, 0.05, 3.0, K.flag, STONE);
+    // Front glazing: tall panes in white bars, the wall plate over them. It drops to the dwarf wall when you step in.
+    p.tag(2);
+    for (const [a0, a1] of [[-3.6, -0.45], [0.45, 3.6]]) {
+      p.add(BOX, (a0 + a1) / 2, 1.36, 1.5, a1 - a0, 1.48, 0.02, glass, GLASS);
+      for (let x = a0; x <= a1 + 0.01; x += (a1 - a0) / 5) p.add(BOX, x, 1.36, 1.5, 0.045, 1.5, 0.05, K.white);
+      p.add(BOX, (a0 + a1) / 2, 1.0, 1.51, a1 - a0, 0.04, 0.05, K.white);
+    }
+    for (const sx of [-0.45, 0.45]) p.add(BOX, sx, 1.05, 1.5, 0.07, 2.1, 0.08, K.white);
+    // Wall plate, roof and end glazing, rafters and vents all go with the lid.
+    p.tag(1);
+    p.add(BOX, 0, 2.12, 1.5, 7.3, 0.08, 0.1, K.white);
+    p.add(BOX, 0, 2.75, 0.06, 7.2, 0.02, 3.16, glass, GLASS, 0, 0, 0, 0.424);
+    for (let k = 0; k <= 12; k++) p.seg(-3.6 + k * 0.6, 2.12, 1.5, -3.6 + k * 0.6, 3.42, -1.38, 0.05, K.white);
+    p.add(BOX, 0, 3.43, -1.36, 7.3, 0.08, 0.08, K.white);
+    for (const sx of [-3.6, 3.6]) for (let k = 0; k < 6; k++) {
+      const zc = -1.14 + k * 0.48, top = 2.1 + (1.5 - zc) * 0.4514;
+      p.add(BOX, sx, (0.64 + top) / 2, zc, 0.02, top - 0.64, 0.48, glass, GLASS);
+      p.add(BOX, sx, (0.64 + top) / 2, zc - 0.24, 0.05, top - 0.64, 0.045, K.white);
+    }
+    for (const sx of [-2.1, 2.1]) {
+      p.push(sx, 3.12, -0.75, 0, 0.424 - 0.32);
+      p.add(BOX, 0, 0.0, 0.32, 0.6, 0.02, 0.64, glass, GLASS);
+      for (const k of [-0.3, 0.3]) p.add(BOX, k, 0, 0.32, 0.04, 0.04, 0.66, K.white);
+      p.add(BOX, 0, 0, 0.64, 0.62, 0.04, 0.04, K.white);
+      p.pop();
+      p.seg(sx + 0.2, 2.83, -0.1, sx + 0.2, 3.04, -0.13, 0.02, K.iron);
+    }
+    // The door stands open on the garden, cut or not.
+    p.tag(0);
+    p.push(0.45, 0, 1.5, 1.15);
+    p.add(BOX, -0.44, 1.1, 0, 0.84, 1.9, 0.02, glass, GLASS);
+    for (const [x, y, w, t] of [[-0.03, 1.05, 0.06, 2.1], [-0.85, 1.05, 0.06, 2.1], [-0.44, 2.07, 0.88, 0.06], [-0.44, 0.05, 0.88, 0.1], [-0.44, 0.6, 0.88, 0.05]]) p.add(BOX, x, y, 0, w, t, 0.05, K.white);
+    p.add(BOX, -0.44, 0.32, 0, 0.8, 0.5, 0.03, K.white);
+    p.pop();
+    // The vine, trained up the roof from the back corner, its bunches hanging under the glass.
+    p.tag(1);
+    p.seg(-3.25, 0, -1.2, -3.25, 2.6, -1.0, 0.09, K.trunk);
+    p.seg(-3.25, 2.55, -1.0, -3.25, 3.1, -1.0, 0.07, K.trunk);
+    for (const [y, z] of [[3.08, -1.0], [2.55, 0.2]]) {
+      p.seg(-3.25, y, z, 3.3, y, z, 0.05, K.trunk);
+      for (let x = -3.0; x < 3.3; x += 0.42) {
+        p.add(LUMP, x, y - 0.06, z + (Rk() - 0.5) * 0.3, 0.28, 0.08, 0.24, LEAVES[(x * 3 | 0) & 3], LEAF, 0.15);
+        if (Rk() < 0.45) p.add(CONE, x + 0.1, y - 0.12, z + 0.1, 0.13, 0.22, 0.13, C("#5b3a5e"), PUFF, 0.15, 0, 0, PI);
+      }
+    }
+    p.seg(-3.25, 2.55, 0.2, -3.25, 3.08, -1.0, 0.05, K.trunk);
+    p.tag(0);
+    p.room(0, 0, 3.45, 1.35, 0, 0.6);
+    p.block(0, -1.5, 3.75, 0.15);
+    for (const s of [-1, 1]) { p.block(s * 2.03, 1.5, 1.58, 0.13); p.block(s * 3.6, 0.0, 0.13, 1.5); }
+    // The staging: seed trays and pricked-out seedlings on two tiers.
+    for (const [y, z, d] of [[0.8, -0.8, 0.5], [1.25, -1.17, 0.3]]) {
+      p.add(BOX, -2.0, y, z, 2.8, 0.04, d, K.plank);
+      for (const x of [-3.35, -2.0, -0.65]) p.add(BOX, x, y / 2, z, 0.05, y, 0.05, K.wood);
+      for (let x = -3.25; x < -0.7; x += 0.2) {
+        const g = Rk();
+        if (y < 1 && x > -2.4 && x < -1.5) continue;
+        p.add(CYL, x, y + 0.02, z + (Rk() - 0.5) * 0.12, 0.13, 0.12, 0.13, K.pot);
+        p.add(LUMP, x, y + 0.17, z, 0.06 + g * 0.04, 0.04 + g * 0.05, 0.06 + g * 0.04, LEAVES[(g * 4) | 0], LEAF, 0.2);
+      }
+    }
+    p.add(BOX, -1.95, 0.85, -0.8, 0.8, 0.06, 0.4, C("#3a3532"));
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) p.add(BALL, -2.25 + i * 0.12, 0.9, -0.92 + j * 0.12, 0.035, 0.03, 0.035, C("#7ab35a"), LEAF, 0.1);
+    p.block(-2.0, -0.95, 1.4, 0.35);
+    // The potting bench: three builders' quotes for the kitchen roof laid side by side, one ticked in red.
+    p.add(BOX, 1.4, 0.84, -0.95, 1.6, 0.04, 0.7, K.plank);
+    p.add(BOX, 1.4, 1.02, -1.28, 1.6, 0.32, 0.03, K.plank);
+    for (const sx of [-0.74, 0.74]) for (const sz of [-0.3, 0.3]) p.add(BOX, 1.4 + sx, 0.42, -0.95 + sz, 0.06, 0.84, 0.06, K.wood);
+    [[0.95, 0.04], [1.32, -0.06], [1.69, 0.08]].forEach(([x, r], k) => {
+      p.add(BOX, x, 0.865, -0.82, 0.28, 0.004, 0.38, K.paper, MATTE, 0, 0, r);
+      for (let j = 0; j < 5; j++) p.add(BOX, x - 0.02, 0.868, -0.94 + j * 0.06, 0.18 - (j % 2) * 0.05, 0.002, 0.012, K.ink, MATTE, 0, 0, r);
+      p.add(BOX, x + 0.05, 0.868, -0.67, 0.1, 0.002, 0.018, k === 1 ? K.red : K.ink, MATTE, 0, 0, r);
+    });
+    p.add(BOX, 1.26, 0.871, -0.66, 0.05, 0.002, 0.018, K.red, MATTE, 0, 0, -0.9);
+    p.add(BOX, 1.31, 0.871, -0.68, 0.11, 0.002, 0.018, K.red, MATTE, 0, 0, 0.8);
+    p.add(CYL, 2.0, 0.86, -1.1, 0.1, 0.03, 0.1, K.brass);
+    p.add(BALL, 2.0, 0.98, -1.1, 0.1, 0.14, 0.1, C("#fff2cf"), GLOW, 0, 0.9);
+    p.add(CYL, 2.0, 1.06, -1.1, 0.06, 0.1, 0.06, K.dark);
+    p.glow(2.0, 1.0, -1.1, 1.0, K.warm, 0.7);
+    p.lamp(1.4, -0.6, 2.8, 0.45);
+    for (const [x, z, s] of [[0.78, -1.15, 1], [0.9, -1.1, 0.8], [0.72, -1.0, 0.7]]) p.add(CYL, x, 0.86, z, 0.16 * s, 0.14 * s, 0.16 * s, K.pot);
+    p.seg(1.75, 0.87, -0.6, 1.95, 0.87, -0.72, 0.03, K.oak);
+    p.add(BOX, 2.02, 0.87, -0.77, 0.08, 0.01, 0.12, K.steel, MATTE, 0, 0.6);
+    p.add(BOX, 1.4, 0.04, -0.95, 1.4, 0.08, 0.5, C("#6b5a48"));
+    p.block(1.4, -0.95, 0.8, 0.35);
+    // The water barrel, and tomatoes up their canes along the glass.
+    p.add(CYL, 3.05, 0, -0.95, 0.62, 0.82, 0.62, K.oak);
+    for (const y of [0.12, 0.7]) p.add(CYL, 3.05, y, -0.95, 0.64, 0.04, 0.64, K.iron);
+    p.add(CYL, 3.05, 0.8, -0.95, 0.54, 0.01, 0.54, K.water, GLOW, 0, 0.2);
+    p.solid(3.05, -0.95, 0.35);
+    for (const [a0, a1] of [[-3.2, -0.8], [0.9, 3.2]]) {
+      p.add(BOX, (a0 + a1) / 2, 0.06, 1.1, a1 - a0 + 0.2, 0.12, 0.34, C("#6b7d4a"));
+      for (let x = a0; x <= a1 + 0.01; x += (a1 - a0) / 3) {
+        p.seg(x, 0.1, 1.1, x, 1.85, 1.12, 0.025, K.straw);
+        for (let k = 0; k < 4; k++) p.add(LUMP, x + (Rk() - 0.5) * 0.2, 0.45 + k * 0.38, 1.1, 0.2, 0.18, 0.16, LEAVES[k & 3], LEAF, 0.25);
+        for (let k = 0; k < 3; k++) p.add(BALL, x + (Rk() - 0.5) * 0.24, 0.5 + Rk() * 1.1, 1.18, 0.045, 0.045, 0.045, Rk() < 0.75 ? C("#d9442e") : C("#e98a2e"), MATTE, 0.25);
+      }
+      p.block((a0 + a1) / 2, 1.1, (a1 - a0) / 2 + 0.1, 0.17);
+    }
+    // A cold frame on the gravel outside, lettuces under its lids.
+    G(9);
+    const cf = C("#b0614a");
+    p.add(BOX, 2.2, 0.15, 1.8, 2.4, 0.9, 0.1, cf, STONE);
+    p.add(BOX, 2.2, 0.075, 2.5, 2.4, 0.75, 0.1, cf, STONE);
+    for (const x of [1.05, 3.35]) p.add(BOX, x, 0.12, 2.15, 0.1, 0.84, 0.8, cf, STONE);
+    p.add(BOX, 2.2, 0.2, 2.15, 2.2, 0.04, 0.6, K.soil);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) p.add(LUMP, 1.35 + i * 0.29, 0.29, 1.98 + j * 0.32, 0.12, 0.08, 0.12, i % 3 ? C("#8fc25a") : C("#a2433f"), LEAF, 0.1);
+    for (const [x, lift] of [[1.62, 0], [2.78, 0.55]]) {
+      p.push(x, 0.6, 1.76, 0, 0.185 - lift);
+      p.add(BOX, 0, 0, 0.4, 1.18, 0.02, 0.8, glass, GLASS);
+      for (const k of [-0.58, 0, 0.58]) p.add(BOX, k, 0.01, 0.4, 0.04, 0.04, 0.82, K.white);
+      p.pop();
+    }
+    p.block(2.2, 2.15, 1.25, 0.42);
+
+    // The dipping pond where the walks cross: a stone kerb, lilies, a clump of flag iris.
+    place(p, L, 0, 0, 0, 10);
+    p.add(CYL, 0, -0.02, 0, 2.7, 0.06, 2.7, K.water, GLOW, 0, 0.25);
+    for (let k = 0; k < 18; k++) {
+      const a = k * TAU / 18;
+      p.add(BOX, Math.cos(a) * 1.42, 0.05, Math.sin(a) * 1.42, 0.26, 0.12, 0.52, K.flag, STONE, 0, 0, -a);
+    }
+    for (const [x, z, s] of [[0.5, 0.3, 1], [-0.4, 0.55, 0.8], [0.1, -0.6, 0.9], [-0.7, -0.2, 0.7]]) {
+      p.add(CYL, x, 0.045, z, 0.32 * s, 0.01, 0.3 * s, C("#5b8f3a"));
+      if (s > 0.75) p.add(BALL, x + 0.05, 0.08, z, 0.07, 0.05, 0.07, s === 1 ? C("#f4d7e0") : K.white, PUFF);
+    }
+    for (const [x, z] of [[-1.05, -0.75], [1.0, -0.85]]) for (let k = 0; k < 7; k++) {
+      const a = k * 0.9;
+      p.add(CONE, x + Math.cos(a) * 0.05, 0.05, z + Math.sin(a) * 0.05, 0.05, 0.6 + (k % 3) * 0.12, 0.02, K.leafDark, LEAF, 0.4, 0, a, Math.cos(a) * 0.2, Math.sin(a) * 0.2);
+      if (k % 3 === 0) p.add(BALL, x + Math.cos(a) * 0.12, 0.62, z + Math.sin(a) * 0.12, 0.07, 0.06, 0.07, C("#f2c94c"), PUFF, 0.4);
+    }
+    p.solid(0, 0, 1.55);
+
+    // Box hedging round the herb and cutting beds; boards round the vegetable beds.
+    const run = (x0, z0, x1, z1, ht, w, col, mat = LEAF) => {
+      const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+      place(p, L, (x0 + x1) / 2, (z0 + z1) / 2, Math.atan2(dx, dz), x0);
+      p.add(BOX, 0, ht / 2 - 0.04, 0, w, ht, len + w, col, mat, mat === LEAF ? 0.05 : 0);
+    };
+    const boxC = C("#3f5f36");
+    for (const [a, b] of [[[2.0, -2.9], [3.0, -2.9]], [[3.0, -2.9], [4.6, -1.3]], [[4.6, -1.3], [2.0, -1.3]], [[2.0, -1.3], [2.0, -2.9]]]) run(...a, ...b, 0.3, 0.24, boxC);
+    for (const [cx, cz, hw, hd] of [[-7.95, -2.15, 2.25, 0.85]]) for (const s of [-1, 1]) {
+      run(cx - hw, cz + s * hd, cx + hw, cz + s * hd, 0.3, 0.24, boxC);
+      run(cx + s * hw, cz - hd, cx + s * hw, cz + hd, 0.3, 0.24, boxC);
+    }
+    for (const [cx, cz, hw, hd] of [[-6.1, 3.05, 4.1, 1.85], [-5.7, 7.75, 4.5, 2.05]]) for (const s of [-1, 1]) {
+      run(cx - hw, cz + s * hd, cx + hw, cz + s * hd, 0.16, 0.06, K.plank, MATTE);
+      run(cx + s * hw, cz - hd, cx + s * hw, cz + hd, 0.16, 0.06, K.plank, MATTE);
+    }
+    // The herb bed: sage, thyme, rosemary, chives and a lavender or two.
+    const herbs = [C("#8fa58a"), C("#6f8f4a"), C("#4f6f4a"), C("#7aa65a"), C("#9a8fc0")];
+    for (let x = 2.3; x < 4.6; x += 0.42) for (let z = -2.65; z < -1.5; z += 0.42) {
+      if (x - z > 5.55) continue;
+      const k = (Rk() * herbs.length) | 0, s = 0.7 + Rk() * 0.5;
+      place(p, L, x + (Rk() - 0.5) * 0.12, z + (Rk() - 0.5) * 0.12, Rk() * TAU, x * z);
+      p.add(LUMP, 0, 0.1 * s, 0, 0.2 * s, 0.15 * s, 0.19 * s, herbs[k], LEAF, 0.3);
+      if (k === 4) for (let j = 0; j < 5; j++) p.add(CONE, Math.cos(j * 1.3) * 0.08, 0.2, Math.sin(j * 1.3) * 0.08, 0.04, 0.24, 0.04, C("#8a7cc0"), PUFF, 0.5);
+    }
+    // The cutting bed: sweet peas up two wigwams, dahlias along the front.
+    for (const wx of [-9.3, -6.6]) {
+      place(p, L, wx, -1.9, 0, wx);
+      for (let k = 0; k < 5; k++) {
+        const a = k * TAU / 5;
+        p.seg(Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38, 0, 1.9, 0, 0.025, K.straw);
+        for (let j = 0; j < 4; j++) {
+          const u = 0.15 + j * 0.2, r = 0.38 * (1 - u);
+          p.add(LUMP, Math.cos(a) * r, u * 1.9, Math.sin(a) * r, 0.12, 0.14, 0.12, LEAVES[j & 3], LEAF, 0.3);
+          p.add(BALL, Math.cos(a + 0.3) * (r + 0.06), u * 1.9 + 0.08, Math.sin(a + 0.3) * (r + 0.06), 0.04, 0.036, 0.04, [C("#e7a0c8"), C("#b58ad8"), K.white, C("#e86a8a")][(k + j) & 3], PUFF, 0.3);
+        }
+      }
+      p.solid(0, 0, 0.45);
+    }
+    for (let k = 0; k < 9; k++) {
+      const x = -9.8 + k * 0.4, c = [C("#a02838"), C("#e8763a"), C("#e7a0c8"), C("#f2c94c")][k & 3];
+      place(p, L, x, -2.6 + (k % 2) * 0.12, k, k);
+      p.add(LUMP, 0, 0.3, 0, 0.18, 0.3, 0.18, LEAVES[k & 3], LEAF, 0.3);
+      p.add(BALL, 0.05, 0.72 + (k % 3) * 0.08, 0.04, 0.09, 0.06, 0.09, c, PUFF, 0.4);
+      if (k % 2) p.add(BALL, -0.08, 0.6, -0.03, 0.07, 0.05, 0.07, c, PUFF, 0.4);
+    }
+    // The vegetable beds: cabbages, leeks and onions in their rows; beans, rhubarb under its forcers, potatoes earthed up.
+    const crop = (x0, x1, z0, z1, dx, dz, fn) => {
+      for (let z = z0; z <= z1 + 0.01; z += dz) for (let x = x0; x <= x1 + 0.01; x += dx) { place(p, L, x + (Rk() - 0.5) * 0.06, z, Rk() * TAU, x + z); fn(); }
+    };
+    crop(-9.9, -7.6, 1.62, 4.5, 0.46, 0.72, () => {
+      p.add(LUMP, 0, 0.1, 0, 0.22, 0.13, 0.22, C("#7fa88a"), LEAF, 0.1);
+      p.add(BALL, 0, 0.16, 0, 0.11, 0.1, 0.11, C("#b8d0a6"), LEAF);
+    });
+    crop(-7.1, -5.3, 1.62, 4.5, 0.3, 0.72, () => {
+      p.add(CYL, 0, 0, 0, 0.07, 0.35, 0.07, C("#e8efd8"));
+      for (let k = 0; k < 4; k++) p.add(CONE, 0, 0.3, 0, 0.05, 0.4, 0.03, C("#5d8a5a"), LEAF, 0.3, 0, k * 0.8, 0.35 * (k % 2 ? 1 : -1));
+    });
+    crop(-5.0, -3.7, 1.62, 4.5, 0.24, 0.36, () => {
+      p.add(BALL, 0, 0.05, 0, 0.06, 0.05, 0.06, C("#c99a5a"));
+      p.add(CONE, 0, 0.08, 0, 0.03, 0.26, 0.03, C("#7aa65a"), LEAF, 0.2);
+    });
+    crop(-3.25, -2.45, 1.9, 4.3, 0.8, 0.8, () => {
+      for (let k = 0; k < 4; k++) {
+        const a = k * 1.6;
+        p.seg(0, 0, 0, Math.cos(a) * 0.28, 0.42, Math.sin(a) * 0.28, 0.04, C("#c0405a"));
+        p.add(LUMP, Math.cos(a) * 0.32, 0.46, Math.sin(a) * 0.32, 0.26, 0.05, 0.22, LEAVES[k & 3], LEAF, 0.3);
+      }
+    });
+    for (const [x, z] of [[-2.45, 2.3], [-3.25, 3.9]]) {
+      place(p, L, x, z, 0, x);
+      p.add(CYL, 0.0, 0, 0.0, 0.42, 0.55, 0.42, K.pot);
+      p.add(BALL, 0.0, 0.55, 0.0, 0.21, 0.12, 0.21, K.pot);
+      p.add(BALL, 0.0, 0.7, 0.0, 0.06, 0.06, 0.06, K.pot);
+    }
+    beanPoles(p, ...L.at(-8.4, 7.2), f);
+    beanPoles(p, ...L.at(-8.4, 8.6), f);
+    crop(-6.6, -4.6, 6.1, 9.4, 0.5, 0.55, () => {
+      p.add(LUMP, 0, 0.04, 0, 0.24, 0.12, 0.2, K.soil);
+      p.add(LUMP, 0, 0.2, 0, 0.2, 0.15, 0.18, LEAVES[1], LEAF, 0.2);
+    });
+    crop(-3.9, -1.6, 6.1, 9.4, 0.36, 0.42, () => {
+      for (let k = 0; k < 5; k++) p.add(CONE, 0, 0.02, 0, 0.04, 0.3, 0.02, C("#6fa04a"), LEAF, 0.4, 0, k * 1.2, 0.3);
+    });
+    scarecrow(p, ...L.at(-4.2, 7.75), f + 0.35);
+    // Pears trained flat along the west wall, a bench in the rose arch at the end of the walk, another at the north seat.
+    espalier(p, ...L.at(-10.55, 3.0), f + HALF, 1);
+    espalier(p, ...L.at(-10.55, 7.6), f + HALF, 2);
+    bench(p, ...L.at(-10.2, 0), f + HALF);
+    place(p, L, -9.6, 0, 0, 11);
+    for (const s of [-1, 1]) {
+      p.seg(0, 0, s * 0.82, 0, 2.05, s * 0.82, 0.05, K.iron);
+      for (let k = 0; k < 6; k++) p.add(LUMP, (Rk() - 0.5) * 0.15, 0.35 + k * 0.32, s * 0.85, 0.16, 0.2, 0.16, LEAVES[k & 3], LEAF, 0.2);
+    }
+    for (let k = 0; k <= 8; k++) {
+      const a = PI * k / 8, a2 = PI * (k + 1) / 8, y = 2.05 + Math.sin(a) * 0.55, z = Math.cos(a) * 0.82;
+      if (k < 8) p.seg(0, y, z, 0, 2.05 + Math.sin(a2) * 0.55, Math.cos(a2) * 0.82, 0.05, K.iron);
+      p.add(LUMP, (Rk() - 0.5) * 0.2, y + 0.04, z, 0.2, 0.16, 0.2, LEAVES[k & 3], LEAF, 0.2);
+      p.add(BALL, 0.14 * (k % 2 ? 1 : -1), y - 0.05, z, 0.05, 0.045, 0.05, C("#e7a0a8"), PUFF, 0.2);
+    }
+    bench(p, ...L.at(0, 9.75), f + PI);
+    // The orchard in long grass: apples, the hen house and its hens, two hives against the wall.
+    for (const [x, z, v] of [[2.8, 2.9, 0.21], [6.6, 2.3, 0.47], [3.0, 7.0, 0.63], [6.2, 5.6, 0.85]]) appleTree(p, ...L.at(x, z), 0.85, v);
+    henHouse(p, ...L.at(4.6, 4.3), f - 0.4);
+    [[3.6, 3.4, 0.4, "#8a4a2a"], [5.4, 3.15, -1.2, "#efe8d8"], [4.0, 5.5, 2.4, "#2e2a26"], [5.7, 5.0, 1.0, "#b8743a"], [3.25, 4.7, -2.2, "#8a4a2a"]].forEach(([x, z, t, c]) => hen(p, ...L.at(x, z), f + t, C(c)));
+    hive(p, ...L.at(9.4, 2.4), f - 3 * PI / 4);
+    hive(p, ...L.at(8.6, 3.6), f - 3 * PI / 4);
+    // The drying green: sheets, shirts and a small boy's dungarees on the line.
+    place(p, L, -3.1, -2.2, 0, 12);
+    for (const s of [-1, 1]) {
+      p.seg(s * 1.9, 0, 0, s * 1.9, 1.95, 0, 0.07, K.wood);
+      p.seg(s * 1.9, 1.85, -0.2, s * 1.9, 1.85, 0.2, 0.05, K.wood);
+    }
+    const sag = x => 1.85 - 0.18 * (1 - (x / 1.9) ** 2);
+    for (let k = 0; k < 8; k++) p.seg(-1.9 + k * 0.475, sag(-1.9 + k * 0.475), 0, -1.9 + (k + 1) * 0.475, sag(-1.9 + (k + 1) * 0.475), 0, 0.012, K.white);
+    [[-1.3, 0.9, 0.85, K.white], [-0.25, 0.5, 0.55, C("#8fb4d8")], [0.35, 0.36, 0.42, C("#f2c94c")], [0.85, 0.34, 0.44, C("#3f6e9e")], [1.35, 0.5, 0.36, K.check]].forEach(([x, w, ht, c]) => {
+      p.add(BOX, x, sag(x) - ht / 2, 0, w, ht, 0.015, c, WOOL, 0.6);
+      for (const k of [-0.4, 0.4]) p.add(BOX, x + k * w, sag(x) + 0.01, 0, 0.025, 0.06, 0.03, K.wood);
+    });
+    p.add(CYL, 1.4, 0, 0.6, 0.5, 0.2, 0.36, K.wicker);
+    p.add(LUMP, 1.4, 0.2, 0.6, 0.2, 0.07, 0.15, K.white, WOOL);
+    for (const s of [-1, 1]) p.solid(s * 1.9, 0, 0.15);
+    // Round the cottage: hollyhocks against the front, bay trees by the door, the water butt, the compost and the logs.
+    for (const [x, z] of [[-8.25, -5.0], [-7.85, -4.95], [-0.95, -5.05], [-0.65, -4.95]]) hollyhock(p, ...L.at(x, z), (x * 7.3) % 1 + 0.5);
+    for (const x of [-4.35, -2.85]) {
+      place(p, L, x, -4.85, 0, x);
+      p.add(CYL, 0, 0, 0, 0.42, 0.36, 0.42, C("#b0614a"));
+      p.add(CYL, 0, 0.34, 0, 0.46, 0.05, 0.46, shade(C("#b0614a"), 0.9));
+      p.seg(0, 0.36, 0, 0, 1.1, 0, 0.05, K.trunk);
+      p.add(BALL, 0, 1.22, 0, 0.28, 0.28, 0.28, C("#3f5f36"), LEAF, 0.1);
+      p.solid(0, 0, 0.25);
+    }
+    place(p, L, 0.25, -6.0, 0, 13);
+    p.add(BOX, 0, 0.18, 0, 0.7, 0.36, 0.7, brick, STONE);
+    p.add(CYL, 0, 0.36, 0, 0.66, 0.92, 0.66, C("#3f4f40"));
+    p.add(CYL, 0, 1.28, 0, 0.7, 0.04, 0.7, shade(C("#3f4f40"), 0.85));
+    p.seg(0, 0.5, 0.33, 0, 0.5, 0.42, 0.04, K.brass);
+    p.add(CYL, 0.55, 0, 0.3, 0.3, 0.3, 0.3, C("#5f7f6a"));
+    p.seg(0.68, 0.24, 0.3, 0.98, 0.42, 0.3, 0.04, C("#5f7f6a"));
+    p.add(TORUS, 0.55, 0.32, 0.3, 0.2, 0.2, 0.3, C("#5f7f6a"));
+    p.solid(0.15, 0, 0.5);
+    place(p, L, 0.6, -9.6, 0, 14);
+    for (let k = 0; k < 6; k++) for (const [x, z, w, d] of [[0, -0.55, 1.2, 0.05], [0, 0.55, 1.2, 0.05], [-0.6, 0, 0.05, 1.1], [0.6, 0, 0.05, 1.1]]) p.add(BOX, x, 0.08 + k * 0.17, z, w, 0.12, d, shade(K.plank, 0.85 + (k % 2) * 0.1));
+    p.add(LUMP, 0, 0.9, 0, 0.55, 0.18, 0.5, C("#6b5a3a"));
+    p.add(LUMP, 0.2, 1.0, 0.1, 0.22, 0.08, 0.16, LEAVES[2], LEAF);
+    p.block(0, 0, 0.62, 0.6);
+    place(p, L, -10.3, -8.5, 0, 15);
+    for (let r = 0; r < 6; r++) for (let k = 0; k < 12; k++) p.add(CYL, -0.4, 0.11 + r * 0.19, -1.3 + k * 0.22 + (r % 2) * 0.1, 0.2, 0.8, 0.2, shade(K.trunk, 0.85 + ((r * 5 + k * 3) % 7) * 0.05), MATTE, 0, 0, 0, 0, -HALF);
+    p.add(BOX, 0, 1.5, 0, 1.15, 0.05, 3.0, C("#4a5052"), STONE, 0, 0, 0, 0, -0.25);
+    for (const z of [-1.4, 1.4]) p.add(BOX, 0.45, 0.68, z, 0.08, 1.36, 0.08, K.wood);
+    p.block(0, 0, 0.5, 1.5);
+    // The week-board by the terrace, read by everyone passing.
+    weekBoard(p, ...ahead(L, 2, 0.62), facing(L, 2) + PI);
+    return { ...h, paved: true };
   },
   // The manor: a Georgian house on the loch. Inside, a library round the fire on one side and a speaking hall on the other.
   manor(p, st, L, f) {
@@ -3192,6 +3835,11 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     set6(FOOT, 0.14, 0.12, 0.05, -0.14, 0.12, -0.08);
     set6(HAND, 0.1 + 0.06 * Math.sin(k), 1.25 + 0.05 * Math.sin(1.7 * k), 0.5, -0.3, 1.0, 0.25);
     prop = "paint";
+  } else if (pose === "chalk") {
+    const k = t * 0.9 + ph, c = (t * 0.17 + ph) % 1, up = c > 0.78 ? Math.sin(((c - 0.78) / 0.22) * PI) : 0;
+    lean = 0.08; nod = 0.12 - 0.3 * up;
+    set6(HAND, 0.08 + 0.12 * Math.sin(k), 1.28 + 0.1 * Math.sin(1.3 * k), 0.46, -0.22, 1.02, 0.3);
+    prop = "chalk";
   } else if (pose === "ledger") {
     const k = (t * 0.21 + ph) % 1, up = k > 0.82 ? Math.sin(((k - 0.82) / 0.18) * PI) : 0;
     lean = 0.12; nod = 0.4 - 0.55 * up;
@@ -3310,6 +3958,13 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     p.add(BALL, HAND[0] + 0.02, HAND[1] + 0.05, HAND[2] + 0.21, 0.018, 0.018, 0.03, K.check);
     p.add(BALL, -0.34, 1.0, 0.27, 0.17, 0.02, 0.13, K.honey);
     for (let k = 0; k < 4; k++) p.add(BALL, -0.42 + k * 0.05, 1.02, 0.22 + (k % 2) * 0.07, 0.025, 0.012, 0.025, [K.check, K.gorse, K.sage, K.navy][k]);
+  } else if (prop === "chalk") {
+    p.seg(HAND[0], HAND[1], HAND[2], HAND[0] + 0.01, HAND[1] + 0.02, HAND[2] + 0.07, 0.02, K.cream);
+    p.push(HAND[3] + 0.04, HAND[4] + 0.03, HAND[5] + 0.04, 0.2, -0.75);
+    p.add(BOX, 0, 0, 0, 0.3, 0.03, 0.2, C("#3f6e9e"));
+    p.add(BOX, 0, 0.02, 0, 0.27, 0.015, 0.18, K.paper);
+    for (let k = 0; k < 3; k++) p.add(BOX, 0.06 * (k - 1), 0.029, 0.02, 0.05, 0.004, 0.1, [K.check, C("#3f6e9e"), K.sage][k]);
+    p.pop();
   } else if (prop === "ledger") {
     p.push(0, 1.05, 0.36, 0, -0.6);
     p.add(BOX, 0, 0, 0, 0.36, 0.03, 0.26, L.book ?? K.oxblood);
