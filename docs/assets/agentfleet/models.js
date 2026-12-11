@@ -515,6 +515,174 @@ function hall(p, x, z, yaw, o = {}) {
   const ca = Math.cos(yaw), sa = Math.sin(yaw), at = (lx, lz) => [x + ca * lx + sa * lz, z - sa * lx + ca * lz];
   return { y, hw, hd, front: hd, dx, at, door: at(dx, hd + 0.75), keep: footprint(x, z, yaw, hw + 0.4, hd + 0.8), paved: true };
 }
+// A Georgian house the visitor can walk into: pale ashlar over a rusticated base, white six-over-six sashes, a
+// pedimented portico, a balustrade and a slate roof. Door on local +z. Step inside and the upper floor, the roof,
+// the front wall and the near gable melt down to their dado; the back wall and the far gable keep their panelling.
+// o.back = windows on the back wall, by local x.
+function georgian(p, x, z, yaw, o = {}) {
+  const hw = 5.6, hd = 3.5, H = 3.4, U = 2.6, T = 0.24, B = 0.9, dw = 1.3, dh = 3.0, top = H + U;
+  const ash = C("#ddd2bc"), rust = C("#c9bda4"), trim = C("#f3eee3"), dado = C("#5a3d28"), plaster = C("#556b55");
+  const slate = C("#5d636b"), boards = C("#6a4a32"), coping = shade(ash, 1.04);
+  const gone = Math.sin(yaw) > 0 ? -1 : 1, keep = -gone;
+  p.frame(x, 0, z, yaw);
+  let lo = Infinity, hi = -Infinity;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    p.world(a * hw, 0, b * hd, W3);
+    const h = ground(W3[0], W3[2]);
+    lo = Math.min(lo, h); hi = Math.max(hi, h);
+  }
+  const y = hi + 0.08, drop = y - lo + 0.25;
+  p.frame(x, y, z, yaw, 1, 3);
+  p.add(BOX, 0, -drop / 2, 0, 2 * hw + T + 0.3, drop, 2 * hd + T + 0.3, shade(rust, 0.84), STONE);
+  p.add(BOX, 0, -0.03, 0, 2 * hw - 0.1, 0.07, 2 * hd - 0.1, boards);
+  for (let k = 1; k < Math.round((2 * hd) / 0.3); k++) p.add(BOX, 0, 0.007, -hd + k * 0.3, 2 * hw - 0.2, 0.004, 0.014, shade(boards, 0.72));
+  // One wall, in a frame whose +z looks out; `outer` is the half length to its outside corners.
+  const wall = (len, outer, holes, melt) => {
+    const doors = holes.filter(h => h[2] < 0.1), wins = holes.filter(h => h[2] >= 0.1), inner = outer - T;
+    for (const [a, b] of spans(-len / 2, len / 2, doors)) {
+      p.add(BOX, (a + b) / 2, B / 2, 0, b - a, B, T + 0.06, rust, STONE);
+      for (const ly of [0.3, 0.6]) p.add(BOX, (a + b) / 2, ly, T / 2 + 0.035, b - a, 0.035, 0.012, shade(rust, 0.76));
+    }
+    for (const [a, b] of spans(-inner, inner, doors)) {
+      p.add(BOX, (a + b) / 2, B / 2, -T / 2 - 0.04, b - a, B, 0.04, dado);
+      for (let px = a + 0.45; px < b - 0.3; px += 0.9) p.add(BOX, px + 0.0, 0.45, -T / 2 - 0.065, 0.62, 0.5, 0.012, shade(dado, 1.15));
+      p.add(BOX, (a + b) / 2, B, -T / 2 - 0.06, b - a, 0.06, 0.08, shade(dado, 1.3));
+      p.add(BOX, (a + b) / 2, 0.06, -T / 2 - 0.07, b - a, 0.12, 0.04, shade(dado, 0.8));
+    }
+    p.tag(melt ? 1 : 0);
+    for (const [a, b] of spans(-len / 2, len / 2, holes)) p.add(BOX, (a + b) / 2, (B + H) / 2, 0, b - a, H - B, T, ash, STONE);
+    for (const [hx, w, y0, y1] of holes) {
+      if (y0 > B) p.add(BOX, hx, (B + y0) / 2, 0, w, y0 - B, T, ash, STONE);
+      p.add(BOX, hx, (y1 + H) / 2, 0, w, H - y1, T, ash, STONE);
+    }
+    for (let cy = B + 0.42; cy < H - 0.1; cy += 0.42) {
+      const cut = holes.filter(([, , y0, y1]) => cy > y0 - 0.12 && cy < y1 + 0.3);
+      for (const [a, b] of spans(-outer, outer, cut)) p.add(BOX, (a + b) / 2, cy, T / 2 + 0.004, b - a, 0.022, 0.012, shade(ash, 0.85));
+    }
+    for (let k = 0, cy = B; cy < H - 0.1; k++, cy += 0.34) for (const s of [-1, 1]) {
+      const qw = k % 2 ? 0.34 : 0.56;
+      p.add(BOX, s * (outer - qw / 2), cy + 0.16, T / 2 + 0.02, qw, 0.3, 0.04, coping, STONE);
+    }
+    for (const [hx, w, y0, y1] of wins) {
+      const hh = y1 - y0, mid = (y0 + y1) / 2;
+      p.add(BOX, hx, mid, 0, w, hh, T + 0.02, K.pane, GLOW, 0, 1);
+      for (const k of [-1, 1]) p.add(BOX, hx + (k * w) / 6, mid, 0, 0.035, hh, T + 0.05, trim);
+      for (const k of [0.25, 0.75]) p.add(BOX, hx, y0 + hh * k, 0, w, 0.03, T + 0.05, trim);
+      p.add(BOX, hx, mid, 0, w, 0.07, T + 0.07, trim);
+      for (const s of [-1, 1]) p.add(BOX, hx + s * (w / 2 + 0.05), mid, T / 2 + 0.02, 0.1, hh + 0.2, 0.04, trim);
+      p.add(BOX, hx, y1 + 0.05, T / 2 + 0.02, w + 0.2, 0.1, 0.04, trim);
+      p.add(BOX, hx, y0 - 0.05, T / 2 + 0.06, w + 0.24, 0.08, 0.14, coping, STONE);
+      p.add(BOX, hx, y1 + 0.2, T / 2 + 0.015, w + 0.42, 0.2, 0.03, shade(ash, 0.95), STONE);
+      p.add(BOX, hx, y1 + 0.22, T / 2 + 0.035, 0.18, 0.28, 0.05, coping, STONE);
+    }
+    for (const [hx, w] of doors) {
+      p.add(BOX, hx, 2.54, 0, w, 0.08, T + 0.05, trim);
+      p.add(BOX, hx, 2.79, 0, w, 0.42, T + 0.02, K.pane, GLOW, 0, 1);
+      for (let k = 0; k < 5; k++) { const a = (k / 4 - 0.5) * 2.2; p.seg(hx, 2.58, T / 2 + 0.015, hx + Math.sin(a) * 0.55, 2.58 + Math.min(Math.cos(a) * 0.55, 0.4), T / 2 + 0.015, 0.025, trim); }
+      for (const s of [-1, 1]) p.add(BOX, hx + s * (w / 2 + 0.08), dh / 2, T / 2 + 0.03, 0.16, dh, 0.06, trim);
+      p.add(BOX, hx, dh + 0.08, T / 2 + 0.05, w + 0.44, 0.16, 0.1, trim);
+    }
+    if (!melt) {
+      for (const [a, b] of spans(-inner, inner, wins.map(([hx, w]) => [hx, w + 0.2]))) p.add(BOX, (a + b) / 2, (B + H) / 2, -T / 2 - 0.015, b - a, H - B, 0.02, plaster);
+      for (const [hx, w, y0, y1] of wins) {
+        for (const s of [-1, 1]) p.add(BOX, hx + s * (w / 2 + 0.06), (y0 + y1) / 2, -T / 2 - 0.03, 0.1, y1 - y0 + 0.16, 0.05, K.cream);
+        p.add(BOX, hx, y1 + 0.05, -T / 2 - 0.03, w + 0.22, 0.1, 0.05, K.cream);
+        p.add(BOX, hx, y0 - 0.02, -T / 2 - 0.06, w + 0.22, 0.05, 0.12, K.cream);
+      }
+      p.add(BOX, 0, H - 0.1, -T / 2 - 0.07, 2 * inner, 0.2, 0.14, K.cream);
+      p.add(BOX, 0, H - 0.24, -T / 2 - 0.03, 2 * inner, 0.06, 0.06, K.cream);
+    }
+    p.tag(0);
+  };
+  const front = o.front ?? [-3.8, -1.9, 1.9, 3.8], wins = front.map(wx => [wx, 0.95, 0.95, 2.85]);
+  p.push(0, 0, hd, 0); wall(2 * hw + T, hw + T / 2, [[0, dw, 0, dh], ...wins], true); p.pop();
+  p.push(0, 0, -hd, PI); wall(2 * hw + T, hw + T / 2, (o.back ?? []).map(bx => [-bx, 0.95, 0.95, 2.85]), false); p.pop();
+  p.push(gone * hw, 0, 0, gone * HALF); wall(2 * hd - T, hd + T / 2, [-1.5, 1.5].map(sz => [sz, 0.95, 0.95, 2.85]), true); p.pop();
+  p.push(keep * hw, 0, 0, keep * HALF); wall(2 * hd - T, hd + T / 2, [], false); p.pop();
+  // The portico: steps, four columns, an entablature and a pediment; the doors stand open into the hall.
+  p.add(BOX, 0, -0.01 - (y - lo + 0.1) / 2, hd + 0.62, 3.6, y - lo + 0.1, 1.0, K.flag, STONE);
+  p.add(BOX, 0, -0.17 - (y - lo) / 2, hd + 1.3, 3.2, y - lo + 0.1, 0.4, shade(K.flag, 0.94), STONE);
+  p.tag(1);
+  for (const s of [-1, 1]) {
+    p.push(s * (dw / 2), 0, hd - 0.1, -s * 1.35);
+    p.add(BOX, -s * (dw / 4), 1.25, 0, dw / 2 - 0.02, 2.5, 0.07, C("#1f2a26"));
+    for (const py of [0.55, 1.35, 2.05]) p.add(BOX, -s * (dw / 4), py, 0.04, dw / 2 - 0.18, py > 2 ? 0.45 : 0.6, 0.02, C("#28362f"));
+    p.add(BALL, -s * (dw / 2 - 0.1), 1.1, 0.06, 0.05, 0.05, 0.05, K.brass);
+    p.pop();
+  }
+  const pz = hd + 0.62;
+  for (const cx of [-1.45, -0.7, 0.7, 1.45]) {
+    p.add(BOX, cx, 0.04, pz, 0.36, 0.08, 0.36, coping, STONE);
+    p.add(CYL, cx, 0.08, pz, 0.27, 2.74, 0.27, trim, STONE);
+    p.add(BOX, cx, 2.86, pz, 0.36, 0.1, 0.36, trim, STONE);
+  }
+  p.add(BOX, 0, 3.08, pz - 0.1, 3.4, 0.36, 1.2, trim, STONE);
+  p.add(BOX, 0, 3.29, pz - 0.08, 3.56, 0.08, 1.3, coping, STONE);
+  p.add(ROOF, 0, 3.33, pz - 0.1, 3.5, 0.62, 1.24, trim, STONE);
+  p.add(ROOF, 0, 3.36, pz - 0.08, 3.66, 0.66, 1.1, slate, STONE);
+  p.seg(0, 2.9, pz + 0.1, 0, 2.66, pz + 0.1, 0.02, K.iron);
+  p.add(BOX, 0, 2.54, pz + 0.1, 0.16, 0.24, 0.16, K.warm, GLOW, 0, 1);
+  p.add(CONE, 0, 2.66, pz + 0.1, 0.24, 0.1, 0.24, K.iron);
+  // The upper floor, the band course, the cornice and the balustrade, and a slate roof between stone skews.
+  p.add(BOX, 0, (H + top) / 2, 0, 2 * hw + T, U, 2 * hd + T, ash, STONE);
+  p.add(BOX, 0, H, 0, 2 * hw + T + 0.1, 0.14, 2 * hd + T + 0.1, coping, STONE);
+  p.add(BOX, 0, top, 0, 2 * hw + T + 0.3, 0.2, 2 * hd + T + 0.3, coping, STONE);
+  const ups = [0, ...front], ex = hw + T / 2, ez = hd + T / 2;
+  for (let cy = H + 0.46; cy < top - 0.1; cy += 0.42) {
+    const band = cy > H + 0.4 && cy < H + 2.3;
+    for (const [a, b] of spans(-ex, ex, band ? ups.map(wx => [wx, 1.3]) : [])) p.add(BOX, (a + b) / 2, cy, ez + 0.004, b - a, 0.022, 0.012, shade(ash, 0.85));
+    for (const [a, b] of spans(-ez, ez, band ? [[-1.5, 1.3], [1.5, 1.3]] : [])) p.add(BOX, gone * (ex + 0.004), cy, (a + b) / 2, 0.012, 0.022, b - a, shade(ash, 0.85));
+  }
+  for (let k = 0, cy = H + 0.07; cy < top - 0.2; k++, cy += 0.34) {
+    const qw = k % 2 ? 0.34 : 0.56;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      p.add(BOX, sx * (ex - qw / 2), cy + 0.16, sz * (ez + 0.02), qw, 0.3, 0.04, coping, STONE);
+      p.add(BOX, sx * (ex + 0.02), cy + 0.16, sz * (ez - qw / 2), 0.04, 0.3, qw, coping, STONE);
+    }
+  }
+  // An upper sash, in a frame whose +z looks out from the wall face.
+  const upper = () => {
+    p.add(BOX, 0, H + 1.3, 0, 0.95, 1.5, 0.08, K.pane, GLOW, 0, 1);
+    for (const k of [-1, 1]) p.add(BOX, (k * 0.95) / 6, H + 1.3, 0.03, 0.035, 1.5, 0.04, trim);
+    for (const k of [0.92, 1.3, 1.68]) p.add(BOX, 0, H + k, 0.03, 0.95, k === 1.3 ? 0.07 : 0.03, 0.04, trim);
+    for (const s of [-1, 1]) p.add(BOX, s * 0.52, H + 1.3, 0.03, 0.1, 1.7, 0.05, trim);
+    p.add(BOX, 0, H + 2.1, 0.03, 1.15, 0.1, 0.05, trim);
+    p.add(BOX, 0, H + 2.24, 0.03, 1.3, 0.06, 0.09, coping, STONE);
+    p.add(BOX, 0, H + 0.5, 0.06, 1.19, 0.08, 0.12, coping, STONE);
+  };
+  for (const wx of ups) { p.push(wx, 0, ez + 0.01, 0); upper(); p.pop(); }
+  for (const sz of [-1.5, 1.5]) { p.push(gone * (ex + 0.01), 0, sz, gone * HALF); upper(); p.pop(); }
+  for (let k = 0; k <= 48; k++) {
+    const bx = -hw + (k * 2 * hw) / 48;
+    p.add(CYL, bx, top + 0.1, hd + T / 2, 0.1, 0.4, 0.1, trim, STONE);
+  }
+  p.add(BOX, 0, top + 0.53, hd + T / 2, 2 * hw + 0.2, 0.08, 0.22, coping, STONE);
+  for (const s of [-1, 1]) p.add(BOX, s * (hw + 0.05), top + 0.32, hd + T / 2, 0.3, 0.5, 0.3, coping, STONE);
+  const rise = 1.35, ridge = top + 0.1 + rise;
+  p.add(ROOF, 0, top + 0.1, 0, 2 * hd + T, rise, 2 * hw + T + 0.1, coping, STONE, 0, 0, HALF);
+  p.add(ROOF, 0, top + 0.14, 0, 2 * hd + T + 0.2, rise + 0.06, 2 * hw + T - 0.3, slate, STONE, 0, 0, HALF);
+  p.seg(-hw + 0.05, ridge + 0.04, 0, hw - 0.05, ridge + 0.04, 0, 0.14, shade(slate, 0.8));
+  for (const s of [-1, 1]) {
+    const cx = s * (hw - 0.3);
+    p.add(BOX, cx, (top + ridge + 1.0) / 2, 0, 0.7, ridge + 1.0 - top, 1.7, ash, STONE);
+    p.add(BOX, cx, ridge + 1.02, 0, 0.82, 0.12, 1.82, coping, STONE);
+    for (const cz of [-0.5, 0, 0.5]) p.add(CYL, cx, ridge + 1.08, cz, 0.24, 0.42, 0.24, K.pot);
+    if (s === keep) p.chimney(cx, ridge + 1.6, 0);
+  }
+  p.tag(0);
+  for (const wx of front) p.glow(wx, 1.9, hd + 0.45, 1.3, K.warm, 0.45);
+  p.glow(0, 2.5, pz + 0.1, 1.2, K.warm, 0.6);
+  p.lamp(0, hd + 1.6, 6, 0.6);
+  // Walls to walk into, with the door and the columns left clear.
+  p.block(0, -hd, hw + 0.15, 0.15);
+  p.block(gone * hw, 0, 0.15, hd + 0.15);
+  p.block(keep * hw, 0, 0.15, hd + 0.15);
+  for (const [a, b] of spans(-hw - 0.15, hw + 0.15, [[0, dw]])) p.block((a + b) / 2, hd, (b - a) / 2, 0.15);
+  for (const cx of [-1.45, -0.7, 0.7, 1.45]) p.solid(cx, pz, 0.16);
+  p.room(0, 0, hw - 0.1, hd - 0.1, 0, B);
+  const ca = Math.cos(yaw), sa = Math.sin(yaw), at = (lx, lz) => [x + ca * lx + sa * lz, z - sa * lx + ca * lz];
+  return { y, hw, hd, front: hd, dx: 0, at, door: at(0, hd + 1.6), keep: footprint(x, z, yaw, hw + 0.4, hd + 1.6), paved: true };
+}
 // A wall of books, w wide and h high, its back to local -z.
 const SPINES = ["#6b3a2a", "#2f3b4c", "#3f5e3a", "#a5763a", "#7a2e2e", "#e6dcc4", "#45506b", "#8a6a44", "#b08a3e"].map(C);
 function bookcase(p, x, z, yaw, w, h, seed) {
@@ -947,7 +1115,7 @@ const faceOf = st => Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)));
 // Where each of a house's three agents works: [lx, lz, turn, seat?], in the order the house lists them.
 const SPOTS = {
   observatory: { house: [0, -3.5], agents: [[3.2, 1.6, HALF + 0.35], [-3.4, 2.2, 0.2], [-5.6, 0.6, 0.5]] },
-  manor: { house: [0, -3.4], agents: [[2.8, 2.4, 0], [5.2, 3.2, -0.45], "loch"] },
+  manor: { house: [0, -3.4], mirror: true, agents: [[-2.0, -4.0, 0], [4.95, -3.4, -HALF], [-3.75, -5.7, HALF - 0.35, "wing"]] },
   smithy: { house: [0, -3], agents: [[-3.6, 2.0, 0.25], [2.1, 1.55, 0], [4.6, 4.6, -0.4]] },
   tearoom: { house: [0, -3], agents: [[-3.6, 2.2, 0, "chair"], [-2.4, 3.3, -1.75], [3.6, 4.2, -0.3]] },
   press: { house: [0, -3.4], agents: [[3.4, -4.95, 0.15, "wing"], [0.3, -5.15, 0], [3.6, 2.6, -0.4]] },
@@ -966,15 +1134,10 @@ export function stationLayout(st) {
   const gr = st.outline ? outlineRay(st, Math.sin(st.yaw - f), Math.cos(st.yaw - f)) : RING;
   const L = { face: f, at, house: at(...S.house), gateA: st.yaw, gateR: gr, gate: [st.x + Math.sin(st.yaw) * gr, st.z + Math.cos(st.yaw) * gr], seats: [], agents: [] };
   const sit = (x, z, yaw) => L.agents.push([x - Math.cos(yaw) * 0.32, z + Math.sin(yaw) * 0.32, yaw, true]);
-  for (const a of S.agents) {
-    if (a === "loch") {
-      const dx = st.loch.x - st.x, dz = st.loch.z - st.z, d = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz);
-      const bx = st.x + (dx / d) * 8.3, bz = st.z + (dz / d) * 8.3;
-      L.seats.push(["bench", bx, bz, yaw]);
-      sit(bx, bz, yaw);
-      continue;
-    }
-    const [lx, lz, turn, seat] = a, [x, z] = at(lx, lz), yaw = f + turn;
+  // A mirrored spot flips x so its rooms sit the same way round however the house faces.
+  const mm = S.mirror ? (Math.sin(f) > 0 ? 1 : -1) : 1;
+  for (const [lx, lz, turn, seat] of S.agents) {
+    const [x, z] = at(mm * lx, lz), yaw = f + mm * turn;
     if (seat) L.seats.push([seat, x, z, yaw]);
     if (seat === "bench") sit(x, z, yaw);
     else L.agents.push([x, z, yaw, !!seat]);
@@ -1204,6 +1367,59 @@ function lectern(p, x, z, yaw) {
   p.glow(0.22, 1.2, -0.14, 0.8, K.warm, 0.7);
   p.solid(0, 0, 0.3);
 }
+// A gilt salon chair with a velvet seat and an oval back, facing +z.
+function salonChair(p, x, z, yaw) {
+  const velvet = C("#8a2a2e");
+  p.frame(x, ground(x, z), z, yaw, 1, x + z);
+  for (const [lx, lz] of [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]]) p.add(CYL, lx, 0, lz, 0.045, 0.44, 0.045, K.gold);
+  p.add(BOX, 0, 0.45, 0, 0.44, 0.05, 0.42, K.gold);
+  p.add(BALL, 0, 0.49, 0.01, 0.2, 0.05, 0.19, velvet, WOOL);
+  for (const s of [-1, 1]) p.add(CYL, s * 0.17, 0.46, -0.19, 0.04, 0.34, 0.04, K.gold);
+  p.add(CYL, 0, 0.88, -0.2, 0.4, 0.05, 0.5, K.gold, MATTE, 0, 0, 0, HALF);
+  p.add(CYL, 0, 0.88, -0.18, 0.32, 0.04, 0.42, velvet, WOOL, 0, 0, 0, HALF);
+  p.block(0, 0, 0.24, 0.24);
+}
+// A red deer standing still: a stag with his antlers up, or a hind grazing.
+function deer(p, x, z, yaw, stag) {
+  const s = stag ? 1 : 0.88, coat = C(stag ? "#80513a" : "#8f6446"), dark = shade(coat, 0.7);
+  p.frame(x, ground(x, z), z, yaw, s, x);
+  for (const [lx, lz] of [[-0.13, 0.42], [0.13, 0.46], [-0.13, -0.42], [0.13, -0.46]]) {
+    p.seg(lx, 0.98, lz, lx * 0.9, 0.42, lz + (lz > 0 ? 0.02 : -0.05), 0.09, coat);
+    p.seg(lx * 0.9, 0.42, lz + (lz > 0 ? 0.02 : -0.05), lx * 0.9, 0.04, lz, 0.05, dark);
+    p.add(BOX, lx * 0.9, 0.025, lz + 0.02, 0.06, 0.05, 0.08, K.hoof);
+  }
+  p.add(BALL, 0, 1.0, 0, 0.27, 0.3, 0.6, coat, WOOL);
+  p.add(BALL, 0, 1.04, -0.52, 0.2, 0.22, 0.12, K.cream, WOOL);
+  p.add(BALL, 0, 1.12, -0.6, 0.05, 0.08, 0.05, dark, WOOL);
+  if (stag) {
+    p.seg(0, 1.1, 0.45, 0, 1.52, 0.68, 0.24, coat, WOOL);
+    p.seg(0, 1.04, 0.42, 0, 1.38, 0.62, 0.26, shade(coat, 0.62), WOOL);
+    p.push(0, 1.6, 0.74, 0, 0.5);
+  } else {
+    p.seg(0, 1.08, 0.48, 0, 0.6, 0.84, 0.18, coat, WOOL);
+    p.push(0, 0.46, 0.9, 0, 1.4);
+  }
+  p.add(BALL, 0, 0, 0, 0.12, 0.13, 0.16, coat, WOOL);
+  p.add(BALL, 0, -0.03, 0.18, 0.07, 0.08, 0.12, shade(coat, 0.9), WOOL);
+  p.add(BALL, 0, -0.03, 0.29, 0.04, 0.035, 0.03, K.ink);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.08, 0.04, 0.08, 0.016, 0.016, 0.016, K.ink);
+    p.add(BALL, sx * 0.13, 0.11, -0.04, 0.035, 0.07, 0.02, coat, WOOL, 0, 0, sx * 0.4, 0, sx * 0.9);
+  }
+  if (stag) {
+    const horn = C("#b8a079");
+    for (const sx of [-1, 1]) {
+      p.seg(sx * 0.06, 0.1, -0.02, sx * 0.2, 0.42, -0.1, 0.035, horn);
+      p.seg(sx * 0.2, 0.42, -0.1, sx * 0.32, 0.75, -0.04, 0.03, horn);
+      p.seg(sx * 0.1, 0.18, -0.04, sx * 0.14, 0.26, 0.14, 0.022, horn);
+      p.seg(sx * 0.2, 0.42, -0.1, sx * 0.26, 0.52, 0.08, 0.02, horn);
+      p.seg(sx * 0.29, 0.66, -0.06, sx * 0.42, 0.8, -0.12, 0.018, horn);
+      p.seg(sx * 0.31, 0.72, -0.05, sx * 0.3, 0.86, 0.04, 0.018, horn);
+    }
+  }
+  p.pop();
+  p.solid(0, 0, 0.5);
+}
 function signalMast(p, x, z, yaw) {
   p.frame(x, ground(x, z), z, yaw);
   p.add(CYL, 0, 0, 0, 0.6, 0.22, 0.6, K.stone, STONE);
@@ -1393,26 +1609,204 @@ const BUILD = {
     beanPoles(p, ...L.at(7.4, 4.0), f);
     return h;
   },
+  // The manor: a Georgian house on the loch. Inside, a library round the fire on one side and a speaking hall on the other.
   manor(p, st, L, f) {
-    const sand = C("#b9b2a4"), wins = [-3.15, -1.95, 1.95, 3.15];
-    const h = house(p, ...L.house, f, 0.3, { len: 8, depth: 5, wall: 3.6, rise: 2.1, walls: sand, wallMat: STONE, door: null, doorW: 2.2, porch: 1.25,
-      windows: wins, winW: 0.7, winH: 1.75, winY: 1.75, chimneys: [-3.65, 3.65], smoke: false });
-    for (const wx of wins) p.add(CYL, wx, 2.62, h.front - 0.04, 0.7, 0.12, 0.7, K.pane, GLOW, 0, 1, 0, HALF);
-    const pf = h.front + 1.25, green = C("#2f4f3a");
-    p.add(BOX, 0, 1.35, h.front + 0.62, 2.0, 2.7, 1.25, sand, STONE);
-    p.add(ROOF, 0, 2.7, h.front + 0.62, 2.0, 0.9, 1.5, sand, STONE);
-    p.add(ROOF, 0, 2.66, h.front + 0.58, 2.5, 0.98, 1.3, K.slate, STONE);
-    p.add(BOX, 0, 0.95, pf + 0.02, 1.0, 1.9, 0.14, green);
-    p.add(CYL, 0, 1.9, pf - 0.05, 1.0, 0.14, 1.0, green, MATTE, 0, 0, 0, HALF);
-    p.add(BOX, 0, 0.03, pf + 0.35, 1.5, 0.2, 0.6, K.stone, STONE);
-    p.add(BOX, 0, 2.34, pf + 0.1, 0.16, 0.24, 0.16, K.warm, GLOW, 0, 1);
-    p.glow(0, 2.34, pf + 0.35, 1.1, K.warm, 0.6);
+    const m = Math.sin(f) > 0 ? 1 : -1, marble = C("#ece6dc"), dark = C("#3a2a1e"), crimson = C("#8a2a2e"), T = 0.24;
+    const h = georgian(p, ...L.house, f, { back: [2.6 * m, 4.4 * m] });
+    const [hx, hz] = L.house, H = (x, z) => h.at(m * x, z), I = (ph = 0) => p.frame(hx, h.y, hz, f, 1, ph), hd = h.hd, hw = h.hw;
+    // The library fireplace: a marble surround, the fire, a clock and candles, and an ancestor above.
+    I(1);
+    p.push(m * -2.4, 0, -hd + T / 2, 0);
+    // The chimney breast is built round a sooty firebox, so the fire sits back inside the marble.
+    const breast = C("#556b55"), soot = C("#1d1714");
+    for (const s of [-1, 1]) {
+      p.add(BOX, s * 0.67, 1.7, 0.225, 0.46, 3.4, 0.45, breast);
+      p.add(BOX, s * 0.43, 0.5, 0.3, 0.02, 1.0, 0.36, soot);
+    }
+    p.add(BOX, 0, 2.2, 0.225, 0.88, 2.4, 0.45, breast);
+    p.add(BOX, 0, 0.5, 0.12, 0.88, 1.0, 0.04, soot);
+    p.add(BOX, 0, 0.99, 0.3, 0.86, 0.02, 0.36, soot);
+    p.add(BOX, 0, 3.28, 0.3, 1.9, 0.24, 0.6, K.cream);
+    for (const s of [-1, 1]) p.add(BOX, s * 0.55, 0.6, 0.48, 0.22, 1.2, 0.07, marble, STONE);
+    p.add(BOX, 0, 1.13, 0.48, 1.32, 0.2, 0.07, marble, STONE);
+    p.add(BOX, 0, 1.27, 0.52, 1.56, 0.06, 0.2, marble, STONE);
+    for (const k of [-0.26, 0.26]) p.add(BOX, k, 0.1, 0.32, 0.05, 0.2, 0.24, K.iron);
+    p.add(BOX, 0, 0.2, 0.32, 0.58, 0.04, 0.24, K.iron);
+    for (const [k, z] of [[0.2, 0.27], [0.22, 0.36]]) p.add(CYL, k, 0.24, z, 0.09, 0.42, 0.09, K.trunk, MATTE, 0, 0, 0, 0, HALF);
+    p.add(BALL, 0, 0.26, 0.32, 0.26, 0.09, 0.12, K.ember, GLOW, 0.4, 1);
+    p.add(BALL, 0.02, 0.38, 0.32, 0.12, 0.22, 0.08, K.coal, GLOW, 0.6, 1);
+    p.add(BALL, -0.1, 0.33, 0.3, 0.07, 0.14, 0.06, K.coal, GLOW, 0.7, 1);
+    p.add(BOX, 0, 0.02, 0.78, 1.9, 0.04, 0.62, marble, STONE);
+    p.add(BOX, 0, 0.08, 1.06, 1.36, 0.08, 0.03, K.brass);
+    for (const s of [-1, 1]) p.add(BALL, s * 0.68, 0.12, 1.06, 0.04, 0.04, 0.04, K.brass);
+    p.add(BOX, 0, 1.44, 0.5, 0.24, 0.3, 0.13, dark);
+    p.add(CYL, 0, 1.5, 0.565, 0.16, 0.01, 0.16, K.cream, MATTE, 0, 0, 0, HALF);
+    for (const k of [-0.62, 0.62]) {
+      p.add(CYL, k, 1.3, 0.52, 0.07, 0.22, 0.07, K.brass);
+      p.add(CYL, k, 1.52, 0.52, 0.035, 0.14, 0.035, K.cream);
+      p.glow(k, 1.7, 0.55, 0.35, K.warm, 0.8);
+    }
+    p.add(BOX, 0, 2.3, 0.47, 0.92, 1.12, 0.05, K.gold);
+    p.add(BOX, 0, 2.3, 0.5, 0.78, 0.98, 0.02, C("#3d3a2a"));
+    p.add(BOX, 0, 2.12, 0.512, 0.4, 0.4, 0.01, C("#2f3b4c"));
+    p.add(BOX, 0, 2.27, 0.514, 0.1, 0.08, 0.01, K.cloth);
+    p.add(BALL, 0, 2.42, 0.512, 0.1, 0.12, 0.01, C("#e0b896"));
+    p.add(BALL, 0, 2.5, 0.512, 0.11, 0.07, 0.012, C("#e9e4da"));
+    p.glow(0, 0.4, 0.8, 1.6, K.coal, 0.9);
+    p.lamp(0, 1.2, 5, 0.75);
+    p.block(0, 0.45, 0.95, 0.5);
+    p.pop();
+    // Books to the ceiling either side of the fire, a brass rail and a library ladder.
+    bookcase(p, ...H(-4.375, -3.2), f, 1.95, 2.95, 51);
+    bookcase(p, ...H(0.15, -3.2), f, 2.9, 2.95, 53);
+    I(2);
+    for (const [a, b] of [[-5.35, -3.3], [-1.5, 1.6]]) p.seg(m * a, 2.62, -2.96, m * b, 2.62, -2.96, 0.035, K.brass);
+    for (const s of [-0.22, 0.22]) p.seg(m * (0.9 + s), 0, -2.42, m * (0.9 + s), 2.66, -2.94, 0.05, K.oak);
+    for (let k = 1; k < 8; k++) p.seg(m * 0.68, k * 0.33, -2.42 - k * 0.064, m * 1.12, k * 0.33, -2.42 - k * 0.064, 0.035, K.oak);
+    // The hearth rug, and the deerhound asleep on it.
+    p.add(BOX, m * -2.4, 0.006, -1.85, 1.7, 0.008, 0.9, C("#d9c9a8"), WOOL);
+    p.push(m * -2.5, 0.012, -1.85, m * (HALF + 0.25));
+    const hound = C("#8a8580");
+    p.add(BALL, 0, 0.15, 0, 0.16, 0.14, 0.4, hound, WOOL);
+    p.add(BALL, 0.03, 0.13, -0.34, 0.15, 0.12, 0.15, shade(hound, 0.95), WOOL);
+    for (const sx of [-1, 1]) p.seg(sx * 0.06, 0.05, 0.22, sx * 0.05, 0.04, 0.6, 0.055, hound);
+    p.seg(0, 0.18, 0.3, 0, 0.13, 0.5, 0.12, hound, WOOL);
+    p.add(BALL, 0, 0.11, 0.56, 0.075, 0.075, 0.12, hound, WOOL);
+    p.add(BALL, 0, 0.09, 0.69, 0.045, 0.045, 0.08, shade(hound, 0.75));
+    p.add(BALL, 0, 0.1, 0.77, 0.022, 0.02, 0.02, K.ink);
+    for (const sx of [-1, 1]) p.add(BALL, sx * 0.06, 0.15, 0.5, 0.025, 0.04, 0.06, shade(hound, 0.7), WOOL, 0, 0, 0, 0.6);
+    p.seg(0.02, 0.1, -0.44, 0.14, 0.05, -0.56, 0.05, hound, WOOL);
+    p.seg(0.14, 0.05, -0.56, 0.2, 0.04, -0.34, 0.045, hound, WOOL);
+    p.seg(0.26, 0.03, -0.66, 0.4, 0.03, -0.5, 0.035, hound, WOOL);
+    p.pop();
+    // A Persian rug under the long table where the decks are laid out.
+    for (const [w, d, c] of [[3.8, 2.2, C("#2f3b4c")], [3.6, 2.0, C("#7a2e2e")], [3.2, 1.6, C("#c9a24a")], [3.06, 1.46, C("#7a2e2e")]]) p.add(BOX, m * -2.2, 0.004 + w * 0.0012, 0.2, w, 0.006, d, c, WOOL);
+    for (let k = 0; k < 7; k++) p.add(BOX, m * (-3.5 + k * 0.43), 0.012, 0.2, 0.16, 0.006, 0.16, C("#2f3b4c"), WOOL, 0, 0, PI / 4);
+    // A globe on its stand by the window.
+    p.push(m * -4.7, 0, 1.2, 0.5);
+    for (let k = 0; k < 3; k++) { const a = k * 2.094; p.seg(Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24, 0, 0.56, 0, 0.04, K.oak); }
+    p.add(CYL, 0, 0.5, 0, 0.12, 0.1, 0.12, K.oak);
+    p.add(TORUS, 0, 0.72, 0, 0.84, 0.84, 0.4, K.oak, MATTE, 0, 0, 0, HALF);
+    p.add(BALL, 0, 0.88, 0, 0.3, 0.3, 0.3, C("#7b9aa6"));
+    for (const [a, b, s] of [[0.3, 0.4, 0.13], [1.6, -0.2, 0.1], [2.6, 0.5, 0.12], [4.2, -0.4, 0.09], [5.3, 0.1, 0.11]]) {
+      p.add(LUMP, Math.sin(a) * Math.cos(b) * 0.27, 0.88 + Math.sin(b) * 0.27, Math.cos(a) * Math.cos(b) * 0.27, s, s * 0.8, s * 0.7, C("#cdbf92"), MATTE, 0, 0, a);
+    }
+    p.add(TORUS, 0, 0.88, 0, 0.74, 0.74, 0.3, K.brass, MATTE, 0, 0, 0.35);
+    p.solid(0, 0, 0.36);
+    p.pop();
+    wingback(p, ...H(-1.05, -2.3), f - m * (HALF - 0.35), C("#6b2e2a"));
+    table(p, ...H(-2.2, 0.2), f, 3.0, 1.0, dark);
+    dress(p, "story");
+    for (const x of [-3.0, -1.4]) chair(p, ...H(x, 1.15), f + PI);
+    I(3);
+    for (const x of [-3.2, -1.2]) {
+      p.add(CYL, m * x, 0.885, 0.42, 0.16, 0.03, 0.16, K.brass);
+      p.add(CYL, m * x, 0.885, 0.42, 0.03, 0.34, 0.03, K.brass);
+      p.add(CONE, m * x, 1.12, 0.42, 0.3, 0.14, 0.3, C("#2f6b4a"));
+      p.glow(m * x, 1.12, 0.42, 0.9, K.warm, 0.7);
+    }
+    // The speaking hall: a crimson runner between gilt chairs, the lectern and the deck on its easel between drapes.
+    p.add(BOX, m * 2.65, 0.006, 0, 3.1, 0.008, 0.66, K.gold, WOOL);
+    p.add(BOX, m * 2.65, 0.01, 0, 3.0, 0.008, 0.54, crimson, WOOL);
+    for (const x of [2.3, 3.15]) for (const z of [-1.35, -0.6, 0.6, 1.35]) salonChair(p, ...H(x, z), f + m * HALF);
+    lectern(p, ...ahead(L, 1, 0.5), facing(L, 1));
+    I(4);
+    p.push(m * (hw - T / 2), 0, 0, -m * HALF);
+    for (const s of [-1, 1]) {
+      p.add(BOX, s * 1.12, 1.62, 0.1, 0.5, 3.04, 0.12, crimson, WOOL);
+      for (const k of [-0.13, 0.13]) p.add(BOX, s * 1.12 + k, 1.62, 0.165, 0.06, 3.0, 0.02, shade(crimson, 0.78), WOOL);
+      p.add(BOX, s * 1.08, 1.1, 0.17, 0.56, 0.07, 0.04, K.gold);
+    }
+    p.add(BOX, 0, 3.2, 0.14, 2.9, 0.3, 0.14, crimson, WOOL);
+    p.add(BOX, 0, 3.05, 0.21, 2.9, 0.04, 0.02, K.gold);
+    p.add(BOX, 0, 1.9, 0.06, 1.6, 1.06, 0.05, K.gold);
+    p.add(BOX, 0, 1.9, 0.09, 1.46, 0.92, 0.02, K.cloth);
+    p.add(BOX, -0.22, 2.22, 0.1, 0.8, 0.08, 0.01, K.ink);
+    for (let k = 0; k < 3; k++) p.add(BOX, -0.36 + k * 0.03, 2.02 - k * 0.12, 0.1, 0.56 - k * 0.12, 0.03, 0.01, C("#6b6458"));
+    for (let k = 0; k < 4; k++) { const bh = 0.12 + k * 0.08; p.add(BOX, 0.2 + k * 0.13, 1.56 + bh / 2, 0.1, 0.08, bh, 0.01, k === 3 ? crimson : C("#2f3b4c")); }
+    p.add(BOX, -0.38, 1.66, 0.1, 0.4, 0.24, 0.01, C("#c9a24a"));
+    p.pop();
+    // A brass chandelier over the chairs, its candles lit after dark.
+    p.tag(1);
+    p.seg(m * 2.75, 3.4, 0, m * 2.75, 2.12, 0, 0.025, K.brass);
+    p.tag(0);
+    p.add(TORUS, m * 2.75, 2.02, 0, 1.0, 1.0, 0.5, K.brass, MATTE, 0, 0, 0, HALF);
+    p.add(BALL, m * 2.75, 2.0, 0, 0.12, 0.16, 0.12, K.brass);
+    for (let k = 0; k < 6; k++) {
+      const a = (k * PI) / 3, cx = m * 2.75 + Math.cos(a) * 0.5, cz = Math.sin(a) * 0.5;
+      p.add(CYL, cx, 2.04, cz, 0.05, 0.12, 0.05, K.cream);
+      p.add(BALL, cx, 2.2, cz, 0.025, 0.045, 0.025, K.warm, GLOW, 0, 1);
+      p.glow(cx, 2.2, cz, 0.4, K.warm, 0.7);
+      const b = a + PI / 6;
+      p.add(BALL, m * 2.75 + Math.cos(b) * 0.47, 1.94, Math.sin(b) * 0.47, 0.025, 0.04, 0.025, C("#e6eef2"));
+    }
+    p.lamp(m * 2.75, 0, 6, 0.7);
+    p.lamp(m * -2.2, 0.3, 5, 0.6);
+    // Outside: a lamp at the gate, a fountain on the forecourt, urns by the steps, lime walks and a box parterre.
     const a = st.yaw + 1.9 / L.gateR;
     lampPost(p, st.x + Math.sin(a) * (L.gateR - 0.8), st.z + Math.cos(a) * (L.gateR - 0.8));
+    place(p, L, 0, 4.4, 0, 6);
+    p.add(CYL, 0, -0.1, 0, 2.5, 0.52, 2.5, K.flag, STONE);
+    p.add(TORUS, 0, 0.42, 0, 2.44, 2.44, 1.6, shade(K.flag, 1.06), STONE, 0, 0, 0, HALF);
+    p.add(CYL, 0, 0.36, 0, 2.3, 0.02, 2.3, K.water, GLOW, 0, 0.25);
+    p.add(CYL, 0, 0.3, 0, 0.36, 0.95, 0.36, K.flag, STONE);
+    p.add(CONE, 0, 1.36, 0, 1.0, 0.2, 1.0, K.flag, STONE, 0, 0, 0, PI);
+    p.add(CYL, 0, 1.34, 0, 0.92, 0.02, 0.92, K.water, GLOW, 0, 0.25);
+    p.add(CYL, 0, 1.34, 0, 0.14, 0.4, 0.14, K.flag, STONE);
+    p.add(BALL, 0, 1.8, 0, 0.11, 0.14, 0.11, K.flag, STONE);
+    for (let k = 0; k < 8; k++) { const t = (k * PI) / 4; p.add(BALL, Math.cos(t) * 0.5, 1.0 - (k % 3) * 0.18, Math.sin(t) * 0.5, 0.04, 0.09, 0.04, K.water, PUFF, 0.3); }
+    p.solid(0, 0, 1.3);
+    for (const s of [-1, 1]) {
+      place(p, L, s * 2.35, 1.1, 0, 7 + s);
+      p.add(BOX, 0, 0.4, 0, 0.42, 0.8, 0.42, K.flag, STONE);
+      p.add(BOX, 0, 0.82, 0, 0.5, 0.06, 0.5, shade(K.flag, 1.05), STONE);
+      p.add(CYL, 0, 0.85, 0, 0.18, 0.12, 0.18, K.flag, STONE);
+      p.add(BALL, 0, 1.12, 0, 0.26, 0.2, 0.26, K.flag, STONE);
+      p.add(CYL, 0, 1.2, 0, 0.5, 0.06, 0.5, shade(K.flag, 1.05), STONE);
+      p.add(BALL, 0, 1.36, 0, 0.3, 0.2, 0.3, K.leafDark, LEAF, 0.2);
+      for (let k = 0; k < 4; k++) p.add(BALL, Math.cos(k * 1.6) * 0.18, 1.4, Math.sin(k * 1.6) * 0.18, 0.06, 0.05, 0.06, C("#f2f0ea"), LEAF, 0.3);
+      p.solid(0, 0, 0.3);
+    }
+    for (const x of [-7.3, -9.6, -11.9]) for (const z of [-0.9, 3.1]) {
+      place(p, L, x, z, 0, x * z);
+      p.add(CYL, 0, 0, 0, 0.2, 1.9, 0.2, K.trunk);
+      p.add(BOX, 0, 2.35, 0, 2.15, 1.0, 0.7, C("#5e8a3e"), LEAF, 0.2);
+      for (const k of [-0.7, 0, 0.7]) p.add(LUMP, k, 2.55 + (k ? 0 : 0.12), 0, 0.5, 0.42, 0.42, shade(C("#5e8a3e"), k ? 0.94 : 1.06), LEAF, 0.3);
+      p.solid(0, 0, 0.2);
+    }
+    // Each bed of the parterre is raised in a stone kerb, level with the highest ground under it.
+    const raised = (lx, lz, w, d, ph) => {
+      let hi = -Infinity, lo = Infinity;
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
+        const g = ground(...L.at(lx + (a * w) / 2, lz + (b * d) / 2));
+        hi = Math.max(hi, g); lo = Math.min(lo, g);
+      }
+      const [x, z] = L.at(lx, lz), dk = hi - lo + 0.26;
+      p.frame(x, hi + 0.06, z, f, 1, ph);
+      p.add(BOX, 0, -dk / 2, 0, w + 0.12, dk, d + 0.12, K.flag, STONE);
+    };
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const box = C("#3e5f36");
+      raised(8.6 + sx * 0.75, -3.6 + sz * 1.45, 1.2, 2.4, 8 + sx + 2 * sz);
+      p.add(BOX, 0, 0.03, 0, 1.2, 0.06, 2.4, C("#6b4a32"));
+      for (const s of [-1, 1]) {
+        p.add(BOX, s * 0.49, 0.15, 0, 0.22, 0.3, 2.4, box, LEAF);
+        p.add(BOX, 0, 0.15, s * 1.09, 0.76, 0.3, 0.22, box, LEAF);
+      }
+      p.add(CONE, 0, 0.05, 0, 0.42, 1.1, 0.42, shade(box, 1.08), LEAF, 0.1);
+      for (let k = 0; k < 8; k++) p.add(BALL, ((k % 2) - 0.5) * 0.44, 0.12, (((k / 2) | 0) - 1.5) * 0.5, 0.09, 0.08, 0.09, [C("#e8a0b4"), C("#f2f0ea"), C("#9a7ec8")][(k + sx + sz + 3) % 3], LEAF, 0.3);
+      p.block(0, 0, 0.6, 1.2);
+    }
+    place(p, L, 8.6, -3.6, 0, 8);
+    p.add(CYL, 0, 0, 0, 0.3, 0.9, 0.3, K.flag, STONE);
+    p.add(CYL, 0, 0.9, 0, 0.44, 0.05, 0.44, shade(K.flag, 1.05), STONE);
+    p.add(BOX, 0, 1.0, 0.04, 0.02, 0.16, 0.18, K.brass, MATTE, 0, 0, 0, 0, 0.6);
+    p.solid(0, 0, 0.25);
+    bench(p, ...L.at(9.6, 2.4), f + 1.79);
+    deer(p, ...L.at(6.4, 7.6), f + 2.4, true);
+    deer(p, ...L.at(8.1, 8.3), f + 1.2, false);
     const tr = (lx, lz, s, v) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }); };
-    tr(-6.6, -7.4, 1.35, 0.55); tr(6.9, -7.6, 1.2, 0.81);
-    { const [x, z] = ahead(L, 0, 0.75); table(p, x, z, facing(L, 0), 1.7, 0.9, K.oak); dress(p, "story"); }
-    lectern(p, ...ahead(L, 1, 0.55), facing(L, 1));
+    tr(-8.6, -8.4, 1.35, 0.55); tr(9.0, -10.0, 1.2, 0.81);
     return h;
   },
   lighthouse(p, st, L, f) {

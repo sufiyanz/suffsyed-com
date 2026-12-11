@@ -262,11 +262,11 @@ vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
     g = mix(g, bedc, 1. - smoothstep(-px, px, bed));
     g = mix(g, vec3(.62, .48, .34), (1. - smoothstep(.05, .05 + px, abs(bed))) * .8);
   } else if (k == 1) {
-    // The manor: a striped lawn, a cream gravel forecourt round a lawn, and the drive out to the gate.
+    // The manor: a striped lawn, a cream gravel forecourt round the fountain, the drive out to the gate between the limes,
+    // and gravel walks through the parterre.
     g = lawn * vec3(.97, 1.05, .98) * (.95 + .08 * step(.5, fract(l.x / 2.6)));
-    vec2 fc = l - vec2(0, 2.7);
-    float court = min(rbox(fc, vec2(6.8, 2.5), 2.2), rbox(l - vec2(-9.5, 1.1), vec2(4.4, 1.35), .2));
-    court = max(court, 1.45 - length(fc));
+    float court = min(min(rbox(l - vec2(0, 3.5), vec2(6.8, 3.3), 2.2), rbox(l - vec2(-9.5, 1.1), vec2(4.4, 1.35), .2)), rbox(l - vec2(8.6, -3.6), vec2(1.6, 3.), .1));
+    court = max(court, 1.9 - length(l - vec2(0, 4.4)));
     vec3 grav = vec3(.88, .84, .74) * (.95 + .06 * n1) * (.95 + .07 * hashf(floor(w * 14.), 69u));
     g = mix(g, grav, 1. - smoothstep(-px, px, court));
     g = mix(g, vec3(.72, .7, .64), (1. - smoothstep(.07, .07 + px, abs(court))) * .7);
@@ -532,7 +532,8 @@ void main() {
     float n = vnoise(vL.xz * 6. + vL.y * 4., 52u);
     N = normalize(N + .5 * vec3(n - .5, 0, vnoise(vL.xy * 6., 53u) - .5)); c *= .94 + .1 * n;
   } else if (vMat == 3) c *= .86 + .22 * vnoise(vL.xz * 2.5 + vL.y * 2., 54u);
-  float sh = shade(vP, .25, true);
+  // Lift the lookup off the surface so a wall the sun grazes doesn't shadow itself in steps.
+  float sh = shade(vP + normalize(vN) * .18, .25, true);
   float diff = smoothstep(-.25, .7, dot(N, uSun)) * (1. - .65 * sh);
   float ao = mix(.6, 1., smoothstep(0., 1.4, vH));
   float rim = pow(1. - max(dot(N, normalize(uEye - vP)), 0.), 3.) * .16;
