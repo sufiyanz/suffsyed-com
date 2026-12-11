@@ -202,7 +202,7 @@ style of the approved concept, where the author's agents go about their work.
 They live in ten houses, one per kind of work, each a place in the British
 countryside: Strategy & Market Intel keeps the Observatory on the Headland, Executive
 Narrative the Manor House Library, Prototype Forge the Village Smithy, People &
-Org the Tea Room on the green, the future(memo) Newsroom the Printing House by
+Org the Tea Room on the green, the future(memo) Newsroom the Coffee House by
 the canal, Frontier Watch the Lighthouse, Creative Studio the Painter's Cottage,
 Wealth & Property the Estate Office, Home & Family Ops the Walled Garden and
 Taste & Pursuits the Curiosity Shop. `content/agentfleet.json` holds each house
@@ -217,7 +217,7 @@ environment, so it never weighs on the home page or the reader.
   so people arriving at different times meet different parts of the same world.
 - **Life** (`life.js`, `models.js`, `render.js`): agents at their stations, sheep,
   cows, ponies and collies, bikes and boats to borrow and chimney smoke, built
-  from seven instanced shapes and painted by a small WebGL2 renderer.
+  from eight instanced shapes and painted by a small WebGL2 renderer.
 - **The houses** (`STATION_DEFS` in `land.js`, `BUILD` in `models.js`): each house
   has its own builder and furniture, from the observatory's brass telescope to
   the press's narrowboat. `stationLayout(st)` is the one source for where things
@@ -236,6 +236,35 @@ environment, so it never weighs on the home page or the reader.
   `0 > sea > -CLIFF`, so walkers stop at the lip and boats stay below it. The
   shader keys the waterline, strata and lace foam off the smooth sea field, never
   the grid height, which would print the 1 m grid as steps.
+  The other nine each own a ground, a stone, a water and a landmark of their own
+  (the yard painting is `yardGround` in `render.js`, keyed by `uArea`):
+  - the **manor**: Georgian ashlar on a gravel sweep with a fountain, box
+    parterres and a lake;
+  - the **smithy**: dark stone workshops on a lade with a turning wheel, a forge
+    yard and contraptions on the benches;
+  - the **tearoom**: thatch and a tree in blossom on a village green with a pond, a
+    cricket strip, deckchairs and the red phone box;
+  - the **coffee house**: a timber-framed reading room on brick by the canal,
+    its narrowboat moored alongside;
+  - the **lighthouse**: a red-banded tower on hex basalt setts. Around it are
+    columnar cliffs (`causeway()`, the `HEX` mesh, `hexCell` in the shader), a
+    steel loch under drifting haar, a fog-horn house, a bell, steps down to a
+    tender, seals on the skerries and puffins. Its beam sweeps the sea after dark
+    (`sweep()` in `life.js`);
+  - the **painter**: a slate cottage with north light above a misty lake, with
+    birches and a jetty;
+  - the **estate**: an office with a clock turret, a row of tenant cottages, a
+    farmyard and walled fields;
+  - the **walled garden**: red brick, a glasshouse, cross paths and a dipping
+    pond;
+  - the **curiosity shops**: a honey-stone street of small shops on a cycle lane,
+    with a stream, bridges and lavender.
+- **Indoors**: every house can be walked into. `p.room()` registers its floor,
+  and stepping inside cuts the near walls away (`roomAt`, `setCut`) to show a
+  furnished room where one agent works: the manor's library table, the coffee
+  house's reading room, the lighthouse's watch room with the wireless, the log
+  and the coast chart. The garden's glasshouse is a second room; jetties and
+  landings are open rooms, floors with nothing to cut.
 - **Fallbacks**: without WebGL2 or JavaScript the poster stays as a postcard and
   the roster below lists everyone. The no-JS note's `<noscript>` joins the margin
   grid (`display: contents`) only under `@media (scripting: none)`: with scripting
