@@ -407,14 +407,97 @@ vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
     vec3 bracken = mix(vec3(.76, .6, .4), vec3(.82, .68, .46), n1);
     g = mix(moss, bracken, br * .7);
   } else if (k == 9) {
-    // The curiosity square: honey-coloured flags, and a cycle lane winding through it.
-    float j = bond(l, vec2(.9, .6), cell);
-    vec3 flag = mix(vec3(.86, .74, .53), vec3(.92, .82, .62), hashf(cell, 94u)) * (.93 + .07 * n1);
-    g = mix(flag, vec3(.66, .56, .42), joint(j, .018, px));
-    float lane = abs(l.y - (3.6 + 1.6 * sin(l.x * .34 + .8)));
-    vec3 tar = vec3(.66, .5, .46) * (.94 + .08 * vnoise(w * 7., 95u));
-    g = mix(g, tar, 1. - smoothstep(.75 - px, .75 + px, lane));
-    g = mix(g, vec3(.97, .95, .88), (1. - smoothstep(.03, .03 + px, lane)) * step(.5, fract(l.x / .9)));
+    // The Cotswold high street. Honey flags along the shop fronts with setts before the deeper ones, a buff road
+    // that bends south into the ford, and the green inside the bend, thick with daisies. A chalk stream runs clear
+    // over pale gravel under its two footbridges; beyond it the cycle lane, lavender in rows, and a meadow.
+    vec2 rc = vec2(-5., 3.8);
+    float rd = l.x >= -5. ? abs(l.y + .2) - 1.4 : l.y <= 3.8 ? abs(length(l - rc) - 4.) - 1.4 : abs(l.x + 9.) - 1.4;
+    rd = max(rd, l.y - 7.6);
+    bool inside = l.x >= -5. ? l.y > -.2 : l.y <= 3.8 ? length(l - rc) < 4. : l.x > -9.;
+    float rv = abs(l.y - 5.5) - 1.2, ford = 1. - smoothstep(1.2, 1.5, abs(l.x + 9.));
+    if (l.y < 4.3 && !inside) {
+      // Flags in courses along the street; setts on the forecourts and the corner by the cycle shop.
+      float fj = bond(l, vec2(.62, .44), cell);
+      vec3 flag = mix(vec3(.84, .74, .55), vec3(.91, .82, .64), hashf(cell, 120u)) * (.92 + .08 * n1) * (.95 + .07 * hashf(cell, 121u));
+      g = mix(flag, vec3(.62, .54, .42), joint(fj, .016, px));
+      float sett = min(rbox(l - vec2(4.9, -3.9), vec2(2.5, .5), 0.), max(-1.6 - l.y, l.x + 9.6));
+      vec2 sc2;
+      float sj = bond(l, vec2(.21, .14), sc2);
+      vec3 sc = mix(vec3(.68, .62, .53), vec3(.78, .7, .57), hashf(sc2, 122u)) * (.9 + .12 * hashf(sc2, 123u));
+      g = mix(g, mix(sc, vec3(.5, .45, .38), joint(sj, .018, px)), 1. - smoothstep(-px, px, sett));
+      // Behind the shops and east of the roaster, the back gardens' grass.
+      float gr = min(-3.6 - l.y, max(l.x - 7.7, -8.6 - l.y));
+      g = mix(g, lawn * vec3(.95, 1.04, .9) * (.92 + .12 * vnoise(w * 1.4, 124u)), smoothstep(-.1, .1, gr));
+      // A kerb of grey stone along the road.
+      g = mix(g, vec3(.7, .69, .65) * (.92 + .1 * hashf(floor(w * 2.4), 125u)), (1. - smoothstep(.2, .2 + px, rd)) * step(0., rd));
+    } else if (l.y < 4.3) {
+      // The green: bright turf and daisies, worn flagged paths out to each bridge.
+      g = lawn * vec3(.96, 1.07, .92) * (.97 + .05 * vnoise(w * .9, 126u));
+      vec2 tc = floor(w / .3);
+      if (hashf(tc, 127u) < .28) {
+        vec2 to = (tc + .25 + .5 * vec2(hashf(tc, 128u), hashf(tc, 129u))) * .3;
+        g = mix(g, vec3(.99, .98, .94), dot2(w, to, .042, px));
+        g = mix(g, vec3(.98, .82, .3), dot2(w, to, .016, px));
+      }
+      float path = min(rbox(l - vec2(0, 2.3), vec2(.62, 1.1), 0.), rbox(l - vec2(6.5, 2.3), vec2(.62, 1.1), 0.));
+      vec2 pc;
+      float pj = bond(l.yx, vec2(.5, .4), pc);
+      vec3 pf = mix(vec3(.82, .74, .58), vec3(.88, .8, .64), hashf(pc, 130u)) * (.93 + .07 * n1);
+      g = mix(g, mix(pf, lawn * .8, joint(pj, .03, px)), 1. - smoothstep(-px, px, path + (n1 - .5) * .08));
+    } else if (rv < 0.) {
+      // The stream: clear water over pale gravel, ribbons of weed swaying in the current, water-crowfoot in flower,
+      // the light running downstream; shadow under the north bank, and shallows at the ford.
+      vec3 bed = vec3(.8, .78, .68) * (.9 + .12 * vnoise(w * 4., 131u)) * (.94 + .08 * hashf(floor(w * 9.), 132u));
+      float depth = smoothstep(0., 1.1, -rv) * (1. - .7 * ford);
+      vec3 wc = mix(bed * vec3(.86, .97, .96), vec3(.24, .58, .6), depth * .78);
+      float sway = sin(uTime * .9 + l.x * .7) * .06;
+      float weed = smoothstep(.55, .7, vnoise(vec2(l.x * .35 - uTime * .05, (l.y + sway) * 3.2), 133u)) * (1. - ford);
+      wc = mix(wc, vec3(.2, .42, .26), weed * .55 * (.6 + .4 * depth));
+      vec2 cc = floor(w / .16);
+      float clump = smoothstep(.62, .8, vnoise(w * .6, 134u)) * (1. - ford) * step(.4, -rv);
+      if (hashf(cc, 135u) < .32 * clump) {
+        vec2 co = (cc + .25 + .5 * vec2(hashf(cc, 136u), hashf(cc, 137u))) * .16;
+        wc = mix(wc, vec3(.3, .5, .3), dot2(w, co, .07, px) * .7);
+        wc = mix(wc, vec3(.98, .98, .94), dot2(w, co, .032, px));
+        wc = mix(wc, vec3(.98, .85, .35), dot2(w, co, .012, px));
+      }
+      float glint = smoothstep(.78, .95, vnoise(vec2((l.x - uTime * .45) * .7, l.y * 5.), 138u));
+      wc = mix(wc, vec3(.88, .97, .97), glint * .38 * (1. - uNight));
+      wc *= 1. - .22 * (1. - smoothstep(0., .45, l.y - 4.3));
+      wc = mix(wc, vec3(.95, .97, .96), (1. - smoothstep(.0, .08, -rv)) * .5);
+      g = wc;
+    } else {
+      // South of the stream: a verge, the terracotta cycle lane, lavender rows over bare soil, the meadow.
+      g = lawn * vec3(.94, 1.05, .9) * (.94 + .1 * vnoise(w * 1.3, 139u));
+      float lav = max(rbox(l - vec2(-3.5, 9.55), vec2(8.8, 1.35), .3), min(min(abs(l.y - 8.6), abs(l.y - 9.55)), abs(l.y - 10.5)) - .3);
+      vec3 soil = vec3(.52, .41, .31) * (.9 + .14 * n1) * (.94 + .1 * vnoise(w * 6., 140u));
+      g = mix(g, soil, 1. - smoothstep(-px, px, lav));
+      if (l.x > 5.6 && l.y > 8.3) {
+        g = lawn * vec3(.92, 1.06, .86) * (.9 + .14 * vnoise(w * 1.1, 141u));
+        vec2 mc = floor(w / .36);
+        float mf = hashf(mc, 142u);
+        if (mf < .3) {
+          vec2 mo = (mc + .25 + .5 * vec2(hashf(mc, 143u), hashf(mc, 144u))) * .36;
+          g = mix(g, mf < .12 ? vec3(.98, .85, .3) : mf < .22 ? vec3(.97, .96, .9) : vec3(.8, .5, .7), dot2(w, mo, .05, px));
+        }
+      }
+      float lane = rbox(l - vec2(-1.2, 7.6), vec2(9.2, .55), .55);
+      vec3 tar = vec3(.72, .48, .38) * (.93 + .08 * vnoise(w * 7., 145u)) * (.96 + .06 * hashf(floor(w * 20.), 146u));
+      g = mix(g, tar, 1. - smoothstep(-px, px, lane));
+      g = mix(g, vec3(.95, .92, .84), (1. - smoothstep(.03, .03 + px, abs(l.y - 7.6))) * step(.5, fract(l.x / .9)) * step(lane, -.2));
+    }
+    // The road over everything north of the lane; through the ford it lies under a skin of water.
+    if (rd < px * 2.) {
+      vec3 road = vec3(.67, .61, .5) * (.92 + .08 * vnoise(w * 3., 147u)) * (.94 + .08 * hashf(floor(w * 22.), 148u));
+      road *= 1. - .06 * (1. - smoothstep(.3, .9, abs(rd + .7)));
+      road = mix(road, road * .82, smoothstep(.55, .8, vnoise(w * .5, 149u)) * .5);
+      float a = 1. - smoothstep(-px, px, rd);
+      if (rv < 0.) {
+        vec3 wet = mix(road * vec3(.8, .92, .92), vec3(.4, .7, .72), .35);
+        wet = mix(wet, vec3(.9, .97, .97), smoothstep(.8, .95, vnoise(vec2((l.x - uTime * .3) * 2., l.y * 4.), 150u)) * .4 * (1. - uNight));
+        g = mix(g, wet, a);
+      } else g = mix(g, road, a);
+    }
   }
   return g;
 }

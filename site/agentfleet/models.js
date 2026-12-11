@@ -841,7 +841,7 @@ function thatched(p, x, z, yaw, o = {}) {
 // Honister slate with a north light let into it, round chimneys capped with leaning slates and a porch of slate slabs.
 // Door on local +z. Inside it is limewashed and boarded; step in and the walls nearer the eye go with the roof.
 function lakeland(p, x, z, yaw, o = {}) {
-  const hw = o.hw ?? 4.8, hd = o.hd ?? 3.0, H = 2.7, T = 0.42, B = 0.55, a = 0.68, t = 0.16;
+  const hw = o.hw ?? 4.8, hd = o.hd ?? 3.0, H = 2.7, T = 0.42, B = 0.55, a = o.pitch ?? 0.68, t = 0.16;
   const rubble = o.walls ?? C("#8a8d82"), roofC = o.roof ?? C("#56635f"), slab = o.slab ?? C("#5d6660"), lime = o.inner ?? C("#f1ede2"), R = rng(hash3(x | 0, z | 0, 7));
   const quoin = o.quoin ?? shade(rubble, 1.16), hood = o.porch === "hood";
   const gone = Math.sin(yaw) > 0 ? -1 : 1, keep = -gone, dx = o.dx ?? -0.6, dw = 1.0, dh = 1.95, e = hd + T / 2;
@@ -1059,11 +1059,17 @@ function lakeland(p, x, z, yaw, o = {}) {
   const ca = Math.cos(yaw), sa = Math.sin(yaw), at = (lx2, lz) => [x + ca * lx2 + sa * lz, z - sa * lx2 + ca * lz];
   return { y, hw, hd, H, top, front: e, dx, at, door: at(dx, hd + 1.7), keep: footprint(x, z, yaw, hw + 0.9, hd + 1.8), paved: o.paved ?? false };
 }
+// A squared stone laid from one point to another: seg sets a box's centre on its first point, so start it midway.
+function beam(p, x0, y0, z0, x1, y1, z1, d, col, mat = STONE) {
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, mz = (z0 + z1) / 2;
+  p.seg(mx, my, mz, mx + x1 - x0, my + y1 - y0, mz + z1 - z0, d, col, mat, 0, BOX);
+}
 // Capitals on a three-by-five grid, for brass plates and letting boards; runs of a row are laid as one bar.
 const GLYPHS = {
   A: [".#.", "#.#", "###", "#.#", "#.#"], C: ["###", "#..", "#..", "#..", "###"], E: ["###", "#..", "##.", "#..", "###"],
   F: ["###", "#..", "##.", "#..", "#.."], I: ["###", ".#.", ".#.", ".#.", "###"], L: ["#..", "#..", "#..", "#..", "###"],
   O: ["###", "#.#", "#.#", "#.#", "###"], S: ["###", "#..", "###", "..#", "###"], T: ["###", ".#.", ".#.", ".#.", ".#."],
+  Y: ["#.#", "#.#", ".#.", ".#.", ".#."], N: ["#.#", "###", "###", "#.#", "#.#"], K: ["#.#", "#.#", "##.", "#.#", "#.#"],
 };
 function letters(p, text, cx, cy, z, px, col) {
   const w = 4 * text.length - 1;
@@ -1562,22 +1568,36 @@ const EDGE = {
       });
     }
   },
-  // A low honey-stone wall with lavender along its inside.
+  // A dry-stone wall of honey Cotswold stone, cock-and-hen along its top; the stream runs out under it through an
+  // arched culvert on either side.
   curio(p, st, L, seed) {
-    const R = rng(seed), runs = edgeRuns(st, L, 0.6, 1.1);
+    const R = rng(seed), runs = edgeRuns(st, L, 0.6, 1.1, (lx, lz) => Math.abs(lz - 5.5) < 1.6);
     for (const run of runs) stretches(run, 1, (x, z, y, yaw, len, i) => {
       p.frame(x, y - 0.1, z, yaw, 1, i);
-      p.add(BOX, 0, 0.42, 0, 0.44, 0.84, len + 0.03, shade(K.honey, 0.92 + R() * 0.1), STONE);
-      p.add(BOX, 0, 0.88, 0, 0.52, 0.09, len + 0.03, shade(K.honey, 1.06), STONE);
+      p.add(BOX, 0, 0.42, 0, 0.44, 0.84, len + 0.03, shade(K.honey, 0.9 + R() * 0.1), STONE);
+      p.add(BOX, 0, 0.86, 0, 0.48, 0.05, len + 0.03, shade(K.honey, 0.84), STONE);
+      const n = Math.max(2, Math.round(len / 0.2));
+      for (let k = 0; k < n; k++) {
+        const hh = (k + i) % 2 ? 0.15 : 0.22;
+        p.add(BOX, 0, 0.88 + hh / 2, -len / 2 + (k + 0.5) * (len / n), 0.4, hh, len / n - 0.04, shade(K.honey, 0.9 + R() * 0.18), STONE, 0, 0, 0, (R() - 0.5) * 0.14);
+      }
       p.block(0, 0, 0.24, len / 2 + 0.02);
     });
-    for (const run of runs) for (let i = 1; i < run.length - 1; i++) {
-      const [lx, lz] = [run[i][2], run[i][3]], r = Math.hypot(lx, lz), [x, z] = L.at(lx * (1 - 0.75 / r), lz * (1 - 0.75 / r));
-      p.frame(x, ground(x, z), z, R() * TAU, 0.85 + R() * 0.3, x);
-      p.add(LUMP, 0, 0.22, 0, 0.62, 0.42, 0.62, C("#8d9c7c"), LEAF, 0.1);
-      p.add(BALL, 0, 0.44, 0, 0.56, 0.26, 0.56, pick([C("#9b86c4"), C("#8c78b8"), C("#a592cc")], R()), WOOL, 0.15);
-    }
     for (const e of gateEnds(runs)) pier(p, e[0], e[1], L.face, 0.5, 1.15, K.honey, K.honey);
+    for (const sd of [-1, 1]) {
+      const n = Math.hypot(13, 5.5), dx = (sd * 13) / n, dz = 5.5 / n, r = outlineRay(st, dx, dz), [x, z] = L.at(dx * r, dz * r);
+      p.frame(x, ground(x, z) - 0.1, z, L.face, 1, sd);
+      p.add(BOX, 0, 0.68, 0, 0.56, 1.36, 3.3, shade(K.honey, 0.95), STONE);
+      p.add(BOX, 0, 1.4, 0, 0.66, 0.1, 3.4, shade(K.honey, 1.08), STONE);
+      p.push(0, 0.1, 0, HALF);
+      p.add(CYL, 0, 0, -0.3, 1.8, 0.6, 1.8, C("#3b3a33"), MATTE, 0, 0, 0, HALF);
+      p.pop();
+      for (const sx of [-0.29, 0.29]) for (let k = 0; k <= 8; k++) {
+        const th = (k * PI) / 8, c = Math.cos(th), s = Math.sin(th);
+        beam(p, sx, 0.1 + 0.9 * s, 0.9 * c, sx, 0.1 + 1.16 * s, 1.16 * c, 0.15, shade(K.honey, k % 2 ? 1.12 : 1.02));
+      }
+      p.block(0, 0, 0.3, 1.65);
+    }
   },
 };
 
@@ -1589,12 +1609,12 @@ function bridgeEnds(b) {
   }
   return b;
 }
-const deckY = (b, t) => { const k = (2 * t) / b.len; return b.h0 + (b.h1 - b.h0) * (t / b.len + 0.5) + 0.9 * (1 - k * k); };
+const deckY = (b, t) => { const k = (2 * t) / b.len; return b.h0 + (b.h1 - b.h0) * (t / b.len + 0.5) + (b.rise ?? 0.9) * (1 - k * k); };
 // Walking height on a bridge, or null off it.
 export function bridgeDeck(b, x, z) {
   const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), dx = x - b.x, dz = z - b.z;
   const t = dx * fx + dz * fz, u = dx * fz - dz * fx;
-  if (Math.abs(t) > b.len / 2 || Math.abs(u) > 1.45) return null;
+  if (Math.abs(t) > b.len / 2 || Math.abs(u) > (b.hw ?? 1.45)) return null;
   return deckY(bridgeEnds(b), t);
 }
 function bridge(p, b) {
@@ -1697,7 +1717,7 @@ const SPOTS = {
   painter: { house: [0, -3], agents: [[-2.7, -4.85, PI - 0.6], [9.5, 5.5, 1.0], [18.4, 2.0, HALF + 1.2]] },
   estate: { house: [-3.5, -6.0], agents: [[-2.6, -7.25, 0], [6.0, -5.1, 1.55], [5.3, 5.2, 0.88]] },
   garden: { house: [-4.6, -8.0], agents: [[-6.0, -8.3, 0], [5.69, -4.26, 2.356], [-0.6, -3.8, PI - 0.55]] },
-  curio: { house: [0, -3], agents: [[-4.2, 2.0, 0], [-0.9, 2.4, 0], [5.0, 4.1, -0.3]] },
+  curio: { house: [-1.2, -5.7], agents: [[-2.2, -5.1, 0], [4.9, -3.6, 0], [2.6, 3.2, -0.4]] },
 };
 // Where things stand around a station, shared by the statics and the living world.
 // agents[slot] = [x, z, yaw, seated]; seats = [kind, x, z, yaw].
@@ -1718,7 +1738,7 @@ export function stationLayout(st) {
   }
   L.agent = L.agents[0];
   if (st.id === "estate") { L.pen = [...at(8.2, 7.6), 3.2]; L.dog = [...at(4.5, 5.9), f + 1.2, 2]; }
-  if (st.id === "curio") L.bike = [...at(6.3, 3.8), f + HALF, 2, C("#2f4a3a"), true];
+  if (st.id === "curio") L.bike = [...at(3.6, 3.2), f + HALF, 2, C("#2f4a3a"), true];
   st.layout = L;
   return L;
 }
@@ -2323,6 +2343,240 @@ function shopWindow(p, x, y, z, w, h, col) {
   }
   p.add(BOX, x, y, z + 0.03, 0.04, h, 0.04, col);
   p.add(BOX, x, y + h * 0.15, z + 0.03, w, 0.04, 0.04, col);
+}
+// A two-storey Cotswold shop on the high street, its front on local +z about (cx, cz) in the yard's frame: coursed
+// honey stone, a painted shopfront (pilasters, a fascia lettered in gold, a cornice, and a display window over a lit
+// recess), mullioned windows under drip moulds above, and a steep stone-slate roof between coped gables. Its eaves
+// run along the street, or (`gable`) its gable faces it, warehouse fashion.
+function cotswoldShop(p, L, f, cx, cz, o) {
+  const w = o.w, d = o.d, H = o.H ?? 4.4, hw = w / 2, hd = d / 2, paint = o.paint, R = rng(o.seed ?? 1);
+  const stone = o.stone ?? K.honey, dressC = shade(stone, 1.1), slates = o.roof ?? C("#9b9282"), [x, z] = L.at(cx, cz);
+  p.frame(x, 0, z, f);
+  let lo = Infinity, hi = -Infinity;
+  for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1, 1.3]) {
+    p.world(sx * hw, 0, sz * hd, W3);
+    const g = ground(W3[0], W3[2]);
+    lo = Math.min(lo, g); hi = Math.max(hi, g);
+  }
+  const y = hi + 0.06, drop = y - lo + 0.3, fz = hd, band = 0.45, SH = 2.95;
+  p.frame(x, y, z, f, 1, cx);
+  p.add(BOX, 0, -drop / 2, 0, w + 0.1, drop, d + 0.1, shade(stone, 0.78), STONE);
+  // The upper storey runs the full depth; below it the shop stands back behind its front.
+  p.add(BOX, 0, (SH + H) / 2, 0, w, H - SH, d, stone, STONE);
+  p.add(BOX, 0, SH / 2, -band / 2, w, SH, d - band, stone, STONE);
+  for (const s of [-1, 1]) p.add(BOX, s * (hw - 0.11), SH / 2, fz - band / 2, 0.22, SH, band, stone, STONE);
+  // Coursed stone above the shop, a few stones standing proud; dressed quoins up the corners.
+  for (let cy = SH + 0.12, k = 0; cy < H - 0.1; cy += 0.24, k++) {
+    p.add(BOX, 0, cy, fz + 0.004, w - 0.02, 0.018, 0.01, shade(stone, 0.8), STONE);
+    for (let sx = -hw + 0.2 + (k % 2) * 0.25; sx < hw - 0.4; sx += 0.35 + R() * 0.3)
+      if (R() < 0.3) p.add(BOX, sx, cy + 0.12, fz + 0.012, 0.3 + R() * 0.2, 0.2, 0.03, shade(stone, R() < 0.5 ? 0.86 : 1.1), STONE);
+  }
+  for (const sx of [-1, 1]) for (let k = 0, qy = SH; qy < H - 0.1; k++, qy += 0.28) {
+    const lx = k % 2 ? 0.22 : 0.4;
+    p.add(BOX, sx * (hw - lx / 2 + 0.015), qy + 0.13, fz - 0.1, lx, 0.25, 0.24, dressC, STONE);
+  }
+  // The shopfront.
+  const dx = o.door ?? 0, dw = 0.95, wins = spans(-hw + 0.28, hw - 0.28, [[dx, dw + 0.3]]).filter(([a, b]) => b - a > 0.4);
+  for (const s of [-1, 1]) {
+    p.add(BOX, s * (hw - 0.12), 0.15, fz + 0.06, 0.3, 0.3, 0.14, shade(paint, 0.8));
+    p.add(BOX, s * (hw - 0.12), 1.3, fz + 0.04, 0.24, 2.3, 0.1, paint);
+    p.add(BOX, s * (hw - 0.12), 2.66, fz + 0.1, 0.3, 0.44, 0.22, shade(paint, 0.88));
+  }
+  p.add(BOX, 0, 2.68, fz - band / 2 + 0.03, w - 0.2, 0.46, band + 0.06, paint);
+  for (const gy of [2.5, 2.86]) p.add(BOX, 0, gy, fz + 0.065, w - 0.9, 0.018, 0.01, K.gold);
+  letters(p, o.name, 0, 2.68, fz + 0.075, 0.055, K.gold);
+  p.add(BOX, 0, 2.95, fz + 0.04, w + 0.04, 0.1, 0.3, shade(paint, 0.8));
+  p.add(BOX, 0, 3.01, fz + 0.05, w + 0.06, 0.03, 0.34, C("#6b6f73"));
+  for (const [a0, a1] of wins) {
+    const wx = (a0 + a1) / 2, ww = a1 - a0, gy = 1.53, gh = 1.82;
+    p.add(BOX, wx, 0.31, fz - 0.06, ww, 0.62, 0.12, paint);
+    for (let k = 1; k < Math.round(ww / 0.5); k++) p.add(BOX, a0 + (k * ww) / Math.round(ww / 0.5), 0.31, fz + 0.005, 0.025, 0.5, 0.01, shade(paint, 0.82));
+    // Behind the glass, a shallow recess lit from within: a pale back, two shelves and the floor of the display.
+    p.add(BOX, wx, gy, fz - band + 0.015, ww, gh, 0.02, o.lit ?? C("#f3dcae"), GLOW, 0, 1);
+    p.add(BOX, wx, 0.63, fz - band / 2, ww, 0.04, band, C("#5a4634"));
+    for (const sy of [1.1, 1.72]) p.add(BOX, wx, sy, fz - band + 0.13, ww - 0.04, 0.03, 0.22, K.wood);
+    if (o.bow) {
+      // A bow window: curved glass on a painted base, lead over it, glazing bars round the curve.
+      p.add(CYL, wx, 0, fz, ww + 0.04, 0.62, 0.9, paint);
+      p.add(CYL, wx, 0.62, fz, ww - 0.02, gh, 0.84, K.pane, GLASS);
+      p.add(CYL, wx, gy + gh / 2, fz, ww + 0.08, 0.1, 0.96, shade(paint, 0.85));
+      p.add(BALL, wx, gy + gh / 2 + 0.1, fz, ww + 0.06, 0.26, 0.94, C("#7d8287"));
+      for (let k = 1; k < 7; k++) {
+        const th = -HALF + (k * PI) / 7;
+        p.add(BOX, wx + Math.sin(th) * (ww / 2 - 0.01), gy, fz + Math.cos(th) * 0.42, 0.03, gh, 0.03, paint, MATTE, 0, 0, th);
+      }
+      p.add(BOX, wx, 0.63, fz + 0.16, ww - 0.2, 0.04, 0.5, C("#5a4634"));
+    } else {
+      p.add(BOX, wx, gy, fz - 0.06, ww, gh, 0.03, K.pane, GLASS);
+      const n = Math.max(2, Math.round(ww / 0.55));
+      for (let k = 1; k < n; k++) p.add(BOX, a0 + (k * ww) / n, gy, fz - 0.04, 0.035, gh, 0.04, paint);
+      p.add(BOX, wx, 2.12, fz - 0.04, ww, 0.04, 0.04, paint);
+      p.add(BOX, wx, 0.64, fz - 0.03, ww + 0.04, 0.05, 0.16, shade(paint, 0.85));
+    }
+    o.wares?.(p, wx, ww, fz, band, R);
+    p.glow(wx, gy, fz + 0.5, 1.3, K.warm, 0.5);
+  }
+  // A half-glazed door at the back of its own recess, a fanlight over it, a step down to the pavement.
+  const dz = fz - band + 0.04;
+  p.add(BOX, dx, 1.07, dz, dw, 2.14, 0.06, paint);
+  p.add(BOX, dx, 1.55, dz + 0.035, dw - 0.3, 0.8, 0.02, K.pane, GLOW, 0, 1);
+  p.add(BOX, dx, 0.55, dz + 0.04, dw - 0.3, 0.6, 0.02, shade(paint, 0.85));
+  p.add(BALL, dx + dw / 2 - 0.14, 1.05, dz + 0.07, 0.06, 0.06, 0.06, K.brass);
+  p.add(BOX, dx, 2.29, dz, dw, 0.24, 0.03, K.pane, GLOW, 0, 1);
+  for (let k = 1; k < 4; k++) p.add(BOX, dx - dw / 2 + (k * dw) / 4, 2.29, dz + 0.02, 0.02, 0.24, 0.02, paint);
+  for (const s of [-1, 1]) p.add(BOX, dx + s * (dw / 2 + 0.07), 1.22, fz - band / 2 + 0.02, 0.14, 2.44, band + 0.04, paint);
+  p.add(BOX, dx, -drop / 2 + 0.02, fz + 0.2, dw + 0.25, drop, 0.42, shade(stone, 0.92), STONE);
+  p.glow(dx, 1.5, fz + 0.4, 0.9, K.warm, 0.5);
+  // Mullioned windows above, each under its drip mould, a box of geraniums on the sill.
+  for (const ux of o.upper ?? []) {
+    const uw = o.uw ?? 1.0, uy = H - 0.82, uh = 0.66;
+    p.add(BOX, ux, uy, fz + 0.004, uw, uh, 0.02, K.pane, GLOW, 0, 1);
+    for (const s of [-1, 1]) p.add(BOX, ux + s * (uw / 2 + 0.05), uy, fz + 0.02, 0.1, uh + 0.1, 0.05, dressC, STONE);
+    p.add(BOX, ux, uy, fz + 0.025, 0.09, uh, 0.06, dressC, STONE);
+    p.add(BOX, ux, uy - uh / 2 - 0.06, fz + 0.05, uw + 0.26, 0.09, 0.14, dressC, STONE);
+    p.add(BOX, ux, uy + uh / 2 + 0.12, fz + 0.05, uw + 0.34, 0.08, 0.12, dressC, STONE);
+    for (const s of [-1, 1]) p.add(BOX, ux + s * (uw / 2 + 0.13), uy + uh / 2 + 0.03, fz + 0.05, 0.08, 0.18, 0.12, dressC, STONE);
+    p.add(BOX, ux, uy - uh / 2 - 0.01, fz + 0.2, uw, 0.16, 0.2, K.wood);
+    for (let k = 0; k < 5; k++) p.add(BALL, ux - uw / 2 + 0.12 + k * ((uw - 0.24) / 4), uy - uh / 2 + 0.12, fz + 0.2 + ((k % 2) - 0.5) * 0.06, 0.14, 0.12, 0.14, k % 2 ? LEAVES[k % 4] : o.bloom ?? K.red, k % 2 ? LEAF : PUFF, 0.3);
+    p.glow(ux, uy, fz + 0.3, 0.9, K.warm, 0.35);
+  }
+  // The roof, laid in a frame whose ridge runs along its x.
+  const a = o.pitch ?? 0.86, gable = !!o.gable, rl = gable ? d : w, re = gable ? hw : hd;
+  if (gable) p.push(0, 0, 0, HALF);
+  const top = slateRoof(p, rl, re, H, a, slates, stone, dressC, R);
+  if (gable) p.pop();
+  // A dormer on the front slope.
+  if (o.dormer != null) {
+    const mx = o.dormer, zf = fz - 0.02;
+    p.add(BOX, mx, H + 0.75, zf - 0.6, 1.3, 1.5, 1.2, stone, STONE);
+    p.add(BOX, mx, H + 0.95, zf + 0.004, 0.8, 0.7, 0.02, K.pane, GLOW, 0, 1);
+    p.add(BOX, mx, H + 0.95, zf + 0.02, 0.06, 0.7, 0.04, dressC, STONE);
+    p.add(BOX, mx, H + 0.55, zf + 0.05, 0.96, 0.08, 0.12, dressC, STONE);
+    p.add(ROOF, mx, H + 1.5, zf - 0.7, 1.6, 0.62, 1.5, slates, STONE);
+    for (const s of [-1, 1]) beam(p, mx + s * 0.02, H + 2.14, zf + 0.04, mx + s * 0.72, H + 1.5, zf + 0.04, 0.16, dressC);
+    p.add(BALL, mx, H + 2.2, zf + 0.04, 0.16, 0.16, 0.16, dressC, STONE);
+    p.glow(mx, H + 0.95, zf + 0.3, 0.8, K.warm, 0.35);
+  }
+  // A stack with its pots, on the gable or at the back of the ridge.
+  const [sx, sz] = gable ? [0, -hd + 0.45] : [o.stack ?? hw - 0.35, 0];
+  p.add(BOX, sx, top - 0.1, sz, 0.62, 1.6, 0.86, stone, STONE);
+  p.add(BOX, sx, top + 0.72, sz, 0.72, 0.08, 0.96, dressC, STONE);
+  for (const k of [-1, 1]) {
+    p.add(CYL, sx, top + 0.74, sz + k * 0.2, 0.24, 0.4, 0.24, K.pot, STONE);
+    p.add(CYL, sx, top + 1.12, sz + k * 0.2, 0.3, 0.05, 0.3, shade(K.pot, 0.88), STONE);
+  }
+  if (o.smoke) p.chimney(sx, top + 1.3, sz);
+  o.more?.(p, fz, R);
+  p.lamp(0, fz + 1.4, 5.5, 0.55);
+  p.block(0, 0, hw + 0.05, hd + 0.12);
+  return { y, top, front: fz };
+}
+// Stone slates over coped gables, laid in courses that narrow to the ridge, a little lichen on them. The ridge runs
+// along local x, `len` long; the eaves fall to z = ±e from wall height H at pitch a.
+function slateRoof(p, len, e, H, a, slates, walls, dressC, R) {
+  const t = 0.16, cs = Math.cos(a), sn = Math.sin(a), ta = sn / cs, hb = e + 0.28, y0 = H + e * ta, top = y0 + t / cs, u1 = hb / cs;
+  const at2 = (s, u, n) => [y0 - u * sn + n * cs, s * (u * cs + n * sn)];
+  p.add(ROOF, 0, H, 0, 2 * e, e * ta, len, walls, STONE, 0, 0, HALF);
+  for (const s of [-1, 1]) {
+    const [cy, cz] = at2(s, (u1 - t) / 2, t / 2);
+    p.add(BOX, 0, cy, cz, len - 0.1, t, u1 + t, slates, STONE, 0, 0, 0, s * a);
+    for (let u = 0.26; u < u1 - 0.06; u += 0.15 + 0.13 * (u / u1)) {
+      const [ly, lz] = at2(s, u, t + 0.004);
+      p.add(BOX, 0, ly, lz, len - 0.12, 0.012, 0.03, shade(slates, 0.74), STONE, 0, 0, 0, s * a);
+    }
+    for (let k = 0; k < 16; k++) {
+      const u = 0.3 + R() * (u1 - 0.5), [ly, lz] = at2(s, u, t + 0.006);
+      p.add(BOX, (R() - 0.5) * (len - 0.6), ly, lz, 0.24 + R() * 0.26, 0.012, 0.15, shade(slates, R() < 0.5 ? 0.86 : 1.13), STONE, 0, 0, 0, s * a);
+    }
+    for (let k = 0; k < 5; k++) {
+      const u = 0.6 + R() * (u1 - 0.9), [ly, lz] = at2(s, u, t + 0.008);
+      p.add(BOX, (R() - 0.5) * (len - 0.8), ly, lz, 0.1 + R() * 0.12, 0.012, 0.08 + R() * 0.08, C("#c8b866"), STONE, 0, 0, 0, s * a);
+    }
+    const [gy, gz] = at2(s, u1 - 0.02, -0.06);
+    p.seg(-len / 2, gy, gz + s * 0.06, len / 2, gy, gz + s * 0.06, 0.1, K.iron);
+    // The gable copings, a kneeler at each foot.
+    for (const g of [-1, 1]) {
+      const [ry, rz] = at2(s, 0, t + 0.06), [ey, ez] = at2(s, u1 - 0.16, t + 0.06);
+      beam(p, g * (len / 2 - 0.1), ry, rz, g * (len / 2 - 0.1), ey, ez, 0.26, dressC);
+      p.add(BOX, g * (len / 2 - 0.12), H + 0.06, s * (e + 0.05), 0.36, 0.3, 0.5, dressC, STONE);
+    }
+  }
+  p.add(BOX, 0, top - 0.03, 0, len - 0.1, 0.18, 0.18, shade(slates, 0.72), STONE, 0, 0, 0, PI / 4);
+  for (const g of [-1, 1]) {
+    p.add(BOX, g * (len / 2 - 0.1), top + 0.12, 0, 0.26, 0.2, 0.26, dressC, STONE);
+    p.add(BALL, g * (len / 2 - 0.1), top + 0.34, 0, 0.24, 0.24, 0.24, dressC, STONE);
+  }
+  return top;
+}
+// A little humped footbridge of honey stone over the stream, packhorse fashion: one low arch, coped parapets. It
+// spans the frame's z, `len` long, and is walked as one of the world's bridges.
+function packhorse(p, x, z, yaw, len = 4.4, span = 1.2) {
+  const b = { x, z, yaw, len, hw: 0.85, rise: 0.7 };
+  bridgeEnds(b);
+  p.bridges.push(b);
+  const base = Math.min(b.h0, b.h1), fx = Math.sin(yaw), fz = Math.cos(yaw), stone = K.honey, deck = C("#bfae8a");
+  const gy = t => at(x + fx * t, z + fz * t).h - base, top = t => deckY(b, t) - base, crownY = gy(0) + 0.45;
+  p.frame(x, base, z, yaw, 1, x);
+  p.anchor(x, z, base - 0.4);
+  const n = 22, step = len / n;
+  for (let i = 0; i < n; i++) {
+    const t = -len / 2 + (i + 0.5) * step, k = t / span, yt = top(t) - 0.08;
+    const yb = Math.abs(k) < 1 ? gy(0) + 0.45 * Math.sqrt(1 - k * k) : gy(t) - 0.3;
+    if (yt - yb > 0.04) p.add(BOX, 0, (yb + yt) / 2, t, 1.9, yt - yb, step + 0.02, shade(stone, 0.9 + ((i * 7) % 5) * 0.03), STONE);
+  }
+  const m = 8, s2 = len / m;
+  for (let i = 0; i < m; i++) {
+    const t0 = -len / 2 + i * s2, t1 = t0 + s2, tc = (t0 + t1) / 2, yc = top(tc), pitch = -Math.atan2(top(t1) - top(t0), s2);
+    p.add(BOX, 0, yc - 0.06, tc, 1.6, 0.12, s2 + 0.04, shade(deck, 0.95 + (i % 2) * 0.06), STONE, 0, 0, 0, pitch);
+    for (const sx of [-0.86, 0.86]) {
+      p.add(BOX, sx, yc + 0.22, tc, 0.2, 0.62, s2 + 0.06, shade(stone, 0.94 + ((i + (sx > 0)) % 3) * 0.04), STONE, 0, 0, 0, pitch);
+      p.add(BOX, sx, yc + 0.56, tc, 0.28, 0.08, s2 + 0.08, shade(stone, 1.1), STONE, 0, 0, 0, pitch);
+    }
+  }
+  for (const sx of [-0.96, 0.96]) {
+    for (let k = 0; k <= 8; k++) {
+      const th = (k * PI) / 8, c = Math.cos(th), s = Math.sin(th);
+      beam(p, sx, gy(0) + 0.45 * s, span * c, sx, gy(0) + 0.66 * s + 0.02, (span + 0.2) * c, 0.15, shade(stone, k % 2 ? 1.12 : 1.04));
+    }
+    p.add(BOX, sx, crownY - 0.2, 0, 0.02, 0.36, 2 * span - 0.3, C("#5f5a4c"));
+  }
+  for (const t of [-len / 2 + 0.12, len / 2 - 0.12]) for (const sx of [-0.86, 0.86]) {
+    p.add(BOX, sx, gy(t) + 0.4, t, 0.3, 0.8, 0.3, shade(stone, 1.04), STONE);
+    p.add(BALL, sx, gy(t) + 0.86, t, 0.22, 0.2, 0.22, shade(stone, 1.1), STONE);
+  }
+}
+// A market cross on its round steps: a socket stone, a slender shaft and a little gabled head with a cross on it.
+function marketCross(p, x, z, yaw) {
+  const st = C("#cdb98f");
+  p.frame(x, ground(x, z) - 0.06, z, yaw, 1, x);
+  [2.3, 1.76, 1.22].forEach((dd, k) => p.add(CYL, 0, k * 0.22, 0, dd, 0.26, dd, shade(st, 0.9 + k * 0.06), STONE));
+  p.add(BOX, 0, 0.86, 0, 0.62, 0.36, 0.62, st, STONE);
+  p.add(BOX, 0, 1.07, 0, 0.5, 0.08, 0.5, shade(st, 1.06), STONE);
+  p.add(BOX, 0, 2.3, 0, 0.2, 2.4, 0.2, shade(st, 1.04), STONE, 0, 0, PI / 4);
+  p.add(BOX, 0, 3.66, 0, 0.36, 0.42, 0.28, st, STONE);
+  for (const s of [-1, 1]) p.add(BOX, 0, 3.64, s * 0.145, 0.16, 0.24, 0.01, C("#5f5a4c"));
+  p.add(ROOF, 0, 3.87, 0, 0.5, 0.22, 0.36, shade(st, 0.9), STONE);
+  p.add(BOX, 0, 4.24, 0, 0.06, 0.34, 0.06, shade(st, 1.08), STONE);
+  p.add(BOX, 0, 4.28, 0, 0.22, 0.06, 0.06, shade(st, 1.08), STONE);
+  for (let k = 0; k < 6; k++) { const th = k * 1.9 + 0.4, r = 1.0 + (k % 2) * 0.24; p.add(LUMP, Math.cos(th) * r, 0.24 + (k % 2) * 0.02 - (k % 2) * 0.22, Math.sin(th) * r, 0.22, 0.06, 0.16, k % 3 ? C("#7d8f4c") : C("#c8b866"), STONE); }
+  p.solid(0, 0, 1.15);
+}
+// A cycle stand: an iron hoop set in the ground.
+function sheffield(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, x);
+  p.add(TORUS, 0, 0, 0, 0.82, 1.5, 0.5, C("#2f4a3a"));
+  p.solid(0, 0, 0.3);
+}
+// A café table outside: an iron pedestal, a marble top, a cup on its saucer.
+function cafeTable(p, x, z, v) {
+  p.frame(x, ground(x, z), z, v * 3, 1, x);
+  p.add(CYL, 0, 0, 0, 0.42, 0.05, 0.42, K.iron);
+  p.add(CYL, 0, 0, 0, 0.06, 0.72, 0.06, K.iron);
+  p.add(CYL, 0, 0.72, 0, 0.72, 0.04, 0.72, C("#ece6d8"));
+  p.add(CYL, 0.12, 0.76, 0.06, 0.16, 0.012, 0.16, K.white);
+  p.add(CYL, 0.12, 0.77, 0.06, 0.08, 0.07, 0.08, K.white);
+  p.add(CYL, -0.16, 0.76, -0.1, 0.08, 0.1, 0.08, C("#3f6b52"));
+  p.solid(0, 0, 0.42);
 }
 
 
@@ -4038,29 +4292,214 @@ const BUILD = {
     return h;
   },
   curio(p, st, L, f) {
-    const h = house(p, ...L.house, f, 0.5, { len: 9.6, wall: 2.8, walls: K.honey, wallMat: STONE, door: null, doorX: 2.6, windows: [], flowers: false, smoke: true });
-    const z = h.front, shops = [[-3.2, K.navy, K.cream], [0, K.oxblood, C("#e9b44c")], [3.2, K.sage, C("#9a7fc4")]];
-    for (const [c, col, bloom] of shops) {
-      p.add(BOX, c, 2.35, z + 0.06, 2.9, 0.34, 0.1, col);
-      for (let k = 0; k < 5; k++) p.add(BOX, c - 0.7 + k * 0.35, 2.35, z + 0.115, 0.22, 0.1, 0.012, K.gold);
-      p.add(BOX, c - 0.6, 0.97, z + 0.03, 0.85, 1.94, 0.08, col);
-      p.add(BALL, c - 0.32, 0.97, z + 0.09, 0.03, 0.03, 0.03, K.brass);
-      shopWindow(p, c + 0.55, 1.3, z + 0.02, 1.3, 1.2, col);
-      for (let k = 0; k < 6; k++) p.add(BOX, c + 0.55 + (k - 2.5) * 0.25, 2.05, z + 0.34, 0.25, 0.02, 0.7, k % 2 ? K.cloth : col, MATTE, 0, 0, 0, 0.45);
-      p.add(BOX, c + 0.55, 0.62, z + 0.13, 1.3, 0.16, 0.2, K.wood);
-      for (let k = 0; k < 6; k++) p.add(BALL, c + 0.05 + k * 0.2, 0.75, z + 0.13, 0.07, 0.06, 0.07, k % 2 ? bloom : LEAVES[k % 4], k % 2 ? MATTE : LEAF, 0.2);
+    // A Cotswold high street on a chalk stream. Along the north side: the cycle shop, the perfumer's bow window, the
+    // watchmaker (whose door is open), and a gable-fronted coffee roaster. A road comes in from the gate, bends round
+    // the green and its market cross, and goes down into the ford; two packhorse bridges cross the stream, and
+    // beyond it a cycle lane runs past lavender and a meadow.
+    const green = C("#35523f"), lav = C("#6f6488"), stoneC = C("#c9b48a"), copper = C("#7a3e3a");
+    const h = lakeland(p, ...L.house, f, { hw: 3.0, hd: 2.3, dx: 1.6, front: [[-1.0, 1.8, 0.5, 2.1]], walls: K.honey, quoin: shade(K.honey, 1.08),
+      roof: C("#9b9282"), slab: stoneC, inner: C("#efe4cc"), door: K.navy, porch: "hood", ivy: false, northLight: false, stacks: "brick", paved: true, pitch: 0.84 });
+    const [hx, hz] = L.house, I = (ph = 0) => p.frame(hx, h.y, hz, f, 1, ph), e = h.front;
+    const face = (x, y, z, d, rim = K.gold) => {
+      p.add(CYL, x, y, z, d, 0.03, d, K.cream, MATTE, 0, 0, 0, HALF);
+      p.add(TORUS, x, y, z + 0.035, d * 1.02, d * 1.02, d * 0.9, rim);
+      for (let k = 0; k < 12; k++) {
+        const th = (k / 12) * TAU, r = d * 0.4;
+        p.add(BOX, x + Math.sin(th) * r, y + Math.cos(th) * r, z + 0.035, d * 0.03, d * (k % 3 ? 0.06 : 0.11), 0.01, K.ink, MATTE, 0, 0, 0, 0, -th);
+      }
+      for (const [th, len] of [[-0.9 + x, d * 0.26], [2.1 + y, d * 0.38]]) p.add(BOX, x + (Math.sin(th) * len) / 2, y + (Math.cos(th) * len) / 2, z + 0.04, d * 0.035, len, 0.01, K.ink, MATTE, 0, 0, 0, 0, -th);
+    };
+    I(1);
+    p.tag(1);
+    // A navy fascia over the window, and a clock on a bracket where the street can see it.
+    p.add(BOX, -1.0, 2.44, e + 0.03, 1.95, 0.32, 0.06, K.navy);
+    for (const gy of [2.31, 2.57]) p.add(BOX, -1.0, gy, e + 0.065, 1.75, 0.014, 0.01, K.gold);
+    letters(p, "CLOCKS", -1.0, 2.44, e + 0.07, 0.042, K.gold);
+    p.seg(0.35, 2.6, e, 0.35, 2.6, e + 0.42, 0.06, K.iron);
+    p.seg(0.35, 2.2, e, 0.35, 2.56, e + 0.3, 0.04, K.iron);
+    p.add(CYL, 0.35, 2.28, e + 0.2, 0.52, 0.12, 0.52, K.navy, MATTE, 0, 0, 0, HALF);
+    face(0.35, 2.28, e + 0.32, 0.42);
+    p.add(BALL, 0.35, 2.58, e + 0.26, 0.1, 0.1, 0.1, K.gold);
+    p.glow(0.35, 2.28, e + 0.6, 0.8, K.warm, 0.3);
+    // Indoors: long-case clocks and a wall of clocks on the back wall, a glass counter down the side.
+    I(4);
+    const oak = C("#6e4a2e"), bz = -2.09, sx = 2.79;
+    for (const cx of [-2.45, 0.55]) {
+      p.push(cx, 0, bz + 0.17);
+      p.add(BOX, 0, 0.22, 0, 0.52, 0.44, 0.34, oak);
+      p.add(BOX, 0, 1.0, 0, 0.4, 1.14, 0.26, shade(oak, 1.08));
+      p.add(BOX, 0, 0.95, 0.135, 0.18, 0.6, 0.01, K.pane, GLOW, 0, 0.6);
+      p.seg(0, 1.22, 0.14, 0, 0.78, 0.14, 0.012, K.brass);
+      p.add(CYL, 0, 0.78, 0.14, 0.1, 0.02, 0.1, K.brass, MATTE, 0, 0, 0, HALF);
+      p.add(BOX, 0, 1.82, 0, 0.52, 0.5, 0.34, oak);
+      face(0, 1.82, 0.17, 0.34);
+      p.add(ROOF, 0, 2.07, 0, 0.56, 0.18, 0.36, oak);
+      p.add(BALL, 0, 2.28, 0.0, 0.07, 0.07, 0.07, K.gold);
+      p.pop();
     }
-    p.seg(-4.55, 2.05, z, -4.55, 2.05, z + 0.5, 0.05, K.iron);
-    p.seg(-4.55, 2.05, z + 0.45, -4.55, 1.98, z + 0.45, 0.03, K.iron);
-    p.add(CYL, -4.55, 1.76, z + 0.42, 0.44, 0.06, 0.44, K.cloth, MATTE, 0, 0, 0, HALF);
-    p.add(TORUS, -4.55, 1.76, z + 0.49, 0.46, 0.46, 0.3, K.gold);
-    p.add(BOX, -4.55, 1.8, z + 0.5, 0.018, 0.13, 0.01, K.ink);
-    p.add(BOX, -4.51, 1.76, z + 0.5, 0.09, 0.018, 0.01, K.ink);
-    for (const [sx, sz, r] of [[1.2, 0.5, 0.1], [0.95, 0.85, -0.2], [1.45, 0.9, 0.3]]) p.add(LUMP, sx, 0.27, z + sz, 0.24, 0.3, 0.2, C("#b59a6a"), WOOL, 0, 0, r);
-    p.lamp(0, z + 1.5, 9, 0.8);
-    { const [x, zz] = ahead(L, 0, 0.75); table(p, x, zz, facing(L, 0), 1.1, 0.7); dress(p, "watches"); }
-    { const [x, zz] = ahead(L, 1, 0.75); table(p, x, zz, facing(L, 1), 1.0, 0.7); dress(p, "pourover"); }
-    lampPost(p, ...L.at(7.6, 2.4));
+    [[-1.55, 1.95, 0.46], [-0.75, 2.2, 0.32], [-0.95, 1.55, 0.26], [-1.35, 1.38, 0.2], [1.35, 1.9, 0.5], [2.15, 2.15, 0.3], [2.1, 1.55, 0.34], [1.45, 1.4, 0.22]]
+      .forEach(([cx, cy, d], k) => {
+        p.add(CYL, cx, cy, bz, d + 0.06, 0.05, d + 0.06, k % 3 ? oak : K.navy, MATTE, 0, 0, 0, HALF);
+        face(cx, cy, bz + 0.05, d, k % 2 ? K.brass : K.gold);
+      });
+    p.add(BOX, 0, 2.55, bz + 0.1, 5.2, 0.04, 0.2, oak);
+    for (let k = 0; k < 9; k++) p.add(BOX, -2.3 + k * 0.58, 2.64, bz + 0.1, 0.16, 0.14 + (k % 3) * 0.04, 0.12, k % 2 ? oak : K.navy);
+    // The counter: an oak base, a glass case on it, watches laid out on velvet under the glass.
+    p.add(BOX, sx - 0.32, 0.42, -0.35, 0.56, 0.84, 2.5, oak);
+    p.add(BOX, sx - 0.32, 0.86, -0.35, 0.6, 0.04, 2.56, shade(oak, 0.8));
+    p.add(BOX, sx - 0.32, 0.9, -0.35, 0.5, 0.02, 2.4, C("#5b2f3a"));
+    for (let k = 0; k < 10; k++) {
+      const z = -1.45 + (k >> 1) * 0.5, x = sx - 0.45 + (k % 2) * 0.24;
+      p.add(CYL, x, 0.91, z, 0.1, 0.02, 0.1, k % 3 ? K.gold : K.steel);
+      p.add(CYL, x, 0.93, z, 0.08, 0.01, 0.08, k % 4 ? K.cream : K.ink);
+    }
+    p.add(BOX, sx - 0.32, 1.06, -0.35, 0.5, 0.3, 2.4, K.pane, GLASS);
+    p.add(BOX, sx - 0.32, 1.22, -0.35, 0.54, 0.03, 2.44, K.brass);
+    p.add(BOX, sx - 0.06, 1.5, -0.35, 0.12, 1.9, 2.5, shade(oak, 0.9));
+    for (const sy of [1.2, 1.6, 2.0]) {
+      p.add(BOX, sx - 0.16, sy, -0.35, 0.22, 0.03, 2.4, oak);
+      for (let k = 0; k < 6; k++) p.add(BOX, sx - 0.17, sy + 0.08, -1.4 + k * 0.42, 0.12, 0.13, 0.16, k % 2 ? K.navy : C("#5b2f3a"));
+    }
+    p.lamp(1.8, -0.4, 3.2, 0.6);
+    p.block(sx - 0.32, -0.35, 0.34, 1.3);
+    p.block(-2.45, bz + 0.17, 0.3, 0.2);
+    p.block(0.55, bz + 0.17, 0.3, 0.2);
+    { const [x, z] = ahead(L, 0, 0.75); table(p, x, z, facing(L, 0), 1.3, 0.6, K.oak); dress(p, "watches"); p.add(CYL, 0.56, 0.885, 0.18, 0.1, 0.03, 0.1, K.brass); p.add(CYL, 0.56, 0.9, 0.18, 0.035, 0.42, 0.035, K.brass); p.seg(0.56, 1.3, 0.18, 0.15, 1.42, 0.02, 0.03, K.brass); p.add(CONE, 0.15, 1.42, 0.02, 0.18, 0.13, 0.18, K.brass, MATTE, 0, 0, 0, PI); p.glow(0.15, 1.2, 0.02, 0.6, K.warm, 0.4); }
+
+    const bottle = (x, y, z, k) => {
+      const c = [C("#c9a24a"), C("#8c78b8"), C("#c97a8a"), C("#7fa89a"), C("#e3c7a0")][k % 5];
+      p.add(CYL, x, y, z, 0.1, 0.14 + (k % 3) * 0.04, 0.1, c, GLOW, 0, 0.35);
+      p.add(CYL, x, y + 0.14 + (k % 3) * 0.04, z, 0.04, 0.04, 0.04, K.gold);
+      if (k % 2) p.add(BALL, x, y + 0.2 + (k % 3) * 0.04, z, 0.06, 0.06, 0.06, K.gold);
+    };
+    // The cycle shop, deep green, with a dormer in its roof; wheels hang in its window and bicycles lean outside.
+    cotswoldShop(p, L, f, -10.4, -5.4, { w: 3.6, d: 4.0, paint: green, name: "CYCLES", door: 1.1, dormer: 0, upper: [-0.9, 0.9], uw: 0.8, seed: 11,
+      wares: (p, wx, ww, fz, band) => {
+        for (const k of [-1, 1]) p.add(TORUS, wx + k * ww * 0.22, 2.08, fz - band + 0.2, 0.62, 0.62, 0.5, K.tyre);
+        for (const k of [-1, 1]) p.add(TORUS, wx + k * ww * 0.22, 2.08, fz - band + 0.2, 0.5, 0.5, 0.2, K.steel);
+        p.add(BOX, wx, 1.12, fz - band + 0.14, 0.2, 0.14, 0.12, K.brass);
+        for (let k = 0; k < 3; k++) p.add(CYL, wx - ww * 0.3 + k * 0.22, 1.13, fz - band + 0.14, 0.12, 0.2, 0.12, [K.red, K.navy, K.cream][k]);
+      } });
+    // The perfumer: dusky lavender paint, a bow window full of bottles, lavender in tubs by the door.
+    cotswoldShop(p, L, f, -6.5, -5.4, { w: 3.8, d: 4.0, paint: lav, name: "SCENT", door: -1.1, gable: true, bow: true, upper: [0], uw: 1.1, bloom: C("#9b86c4"), seed: 12, lit: C("#f6e2c8"),
+      wares: (p, wx, ww, fz, band) => {
+        for (let k = 0; k < 9; k++) bottle(wx - ww * 0.38 + k * (ww * 0.76 / 8), 0.65, fz + 0.1 + (k % 2) * 0.12, k);
+        for (const sy of [1.13, 1.75]) for (let k = 0; k < 7; k++) bottle(wx - ww * 0.4 + k * (ww * 0.8 / 6), sy, fz - band + 0.14, k + (sy > 1.5 ? 2 : 0));
+      },
+      more: (p, fz) => {
+        for (const x of [-1.85, 1.95]) {
+          p.add(CYL, x, 0, fz + 0.32, 0.46, 0.4, 0.46, K.pot, STONE);
+          p.add(LUMP, x, 0.46, fz + 0.32, 0.46, 0.3, 0.46, C("#8d9c7c"), LEAF, 0.1);
+          p.add(BALL, x, 0.66, fz + 0.32, 0.42, 0.26, 0.42, C("#9b86c4"), WOOL, 0.15);
+        }
+      } });
+    // The coffee roaster, an old warehouse end-on to the street: a loading door and hoist up in the gable, a striped
+    // awning over the window, the roaster's chimney smoking at the back.
+    cotswoldShop(p, L, f, 4.9, -6.4, { w: 5.0, d: 4.0, paint: K.oxblood, name: "COFFEE", door: -1.5, gable: true, upper: [-1.65, 1.65], uw: 0.7, smoke: true, seed: 13, lit: C("#f3d2a0"),
+      wares: (p, wx, ww, fz, band) => {
+        for (const sy of [1.13, 1.75]) for (let k = 0; k < 8; k++) p.add(CYL, wx - ww * 0.42 + k * (ww * 0.84 / 7), sy, fz - band + 0.14, 0.14, 0.2, 0.14, k % 3 ? C("#3d2a1e") : K.brass);
+        for (let k = 0; k < 4; k++) p.add(LUMP, wx - ww * 0.3 + k * ww * 0.2, 0.8, fz - 0.2, 0.36, 0.32, 0.28, C("#b59a6a"), WOOL, 0, 0, k * 0.4);
+      },
+      more: (p, fz) => {
+        const red = C("#a6453a");
+        for (let k = 0; k < 10; k++) p.add(BOX, -0.88 + 0.16 + k * 0.31, 2.22, fz + 0.45, 0.31, 0.02, 1.0, k % 2 ? K.cream : red, MATTE, 0, 0, 0, 0.45);
+        for (let k = 0; k < 10; k++) p.add(BOX, -0.88 + 0.16 + k * 0.31, 1.94, fz + 0.89, 0.31, 0.16, 0.02, k % 2 ? K.cream : red);
+        p.add(BOX, 0, 3.72, fz + 0.02, 0.95, 1.25, 0.06, K.oxblood);
+        for (let k = 0; k < 5; k++) p.add(BOX, -0.38 + k * 0.19, 3.72, fz + 0.055, 0.012, 1.2, 0.01, shade(K.oxblood, 0.8));
+        p.add(BOX, 0, 3.05, fz + 0.12, 1.15, 0.08, 0.24, shade(K.honey, 1.1), STONE);
+        p.add(BOX, 0, 6.25, fz + 0.45, 0.2, 0.2, 1.1, K.oak);
+        p.add(ROOF, 0, 6.35, fz + 0.4, 0.5, 0.22, 1.2, C("#9b9282"), STONE);
+        p.seg(0, 6.15, fz + 0.95, 0, 4.65, fz + 0.95, 0.025, K.rope);
+        p.add(TORUS, 0, 4.6, fz + 0.95, 0.12, 0.12, 0.4, K.iron, MATTE, 0, 0, HALF);
+        p.add(LUMP, 0, 4.4, fz + 0.95, 0.3, 0.36, 0.26, C("#b59a6a"), WOOL);
+        p.add(CYL, 0, 5.4, fz + 0.005, 0.5, 0.03, 0.5, K.pane, GLOW, 0, 1, 0, HALF);
+        p.add(TORUS, 0, 5.4, fz + 0.04, 0.56, 0.56, 1.2, shade(K.honey, 1.1));
+      } });
+    // Sacks of green beans on the forecourt, café tables out on the pavement, and the cart.
+    for (const [sx, sz, r] of [[6.55, -4.1, 0.1], [6.95, -4.05, -0.2], [6.75, -3.85, 0.3], [6.75, -4.0, 0.0]]) {
+      const [x, z] = L.at(sx, sz);
+      p.frame(x, ground(x, z) + (r === 0 ? 0.3 : 0), z, f + r, 1, sx);
+      p.add(LUMP, 0, 0.24, 0, 0.42, 0.5, 0.34, C("#b59a6a"), WOOL);
+      p.add(BOX, 0, 0.3, 0.16, 0.18, 0.14, 0.01, K.oxblood);
+    }
+    { const [x, z] = L.at(6.75, -4.0); p.frame(x, ground(x, z), z, f); p.block(0, 0, 0.4, 0.3); }
+    for (const tx of [2.9, 6.9]) {
+      const [x, z] = L.at(tx, -2.5);
+      cafeTable(p, x, z, tx);
+      chair(p, ...L.at(tx - 0.58, -2.5), f + HALF);
+      chair(p, ...L.at(tx + 0.58, -2.5), f - HALF);
+    }
+    {
+      const [x, z] = ahead(L, 1, 0.75);
+      table(p, x, z, facing(L, 1), 1.3, 0.6, K.oak);
+      for (const s of [-1, 1]) {
+        p.add(TORUS, -0.3, 0.34, s * 0.34, 0.66, 0.66, 0.6, K.oak);
+        p.add(CYL, -0.3, 0.34, s * 0.32, 0.08, 0.06, 0.08, K.iron, MATTE, 0, 0, 0, HALF);
+      }
+      for (const sx2 of [-0.6, 0.6]) for (const sz of [-0.26, 0.26]) p.add(BOX, sx2, 1.4, sz, 0.05, 1.1, 0.05, K.oak);
+      for (let k = 0; k < 7; k++) p.add(BOX, -0.6 + 0.09 + k * 0.17, 1.98, 0, 0.17, 0.03, 0.78, k % 2 ? K.cream : C("#a6453a"));
+      p.add(BOX, 0, 1.86, 0.37, 1.28, 0.2, 0.02, C("#a6453a"));
+      letters(p, "COFFEE", 0, 1.86, 0.385, 0.022, K.cream);
+      dress(p, "pourover");
+    }
+    // The street furniture: a telephone kiosk, a pillar box, the lamps, a stand of bicycles by the cycle shop.
+    phoneBox(p, ...L.at(8.8, -2.6), f);
+    pillarBox(p, ...L.at(-4.0, -2.5), f);
+    lampPost(p, ...L.at(-8.9, -2.0));
+    lampPost(p, ...L.at(0.8, 1.6));
+    lampPost(p, ...L.at(9.6, 1.6));
+    for (const [bx, col] of [[-11.7, BIKES[1]], [-9.2, BIKES[3]]]) { const [x, z] = L.at(bx, -3.0); bike(p, x, ground(x, z), z, f + HALF, { col }); p.block(0, 0, 0.15, 0.8); }
+    for (const bx of [-12.3, -11.6, -10.9]) sheffield(p, ...L.at(bx, 2.4), f + HALF);
+    { const [x, z] = L.at(-11.38, 2.4); bike(p, x, ground(x, z), z, f, { col: BIKES[4] }); p.block(0, 0, 0.15, 0.8); }
+    // The green: its market cross, a bench by the water.
+    marketCross(p, ...L.at(-2.6, 2.7), f);
+    bench(p, ...L.at(8.6, 2.8), f);
+    // The stream: honey kerbs on its banks, two packhorse bridges, and ducks.
+    for (const bx of [0, 6.5]) packhorse(p, ...L.at(bx, 5.5), f);
+    const runs = [[-12.7, -10.6], [-7.4, -0.95], [0.95, 5.55], [7.45, 12.7]];
+    for (const [a, b] of runs) {
+      const n = Math.ceil((b - a) / 1.6), step = (b - a) / n;
+      for (let k = 0; k < n; k++) for (const kz of [4.2, 6.8]) {
+        const cx = a + (k + 0.5) * step, [x, z] = L.at(cx, kz);
+        p.frame(x, ground(x, z) - 0.06, z, f, 1, cx);
+        p.add(BOX, 0, 0.1, 0, step + 0.02, 0.2, 0.3, shade(K.honey, 0.92 + ((k * 7) % 5) * 0.03), STONE);
+      }
+      p.frame(st.x, 0, st.z, f);
+      p.block((a + b) / 2, 5.5, (b - a) / 2, 1.2);
+    }
+    for (const [dx, dz, yw, v] of [[-5.4, 5.1, 1.2, 0.2], [-4.7, 5.8, 1.6, 0.8], [3.2, 5.2, -1.9, 0.3], [10.4, 5.7, 2.4, 0.7]]) {
+      const [x, z] = L.at(dx, dz);
+      duck(p, x, z, f + yw, { y: ground(x, z) + 0.02, v });
+    }
+    // Beyond the stream: lavender in rows, beehives in the meadow, and the trees round the back of the street.
+    const R = rng(hash3(st.x | 0, st.z | 0, 33));
+    for (const rz of [8.6, 9.55, 10.5]) for (let lx = -12; lx <= 5.01; lx += 0.62) {
+      const [x, z] = L.at(lx + (R() - 0.5) * 0.08, rz);
+      p.frame(x, ground(x, z), z, R() * TAU, 0.82 + R() * 0.22, lx);
+      p.add(LUMP, 0, 0.18, 0, 0.6, 0.36, 0.6, C("#8d9c7c"), LEAF, 0.1);
+      p.add(BALL, 0, 0.38, 0, 0.54, 0.26, 0.54, pick([C("#9b86c4"), C("#8c78b8"), C("#a592cc")], R()), WOOL, 0.15);
+    }
+    for (const [bx, bz] of [[8.6, 9.7], [9.8, 9.9], [11.0, 9.6]]) {
+      const [x, z] = L.at(bx, bz);
+      p.frame(x, ground(x, z), z, f + (R() - 0.5) * 0.3, 1, bx);
+      for (const sx2 of [-0.22, 0.22]) for (const sz of [-0.22, 0.22]) p.add(BOX, sx2, 0.12, sz, 0.06, 0.24, 0.06, K.wood);
+      [[0.36, 0.62], [0.62, 0.56], [0.86, 0.58]].forEach(([y, w2], k) => p.add(BOX, 0, y, 0, w2, 0.24, w2, k === 0 ? shade(K.white, 0.95) : K.white));
+      p.add(BOX, 0, 0.27, 0.3, 0.22, 0.03, 0.04, K.dark);
+      p.add(ROOF, 0, 1.0, 0, 0.78, 0.3, 0.78, K.white);
+      p.solid(0, 0, 0.42);
+    }
+    {
+      const [x, z] = L.at(10.6, -6.8), cu = C("#7a3e3a");
+      p.frame(x, ground(x, z) - 0.06, z, 0.7, 1.25, 3);
+      p.add(CONE, 0, 0, 0, 0.66, 2.6, 0.66, C("#8a8580"), MATTE, 1);
+      p.seg(0, 1.3, 0, 0.7, 2.2, 0.1, 0.22, C("#8a8580"), MATTE, 1);
+      p.seg(0, 1.2, 0, -0.6, 2.0, -0.2, 0.2, C("#8a8580"), MATTE, 1);
+      crown(p, 2.8, 1.12, cu, 0.3, 6);
+      p.add(BALL, -0.5, 2.2, 0.7, 1.0, 0.8, 1.0, shade(cu, 0.9), LEAF, 1);
+      p.solid(0, 0, 0.45);
+    }
+    tree(p, { x: L.at(-11.6, -9.0)[0], z: L.at(-11.6, -9.0)[1], s: 1.1, yaw: 0.4, v: 0.55 });
+    tree(p, { x: L.at(12.0, 8.6)[0], z: L.at(12.0, 8.6)[1], s: 1.15, yaw: 2.1, v: 0.2 });
     return h;
   },
 };
