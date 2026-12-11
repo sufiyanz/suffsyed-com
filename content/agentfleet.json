@@ -585,9 +585,9 @@
       "name": "future(memo) Newsroom",
       "short": "Newsroom",
       "count": 100,
-      "place": "The Printing House by the Canal",
-      "phrase": "future(memo) at the Printing House",
-      "blurb": "A narrowboat-lined canal town with a letterpress shop, where drafts are pressed and sent out by barge.",
+      "place": "The Coffee House by the Canal",
+      "phrase": "future(memo) at the Coffee House",
+      "blurb": "A timber-framed coffee house and reading room on an old English canal, where drafts are read by the fire and sent out by narrowboat.",
       "brief": "The newsletter pipeline from idea to publish to audience growth.",
       "paper": "#ece3cf",
       "link": {

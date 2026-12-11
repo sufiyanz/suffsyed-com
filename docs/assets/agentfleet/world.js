@@ -108,7 +108,7 @@ export class World {
     this.built = new Map(); this.grids = new Map(); this.queue = [];
     this.cx = NaN; this.cz = NaN; this.ox = 0; this.oz = 0; this.near = NEAR; this.view = null;
     this.dirty = false; this.pending = 0; this.nearDirty = false;
-    this.solids = new Solids(); this.bridges = []; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
+    this.solids = new Solids(); this.bridges = []; this.rooms = []; this.room = null; this.cutK = 0; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
     this.merged = new Merged(); this.dyn = new Parts(1024);
     this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
     this.gs = {}; this.bodyList = []; this.pt = {};
@@ -133,6 +133,15 @@ export class World {
   ground(x, z) { return this.at(x, z).h; }
   deck(x, z) {
     for (const b of this.bridges) { const y = bridgeDeck(b, x, z); if (y != null) return y; }
+    const r = this.roomAt(x, z);
+    return r ? r.y : null;
+  }
+  // The room whose floor is under this point, if any; pad widens it a little.
+  roomAt(x, z, pad = 0) {
+    for (const r of this.rooms) {
+      const dx = x - r.x, dz = z - r.z, c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+      if (Math.abs(c * dx - s * dz) < r.hw + pad && Math.abs(s * dx + c * dz) < r.hd + pad) return r;
+    }
     return null;
   }
   // The height at which someone travelling this way could be here, or null if they can't.
@@ -181,6 +190,8 @@ export class World {
     this.built.set(k, { chunk, statics });
     this.grids.set(k, chunk.grid);
     this.r.addChunk(chunk);
+    // Its rooms count straight away, so whoever works indoors stands on the floor rather than the hill beneath it.
+    this.rooms.push(...statics.rooms);
     this.life.addChunk(statics);
     this.dirty = true; this.pending++;
     if (this.ring(chunk) <= 1) this.nearDirty = true;
@@ -193,10 +204,11 @@ export class World {
   // Gather the dressed chunks around the visitor into one set, rebased on their chunk.
   merge() {
     const ox = this.cx * CHUNK, oz = this.cz * CHUNK, list = [], solids = [];
-    this.bridges = []; this.lamps = [];
+    this.bridges = []; this.lamps = []; this.rooms = [];
     for (const { chunk, statics } of this.built.values()) {
       solids.push(statics.solids);
       this.bridges.push(...statics.bridges);
+      this.rooms.push(...statics.rooms);
       if (this.ring(chunk) > this.near) continue;
       list.push(statics);
       this.lamps.push(...statics.lamps);
@@ -928,6 +940,7 @@ export class World {
       for (const l of this.nearLamps) if (L.length < 8) L.push([l[0] - ox, l[1] - oz, l[2], l[3]]);
     }
     r.setLights(L);
+    r.setCut(this.room, this.cutK);
     r.frame({ target: [this.cam.x, this.cam.y, this.cam.z], hour: this.hourNow, time: this.t, now, winScale: this.winScale, wind: WIND, sway: this.reduced.matches ? 0 : 1, busy: this.busy });
   }
   hud(dt, wall = dt) {
@@ -949,7 +962,7 @@ export class World {
     }
     if (this.dirty && (!this.queue.length || this.pending >= 4 || this.nearDirty)) { this.merge(); busy = true; }
     this.busy = busy;
-    this.r.zoom = damp(this.r.zoom, this.zoomTo, 6, dt);
+    this.r.zoom = damp(this.r.zoom, this.zoomTo * (1 + 0.22 * this.cutK), 6, dt);
     this.r.lift = this.reduced.matches ? this.liftTo : damp(this.r.lift, this.liftTo, 4, dt);
     this.r.slide = this.reduced.matches ? this.slideTo : damp(this.r.slide, this.slideTo, 4, dt);
     this.bodyList = this.life.bodies(this.P.x, this.P.z, 8, this.bodyList);
@@ -958,9 +971,18 @@ export class World {
     this.life.step(this.reduced.matches && !this.started ? 0 : dt, this.t, this.P);
     this.follow(dt);
     this.stepFade();
+    this.stepRoom(dt);
     if (!show) return;
     this.paint(now, dt);
     this.hud(dt, wall);
+  }
+  // Step indoors and the room opens up around the visitor; step out and it closes again.
+  stepRoom(dt) {
+    const inside = this.roomAt(this.P.x, this.P.z, 0.3);
+    if (inside) this.room = inside;
+    const to = inside ? 1 : 0;
+    this.cutK = this.reduced.matches ? to : damp(this.cutK, to, 5, dt);
+    if (this.cutK < 0.002 && !inside) { this.cutK = 0; this.room = null; }
   }
   tick(now) {
     this.raf = 0;

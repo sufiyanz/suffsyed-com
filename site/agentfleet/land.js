@@ -202,7 +202,7 @@ for (const [id, i, j] of STATION_DEFS) {
     FORCED_LOCHS.push(lk);
     st.loch = lk;
   }
-  // The printing house backs onto a straight canal basin, across the yard from its crossroads.
+  // The coffee house backs onto a straight canal basin, across the yard from its crossroads.
   if (id === "press") {
     const bx = x - c[0], bz = z - c[1], bl = Math.hypot(bx, bz), ux = bx / bl, uz = bz / bl, mx = x + ux * 17, mz = z + uz * 17, half = 17;
     st.canal = { x0: mx - uz * half, z0: mz + ux * half, x1: mx + uz * half, z1: mz - ux * half, r: 2.6, ux, uz };

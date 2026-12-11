@@ -486,29 +486,44 @@ layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
 layout(location=2) in vec4 iA; layout(location=3) in vec4 iB; layout(location=4) in vec4 iQ;
 layout(location=5) in vec4 iC; layout(location=6) in vec4 iD;
 uniform float uSway; uniform vec2 uWind; uniform float uClock;
+uniform vec4 uCut[2];  // the room the visitor stands in: centre, yaw, how far open; half size, floor, wall stub
 vec3 qrot(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-vec3 place(out vec3 A) {
+// Inside a room its lid melts away and the walls nearer the eye drop to a stub, so the visitor can be seen.
+vec3 place(out vec3 A, out float lid) {
   A = vec3(iD.x, iD.w, iD.y);
   vec3 p = iA.xyz + qrot(iQ, aPos * iB.xyz);
   float h = max(p.y - A.y, 0.);
   p.xz += uWind * sin(uClock * 1.7 + iD.z) * iB.w * h * h * .02 * uSway;
-  return A + (p - A) * grow(A);
+  p = A + (p - A) * grow(A);
+  lid = 0.;
+  int tag = int(iA.w + .5) >> 3;
+  if (tag > 0 && uCut[0].w > 0.) {
+    vec2 d = iA.xz - uCut[0].xy;
+    float c = cos(uCut[0].z), s = sin(uCut[0].z), lx = c * d.x - s * d.y, lz = s * d.x + c * d.y;
+    if (abs(lx) < uCut[1].x + .8 && abs(lz) < uCut[1].y + .8) {
+      // The eye looks from +z, so the front wall and whichever side wall turns towards it come down.
+      bool eye = lz > uCut[1].y - .7 || (abs(s) > .05 && -sign(s) * lx > uCut[1].x - .7);
+      if ((tag & 1) != 0) lid = uCut[0].w;
+      else if (eye) p.y = min(p.y, mix(p.y, uCut[1].z + uCut[1].w, uCut[0].w));
+    }
+  }
+  return p;
 }`;
 const PART_VS = HEAD + COMMON + PART_IN + `
-out vec3 vP, vN, vL; out vec4 vC; flat out int vMat; out float vH;
+out vec3 vP, vN, vL; out vec4 vC; flat out int vMat; out float vH, vLid;
 void main() {
-  vec3 A; vP = place(A);
-  vN = normalize(qrot(iQ, aNrm / iB.xyz)); vL = aPos * 1.7 + iD.z * 3.1; vC = iC; vMat = int(iA.w + .5); vH = vP.y - A.y;
+  vec3 A; vP = place(A, vLid);
+  vN = normalize(qrot(iQ, aNrm / iB.xyz)); vL = aPos * 1.7 + iD.z * 3.1; vC = iC; vMat = int(iA.w + .5) & 7; vH = vP.y - A.y;
   gl_Position = uVP * vec4(vP, 1);
 }`;
 const PART_FS = HEAD_FS + COMMON + LIGHT + `
-in vec3 vP, vN, vL; in vec4 vC; flat in int vMat; in float vH;
+in vec3 vP, vN, vL; in vec4 vC; flat in int vMat; in float vH, vLid;
 uniform vec3 uEye;
 out vec4 o;
 void main() {
   vec2 sp = gl_FragCoord.xy / uView.z;
   float vis = veil(sp);
-  if (vis <= 0.) discard;
+  if (vis <= 0. || vLid > .9 * vnoise(vP.xz * 3. + vP.y, 55u) + .05) discard;
   vec3 N = normalize(vN), c = vC.rgb;
   if (vMat == 1) {
     float n = vnoise(vL.xz * 1.6 + vL.y, 50u), m = vnoise(vL.xy * 1.6 - vL.z, 51u);
@@ -530,8 +545,8 @@ const SHADOW_VS = HEAD + COMMON + PART_IN + `
 uniform vec3 uSun; uniform vec3 uShadowP;
 out float vH;
 void main() {
-  vec3 A, p = place(A);
-  vH = iA.w > 3.5 ? -1. : (p.y + 2.) / 30.;
+  vec3 A; float lid; vec3 p = place(A, lid);
+  vH = (int(iA.w + .5) & 7) > 3 || lid > .5 ? -1. : (p.y + 2.) / 30.;
   gl_Position = vec4((p.xz - uSun.xz / uSun.y * p.y - uShadowP.xy) * uShadowP.z * 2., 0, 1);
 }`;
 const SHADOW_FS = HEAD + `in float vH; out vec4 o; void main() { if (vH < 0.) discard; o = vec4(1, vH, vH, 1); }`;
@@ -552,10 +567,17 @@ out vec4 o;
 void main() { o = vec4(paper(gl_FragCoord.xy / uView.z), 1); }`;
 const GLOW_VS = HEAD + COMMON + `
 layout(location=0) in vec2 aCorner; layout(location=1) in vec4 iP; layout(location=2) in vec4 iC;
-uniform vec3 uRight, uUp;
+uniform vec3 uRight, uUp; uniform vec4 uCut[2];
 out vec2 vUV; out vec4 vC;
 void main() {
   vUV = aCorner; vC = iC;
+  vec2 d = iP.xz - uCut[0].xy;
+  float c = cos(uCut[0].z), s = sin(uCut[0].z), lx = c * d.x - s * d.y, lz = s * d.x + c * d.y;
+  // Lamps inside stay lit; the glow of the near windows and the floor above goes with the walls.
+  if (abs(lx) < uCut[1].x + .8 && abs(lz) < uCut[1].y + .8) {
+    bool eye = lz > uCut[1].y - .7 || (abs(s) > .05 && -sign(s) * lx > uCut[1].x - .7);
+    if (iP.y > uCut[1].z + 2.3 || (eye && iP.y > uCut[1].z + uCut[1].w)) vC.a *= 1. - uCut[0].w;
+  }
   gl_Position = uVP * vec4(iP.xyz + (uRight * aCorner.x + uUp * aCorner.y) * iP.w * grow(iP.xyz), 1);
 }`;
 const GLOW_FS = HEAD_FS + COMMON + `
@@ -681,7 +703,7 @@ export class Renderer {
     this.chunks = new Map();
     this.sets = { static: null, dynamic: null };
     this.glows = { data: new Float32Array(0), count: 0 };
-    this.lights = new Float32Array(32);
+    this.lights = new Float32Array(32); this.cut = new Float32Array(8);
     this.clouds = []; this.puffs = new Float32Array(48);
     this.origin = [0, 0];
     this.size = { W: 1, H: 1, dpr: 1 };
@@ -811,6 +833,13 @@ export class Renderer {
   // The painted window, in css px from the top left of the canvas.
   setWindow(x, y, w, h, soft = 72) { this.win = { x, y, w: Math.max(w, 1), h: Math.max(h, 1), soft }; }
   setOrigin(x, z) { this.origin = [x, z]; }
+  // The room the visitor is inside, in world coordinates, and how far it has opened (0 shut, 1 open).
+  setCut(room, k) {
+    const c = this.cut;
+    if (!room || k <= 0) { c.fill(0); return; }
+    c[0] = room.x - this.origin[0]; c[1] = room.z - this.origin[1]; c[2] = room.yaw; c[3] = k;
+    c[4] = room.hw; c[5] = room.hd; c[6] = room.y; c[7] = room.stub;
+  }
   setLights(list) {
     this.lights.fill(0);
     list.slice(0, 8).forEach((l, i) => this.lights.set(l, i * 4));
@@ -923,7 +952,7 @@ export class Renderer {
       uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uFeather: this.win.soft,
     };
     const light = { uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uTime: clock, uShadowP: shadowP, uLight: this.lights };
-    const motion = { uWind: wind, uSway: sway, uClock: clock };
+    const motion = { uWind: wind, uSway: sway, uClock: clock, uCut: this.cut };
     this.light = L;
 
     // Shadows: highest occluder along each sun ray, then a soft blur.
@@ -969,7 +998,7 @@ export class Renderer {
     this.drawParts();
     if (this.glows.count) {
       gl.useProgram(this.prog.glow.p);
-      this.uni(this.prog.glow, { ...common, uRight: [1, 0, 0], uUp: this.up });
+      this.uni(this.prog.glow, { ...common, uRight: [1, 0, 0], uUp: this.up, uCut: this.cut });
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
       gl.bindVertexArray(this.glowVao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.glows.count);
