@@ -3,6 +3,7 @@ import { Renderer, sky, makeClouds, GLOW_FLOATS } from "./render.js";
 import { buildChunk, sample, CHUNK, WATER_Y, spawnStation, spawnPoint, stationById, regionName, rng } from "./land.js";
 import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, BIKES } from "./models.js";
 import { Life, RIDES, WIND, local } from "./life.js";
+import { Trail, GlenMap } from "./map.js";
 
 const PI = Math.PI, TAU = PI * 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -103,6 +104,10 @@ export class World {
     this.roster = [...this.houses.values()].flatMap(h => (h.agents ?? []).map((a, slot) => ({ ...a, station: h.id, slot, house: h })));
     this.r = new Renderer(this.el.canvas);
     this.opts = opts;
+    // Where the visitor has been, kept between visits: the storybook paints it in, and the map washes it in colour.
+    this.trail = new Trail({ keep: !opts.fresh });
+    this.r.setSeen(this.trail); this.r.setFound(this.trail.found);
+    this.map = new GlenMap(this, root);
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)");
     this.clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
     this.built = new Map(); this.grids = new Map(); this.queue = [];
@@ -464,6 +469,20 @@ export class World {
     this.el.canvas.focus({ preventScroll: true });
   }
   markHere(house) { for (const b of this.slips) b.classList.toggle("is-here", b.dataset.fleetVisit === house); }
+  // The house the visitor is standing by, if any.
+  hereId() {
+    let best = null, bd = 30;
+    for (const id of this.houses.keys()) {
+      const st = stationById(id), d = st ? Math.hypot(st.x - this.P.x, st.z - this.P.z) : Infinity;
+      if (d < bd) { bd = d; best = id; }
+    }
+    return best;
+  }
+  // Mark the ground underfoot as seen, and any house close by as found.
+  explore() {
+    const found = this.trail.visit(this.P.x, this.P.z);
+    if (found?.length) this.r.setFound(this.trail.found);
+  }
 
   // ---- the window's own controls ----
   // How the picture is finished (?look=). The diorama sets each house down as a small block, so it stands further
@@ -784,14 +803,16 @@ export class World {
     });
     on(c, "keyup", e => this.held.delete(e.code));
     on(c, "blur", () => this.held.clear());
-    on(this.root, "keydown", e => { if (e.key === "Escape" && this.card) { this.closeCard(true); c.focus({ preventScroll: true }); e.preventDefault(); } });
-    // F opens the glen out to the whole screen from anywhere in it, and Escape brings it back.
+    // Escape puts the map away first (the dialog does that itself), then the card, then the full screen.
+    on(this.root, "keydown", e => { if (e.key === "Escape" && this.card && !this.map.isOpen) { this.closeCard(true); c.focus({ preventScroll: true }); e.preventDefault(); } });
+    // F opens the glen out to the whole screen from anywhere in it, and Escape brings it back; M opens the map.
     on(this.el.stage, "keydown", e => {
-      if (e.code !== "KeyF" || e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      e.preventDefault();
-      this.toggleFull();
+      if (e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (e.code === "KeyM" && this.map.ok && (this.map.isOpen || (this.ready && !this.frozen))) { e.preventDefault(); this.map.toggle(); }
+      else if (e.code === "KeyF" && !this.map.isOpen) { e.preventDefault(); this.toggleFull(); }
     });
-    on(document, "keydown", e => { if (e.key === "Escape" && this.full === "css" && !e.defaultPrevented) this.setFull(null); });
+    on(document, "keydown", e => { if (e.key === "Escape" && this.full === "css" && !e.defaultPrevented && !this.map.isOpen) this.setFull(null); });
+    on(window, "pagehide", () => this.trail.save(true));
     // The window's ring marks focus only for someone who arrived by Tab; a click in, or a click back from a slip, shows none.
     on(document, "keydown", e => { if (e.key === "Tab") this.root.classList.add("is-keyed"); }, true);
     on(document, "pointerdown", () => this.root.classList.remove("is-keyed"), true);
@@ -819,6 +840,7 @@ export class World {
     // The window's own controls. After a click, the keys go back to walking; from the keyboard, focus stays put.
     const back = e => { if (e.detail) c.focus({ preventScroll: true }); };
     if (this.el.full) on(this.el.full, "click", e => { this.toggleFull(); back(e); });
+    this.map.listen();
     for (const b of this.zooms) on(b, "click", e => { this.zoomBy(Math.sign(+b.dataset.fleetZoom)); back(e); });
     for (const b of this.slips) on(b, "click", () => this.visit(b.dataset.fleetVisit));
     // Asking for less motion part-way through settles an open session where it stands.
@@ -958,6 +980,7 @@ export class World {
     }
     r.setLights(L);
     r.setCut(this.room, this.cutK);
+    r.reduced = this.reduced.matches;
     r.frame({ target: [this.cam.x, this.cam.y, this.cam.z], hour: this.hourNow, time: this.t, now, winScale: this.winScale, wind: WIND, sway: this.reduced.matches ? 0 : 1, busy: this.busy });
   }
   hud(dt, wall = dt) {
@@ -987,6 +1010,7 @@ export class World {
     this.meet(dt);
     this.life.step(this.reduced.matches && !this.started ? 0 : dt, this.t, this.P);
     this.follow(dt);
+    this.explore();
     this.stepFade();
     this.stepRoom(dt);
     if (!show) return;
@@ -1003,7 +1027,7 @@ export class World {
   }
   tick(now) {
     this.raf = 0;
-    if (!this.alive || this.paused) return;
+    if (!this.alive || this.paused || this.map.isOpen) return;
     const gap = (now - (this.last ?? now)) / 1000;
     this.last = now;
     // The world steps at most a twentieth of a second a frame; the card's session keeps to the clock on the wall.
@@ -1012,7 +1036,7 @@ export class World {
   }
   // Keep painting while the world is on screen; rest when it isn't.
   wake() {
-    const run = this.alive && !this.paused && this.ready && this.inView && document.visibilityState === "visible";
+    const run = this.alive && !this.paused && !this.map.isOpen && this.ready && this.inView && document.visibilityState === "visible";
     if (run) { if (!this.raf) this.raf = requestAnimationFrame(this.tick); return; }
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     this.last = undefined;
@@ -1039,12 +1063,16 @@ export class World {
     this.lean(st);
     await this.settleView();
     this.place();
+    this.explore();
     this.ready = true;
     this.paint(performance.now());
     this.root.classList.add("is-live");
     this.listen();
     this.syncZoom();
     this.wake();
+    // The map's sheets are laid down once the glen has settled in, a few rows between frames.
+    const later = window.requestIdleCallback ?? (f => setTimeout(f, 1200));
+    later(() => this.alive && this.map.build(), { timeout: 4000 });
     return this;
   }
   // Build what's within sight a frame's worth at a time, so the page stays responsive while it does.
@@ -1172,6 +1200,8 @@ export class World {
     this.offs = [];
     this.ro?.disconnect(); this.io?.disconnect();
     clearTimeout(this.sayTimer);
+    this.map.dispose();
+    this.trail.save(true);
     this.r.dispose();
   }
 }
@@ -1204,7 +1234,7 @@ if (root) {
   const q = new URLSearchParams(location.search);
   const num = k => { const v = q.get(k); return v != null && v !== "" && Number.isFinite(+v) ? +v : undefined; };
   const hour = num("hour"), debug = q.has("debug");
-  const opts = { hour: hour == null ? undefined : ((hour % 24) + 24) % 24, at: q.get("at") || undefined, seed: num("seed"), t: num("t"), look: q.get("look") || undefined };
+  const opts = { hour: hour == null ? undefined : ((hour % 24) + 24) % 24, at: q.get("at") || undefined, seed: num("seed"), t: num("t"), look: q.get("look") || "storybook", fresh: q.has("fresh") };
   start(root, opts).then(w => {
     if (!debug) return;
     window.__fleet = {
@@ -1215,6 +1245,10 @@ if (root) {
       full: mode => { w.setFull(mode ?? null); return w.state(); }, zoom: dir => { w.zoomBy(dir); return w.state(); },
       look: name => { w.useLook(name); w.syncZoom(); w.wake(); return w.r.lookName; },
       pause: (on = true) => { w.paused = on; w.wake(); },
+      map: (open = true) => { if (open) w.map.open(); else w.map.close(); return w.map.isOpen; },
+      mapReady: () => w.map.ready,
+      trail: () => ({ found: [...w.trail.found], steps: w.trail.steps.length / 2, progress: w.trail.progress }),
+      forget: () => { w.trail.forget(); w.r.setFound(w.trail.found); w.explore(); w.wake(); return w.trail.found.size; },
     };
   }, e => {
     if (debug) window.__fleet = { ready: true, error: String(e?.message ?? e) };

@@ -291,7 +291,8 @@ environment, so it never weighs on the home page or the reader.
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
 - **The stage never names the project.** Its heading is the live place name
   (`data-fleet-region`), and "agent(fleet)" stays in the tab title, breadcrumbs
-  and footer only; the home doorway says "Suff’s agents" (`doorwayTitle`). Beside the window sit paper tools: full screen (F;
+  and footer only; the home doorway says "Suff’s agents" (`doorwayTitle`). Beside the window sit paper tools: the map (M; see
+  below), full screen (F;
   the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
   the API is missing, with Escape to leave) and zoom (− and +, `aria-disabled` at
   the limits). Full screen is all glen: the window becomes the whole screen and
@@ -325,15 +326,35 @@ environment, so it never weighs on the home page or the reader.
   crowd the meeting, in a narrower window, the view slides left of it instead
   (`slide`). No name tag hangs half under an open card or the tools at the
   window's corner (`cardBox`, `toolsBox`); it waits its turn.
-- **Looks** (`?look=`, trial only, not yet a default): a post-processing pass
+- **Exploring and the map** (`map.js`): the glen remembers where the visitor has
+  walked. `Trail` keeps a coarse grid over the whole land (`BOX`, 2 units a cell):
+  `world.explore()` stamps it at every step, a solid core round the visitor fading
+  out across a wider fringe, and finds a house when the visitor comes within 26
+  units of it. It lives in `localStorage` (`fleet-trail`, saved a moment after the
+  last change and on `pagehide`); `?fresh` starts a blank one that is never kept.
+  The renderer takes the grid as a texture (`setSeen`) and the found houses
+  (`setFound`). `GlenMap` is a modal `<dialog>` inside the stage (so full screen
+  keeps it), opened by the Map tool or M and put away with Escape, the × or a
+  click outside. It draws the land at twice the trail's grain from `sample()`,
+  a few rows per idle slice so it is ready before it is asked for: a pencil plan
+  (shores, lanes, field walls and hedges ruled in, hill shading, hatching over
+  unwalked country) washed in the land's own colours wherever the trail has been,
+  the way walked dotted in ink, and the visitor's ring. All ten places are pinned
+  on it as buttons, found ones as paper slips and the rest as dashed pins; any of
+  them travels there (`world.travel`), and opening the map starts from the one the
+  visitor stands at. The count reads "n of 10 places found".
+- **Clouds** drift: three lanes cross the window at their own height, speed and
+  parallax, fading in at one edge and out at the other, and each lap brings a new
+  shape (some laps bring none), so no cloud hangs in one place.
+- **Looks** (`?look=`; `storybook` is the default): a post-processing pass
   (`POST_FS` in `render.js`, run by `Renderer.finish`) can retouch the painted glen
   so the visitor's house stands apart from the land around it. With a look on, the
   scene renders into a multisampled target; `finish` resolves its colour and depth,
   makes a half- and a wider-blur copy, and composites with them, before the clouds.
   The pass works out each pixel's ground in the world from depth and, from it, how
   far the pixel lies outside the nearest house's ground (`apart`, the ten grounds
-  plus a lantern circle round the visitor, softly merged). `paper` (the default)
-  skips the pass entirely.
+  plus a lantern circle round the visitor, softly merged). `paper` skips the pass
+  entirely.
   - `diorama`: each house's ground is a tabletop block cut from the land and set
     on the page, with a turf lip, banded earth and a soft shadow; a tilt-shift blur
     keeps the visitor's depth sharp. The view starts closer (`useLook` narrows the
@@ -346,11 +367,17 @@ environment, so it never weighs on the home page or the reader.
   - `storybook`: the house in gouache (a Kuwahara flattening, paper tooth, ink
     lines from depth, a darker tide line where the wash dried); past its ground the
     paint runs out through rotated octaves of noise into a pencil sketch with
-    cross-hatching by darkness.
+    cross-hatching by darkness. Exploring paints the glen in: the lantern round
+    the visitor is 18 units, the walked trail stays painted for good (merged into
+    `apart` like another ground), and a found house's ground blooms 10 units wider
+    over a second or so (at once under reduced motion). Ahead of the paint, where
+    the visitor has been close by, the sketch takes a thin wash of the land's
+    colour, and the pencil grows surer with every house found (`uSeenK`).
 
-  At 1440 × 900 (dpr 1.5) on an M-series Mac, a frame costs about 9 ms in paper,
-  12.5 in diorama, 9 in golden and 10.5 in storybook; `adapt()` still lowers the
-  resolution if a slower machine falls behind.
+  At 1440 × 900 (dpr 1.5) on an M-series Mac, a frame costs about 8.5 ms in paper,
+  14 in diorama, 14 in golden and 17 in storybook, which now paints most of
+  the window; `adapt()` still lowers the resolution if a slower machine falls
+  behind.
 
 The home page carries the world only as a painted doorway (`render_doorway` in
 `tools/agentfleet.py`) with no script of its own, and every footer links to it.

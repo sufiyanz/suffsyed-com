@@ -135,6 +135,7 @@
   font: 400 15px/1 var(--font-body); white-space: nowrap; cursor: pointer;
 }
 .fleet-tool--full { rotate: .6deg; }
+.fleet-tool--map { rotate: -.8deg; }
 .fleet-tool svg {
   flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -145,6 +146,49 @@
 .fleet-zoom .fleet-tool:first-child { border-radius: 3px 0 0 3px; }
 .fleet-zoom .fleet-tool:last-child { border-radius: 0 3px 3px 0; box-shadow: inset 1px 0 #2927201a; }
 .fleet-tool[aria-disabled="true"] { color: #2927204d; cursor: default; }
+
+/* The map of the glen: a sheet of the same paper over the page, the land in pencil and, wherever the visitor has been,
+   in its own colours (map.js). Each house is a pin with its short name on a scrap of its own paper; found ones stand
+   out, the rest are pencilled in. */
+.fleet-map {
+  width: min(920px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+  padding: 20px 24px 16px; border: 0; border-radius: 3px; overflow: auto; overscroll-behavior: contain;
+  background: var(--fleet-fibre) 0 0 / 180px 180px, var(--site-paper); color: var(--site-ink);
+  box-shadow: 0 1px 0 #29272024, 0 40px 80px -36px #292720d9;
+}
+.fleet-map::backdrop { background: #2927203d; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.fleet-map__head { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin: 0 0 14px; padding-right: 56px; }
+.fleet-map__title { margin: 0; font: 400 clamp(26px, 3vw, 36px)/1 var(--font-editorial); letter-spacing: -.03em; }
+.fleet-map__count { margin: 0; font: 400 11px/1.4 var(--font-technical); letter-spacing: .06em; text-transform: uppercase; color: var(--site-muted); }
+.fleet-map__close { position: absolute; top: -6px; right: -8px; padding: 0; rotate: 1deg; }
+.fleet-map__chart {
+  position: relative; aspect-ratio: 448 / 384; max-height: calc(100dvh - 170px); margin-inline: auto; border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #2927201a;
+}
+.fleet-map__canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; }
+.fleet-map__places { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.fleet-map__place {
+  position: absolute; translate: -50% -9px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 0; border: 0; background: none; color: var(--site-ink); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.fleet-map__pin {
+  width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed #29272099; background: #fbf8f0b3;
+  box-shadow: 0 0 0 3px #fbf8f066;
+}
+.fleet-map__name {
+  position: relative; isolation: isolate; min-height: 26px; padding: 4px 9px 3px; border-radius: 2px;
+  font: 400 13px/19px var(--font-body); white-space: nowrap; color: #292720b3;
+  background: #fbf8f0cc; box-shadow: 0 1px 0 #2927201a; transition: translate .2s ease;
+}
+.fleet-map__place.is-found .fleet-map__pin { border: 2px solid var(--site-ink); background: var(--paper); box-shadow: 0 0 0 3px #fbf8f0b3, 0 6px 12px -6px #292720b3; }
+.fleet-map__place.is-found .fleet-map__name {
+  color: var(--site-ink); background: var(--fleet-fibre) 0 0 / 180px 180px, var(--paper); box-shadow: 0 1px 0 #2927201f, 0 8px 16px -10px #292720a6;
+}
+.fleet-map__place[aria-current="location"] .fleet-map__pin { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+.fleet-map__place:is(:hover, :focus-visible) .fleet-map__name { translate: 0 -2px; }
+.fleet-map__place:focus-visible { outline: none; }
+.fleet-map__place:focus-visible .fleet-map__name { outline: 2px solid var(--site-ink); outline-offset: 2px; }
+.fleet-map__caption { min-height: 1.4em; margin: 12px 0 0; font: 400 15px/1.4 var(--font-editorial); color: var(--site-muted); text-align: center; }
 
 /* Full screen: the stage lifts off the page and the glen fills the screen edge to edge (layout() in world.js draws the
    painting's edge past it). None of the page comes along: only the window's tools, the slip for E, the name tags and
@@ -307,8 +351,8 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   .fleet-slip { min-height: 34px; padding-block: 8px 7px; }
   /* Up in the window's top corner, clear of the slip that says what E would do. */
   .fleet-tools { top: calc(var(--fleet-top) - 4px); bottom: auto; gap: 8px; }
-  .fleet-tool--full { padding: 0; }
-  .fleet-tool--full [data-fleet-full-label] {
+  .fleet-tool--full, .fleet-tool--map { padding: 0; }
+  .fleet-tool--map .fleet-tool__label, .fleet-tool--full [data-fleet-full-label] {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .fleet-tool kbd { display: none; }
@@ -323,13 +367,22 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   .fleet-stage:has(> .fleet-card:not([hidden])) :is(.fleet-controls, .fleet-hint, .fleet-tools) { visibility: hidden; }
   .fleet-card__name { margin-top: 12px; font-size: 30px; }
   .fleet-session { padding: 10px 12px 9px; font-size: 12px; }
+  .fleet-map { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 14px 12px 10px; }
+  .fleet-map__head { margin-bottom: 10px; }
+  .fleet-map__name { min-height: 22px; padding: 2px 6px 1px; font-size: 11.5px; line-height: 18px; }
+  .fleet-map__pin { width: 12px; height: 12px; }
+  .fleet-map__place { translate: -50% -6px; gap: 3px; }
+  .fleet-map__caption { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fleet-poster, .fleet-tag::before, .fleet-slip, .fleet-slip::before, .fleet-card::after { transition: none; }
+  .fleet-poster, .fleet-tag::before, .fleet-slip, .fleet-slip::before, .fleet-card::after, .fleet-map__name { transition: none; }
   .fleet-card, .fleet-session__cursor, .fleet-session__n.is-new { animation: none; }
 }
 @media (forced-colors: active) {
-  .fleet-card__paper, .fleet-hint, .fleet-tag::before, .fleet-slip::before, .fleet-tool { border: 1px solid CanvasText; background: Canvas; }
+  .fleet-card__paper, .fleet-hint, .fleet-tag::before, .fleet-slip::before, .fleet-tool, .fleet-map, .fleet-map__name { border: 1px solid CanvasText; background: Canvas; }
+  .fleet-map__pin { border-color: GrayText; background: Canvas; }
+  .fleet-map__place.is-found .fleet-map__pin { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; }
+  .fleet-map__place:focus-visible .fleet-map__name { outline-color: Highlight; }
   .fleet-session { border: 1px solid CanvasText; }
   .fleet-card::after { background: Canvas; }
   .fleet-session .is-next { opacity: 1; color: GrayText; }
@@ -340,7 +393,7 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 }
 @media print {
   .fleet-stage { height: auto; min-height: 0; overflow: visible; }
-  .fleet-canvas, .fleet-tags, .fleet-hint, .fleet-card, .fleet-controls, .fleet-tools { display: none !important; }
+  .fleet-canvas, .fleet-tags, .fleet-hint, .fleet-card, .fleet-controls, .fleet-tools, .fleet-map { display: none !important; }
   .fleet-poster { position: static; width: 100%; height: auto; opacity: 1; visibility: visible; -webkit-mask: none; mask: none; }
   .fleet-margin { position: static; display: block; height: auto; }
 }

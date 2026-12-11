@@ -185,6 +185,11 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(len(ids), 10)
         self.assertEqual([b["data-fleet-visit"] for b in stage.select("[data-fleet-visit]")], ids)
         self.assertFalse(world.select('.fleet-roster, #whos-about, [href="#whos-about"]'))
+        # The map lives inside the stage (full screen inerts everything else) and lists every house to go to, in order.
+        opener, glen = stage.select_one("[data-fleet-map-open]"), stage.select_one("dialog[data-fleet-map]")
+        self.assertEqual(opener["aria-keyshortcuts"], "M")
+        self.assertEqual(opener["aria-controls"], glen["id"])
+        self.assertEqual([b["data-fleet-go"] for b in glen.select("[data-fleet-go]")], ids)
         for house in houses:
             self.assertEqual(len(house["agents"]), 3)
             for agent in house["agents"]:

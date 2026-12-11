@@ -21,7 +21,7 @@ HOUSE_WIDTHS = (320, 640)
 # picture already fetched and the step between the pages carries it across.
 HOUSE_SIZES = "(max-width: 700px) 46vw, 18vw"
 CARD = "/assets/agentfleet/share.jpg"
-MODULES = ("render.js", "land.js", "models.js", "life.js")
+MODULES = ("render.js", "land.js", "models.js", "life.js", "map.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
@@ -36,6 +36,8 @@ FULL_ICON = ICON.format('<path class="fleet-tool__enter" d="M1.5 5.5v-4h4M10.5 1
                         '<path class="fleet-tool__leave" d="M5.5 1.5v4h-4M14.5 5.5h-4v-4M10.5 14.5v-4h4M1.5 10.5h4v4"/>')
 ZOOM_OUT_ICON = ICON.format('<path d="M3 8h10"/>')
 ZOOM_IN_ICON = ICON.format('<path d="M3 8h10M8 3v10"/>')
+MAP_ICON = ICON.format('<path d="M1.5 3.5 5.5 1.5l5 2 4-2v11l-4 2-5-2-4 2z"/><path d="M5.5 1.5v11M10.5 3.5v11"/>')
+CLOSE_ICON = ICON.format('<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>')
 
 
 def load_fleet(root):
@@ -112,6 +114,25 @@ def visit_slip(index, house):
             f'{escape(house["short"])}<span class="sr-only">, {escape(house["name"])} at {escape(house["place"])}</span></button></li>')
 
 
+def map_place(house):
+    """One house on the glen's map, pinned where it stands (map.js places it): a click goes there."""
+    return (f'<li><button class="fleet-map__place" type="button" data-fleet-go="{escape(house["id"])}" style="--paper:{escape(house["paper"])}">'
+            f'<span class="fleet-map__pin" aria-hidden="true"></span><span class="fleet-map__name">{escape(house["short"])}</span>'
+            f'<span class="sr-only">, {escape(house["place"])}<span data-fleet-go-state></span></span></button></li>')
+
+
+def glen_map(data):
+    """The map of the glen, opened from the window's tools (or M): every house on it, to go to in one step."""
+    places = "".join(map_place(house) for house in data["houses"])
+    return f'''<dialog class="fleet-map" id="fleet-map" data-fleet-map aria-labelledby="fleet-map-title" aria-describedby="fleet-map-count">
+<div class="fleet-map__head"><h2 class="fleet-map__title" id="fleet-map-title">Map of the glen</h2><p class="fleet-map__count" id="fleet-map-count" data-fleet-map-count></p>
+<button class="fleet-tool fleet-map__close" type="button" data-fleet-map-close aria-label="Close the map">{CLOSE_ICON}</button></div>
+<div class="fleet-map__chart"><canvas class="fleet-map__canvas" data-fleet-map-canvas aria-hidden="true"></canvas>
+<ul class="fleet-map__places" aria-label="Places to go">{places}</ul></div>
+<p class="fleet-map__caption" data-fleet-map-caption aria-hidden="true">Choose a place to go there.</p>
+</dialog>'''
+
+
 def island(data):
     """Everything the world needs to set the agents about their work, as JSON for world.js to read."""
     keep = ("id", "name", "short", "count", "place", "paper", "link", "lately")
@@ -146,6 +167,7 @@ def render_agentfleet(data, size, house_size, out):
 {window}<span class="fleet-ring" id="fleet-ring" aria-hidden="true"></span>
 <div class="fleet-tags" data-fleet-tags></div>
 <div class="fleet-tools" data-fleet-tools>
+<button class="fleet-tool fleet-tool--map" type="button" data-fleet-map-open aria-haspopup="dialog" aria-expanded="false" aria-controls="fleet-map" aria-keyshortcuts="M">{MAP_ICON}<span class="fleet-tool__label">Map</span><kbd aria-hidden="true">M</kbd></button>
 <button class="fleet-tool fleet-tool--full" type="button" data-fleet-full aria-keyshortcuts="F">{FULL_ICON}<span data-fleet-full-label>Full screen</span><kbd aria-hidden="true">F</kbd></button>
 <div class="fleet-zoom" role="group" aria-label="Zoom">
 <button class="fleet-tool" type="button" data-fleet-zoom="-1" aria-label="Zoom out" aria-keyshortcuts="-">{ZOOM_OUT_ICON}</button>
@@ -156,7 +178,7 @@ def render_agentfleet(data, size, house_size, out):
 <div class="fleet-heading"><h1 id="fleet-title" data-fleet-region>The glen</h1><p class="fleet-whereabouts"><span>The glen</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
 <div class="fleet-controls">
 <div class="fleet-visit"><p class="fleet-visit__label" id="fleet-visit-label">Drop in on</p><ul class="fleet-visit__list" aria-labelledby="fleet-visit-label">{slips}</ul></div>
-<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go. Press E to ride, row or say hello, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> or click to walk</span><span><kbd>E</kbd> to ride, row or say hello</span></span></span><span class="fleet-how__touch">Tap where you’d like to go, or tap a name to say hello.</span></p>
+<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go. Press E to ride, row or say hello, M for the map, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> or click to walk</span><span><kbd>E</kbd> to ride, row or say hello</span><span><kbd>M</kbd> for the map</span></span></span><span class="fleet-how__touch">Tap where you’d like to go, or tap a name to say hello.</span></p>
 </div>
 <p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead.</p>
 <noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead.</p></noscript>
@@ -164,6 +186,7 @@ def render_agentfleet(data, size, house_size, out):
 <button class="fleet-hint" type="button" data-fleet-hint hidden></button>
 <aside class="fleet-card" data-fleet-card aria-label="Who you’ve met" hidden></aside>
 <p class="sr-only" data-fleet-status role="status"></p>
+{glen_map(data)}
 </section>
 {island(data)}
 </div>'''

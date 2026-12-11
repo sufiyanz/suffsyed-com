@@ -1,5 +1,5 @@
 // The painted window: a small WebGL2 renderer for the endless glen.
-import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF, STATIONS } from "./land.js";
+import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF, STATIONS, rng } from "./land.js";
 
 export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6, HEX: 7 };
 export const MESHES = 8;
@@ -958,8 +958,19 @@ uniform vec4 uArea[10], uReach[10], uTone[20];
 uniform vec4 uFocus;        // the visitor's ground (x, z), how far round them the picture holds, the depth in focus
 uniform vec3 uSun, uSunCol, uAmb;
 uniform float uNight, uLook, uGrow;  // uGrow: how much wider (or, below 0, tighter) the look draws each house's ground
+// The ground the visitor has been over (see Trail in map.js): 1 where it is painted for good, falling to 0 across the
+// fringe ahead of it. uSeenBox maps the land onto it; uSeenK is how much the look heeds it, and how many of the ten
+// houses the visitor has found (0 to 1).
+uniform sampler2D uSeen;
+uniform vec4 uSeenBox;
+uniform vec2 uSeenK;
 out vec4 o;
 float lum(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
+float seen(vec2 w) {
+  vec2 uv = (w - uSeenBox.xy) * uSeenBox.zw;
+  if (uSeenK.x <= 0. || any(lessThan(uv, vec2(0))) || any(greaterThan(uv, vec2(1)))) return 0.;
+  return texture(uSeen, uv).r * uSeenK.x;
+}
 float lin(float d) { return 2. * uNF.x * uNF.y / (uNF.y + uNF.x - (d * 2. - 1.) * (uNF.y - uNF.x)); }
 float depthAt(vec2 fc) { return texelFetch(uDepth, clamp(ivec2(fc), ivec2(0), textureSize(uDepth, 0) - 1), 0).r; }
 vec3 posAt(vec2 fc, float d) {
@@ -968,12 +979,16 @@ vec3 posAt(vec2 fc, float d) {
 }
 float reach(vec2 w, int i) {
   vec2 a = uArea[i].xy, pa = w - a, ba = uReach[i].xy - a;
-  return length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-3), 0., 1.)) - uReach[i].z - uGrow;
+  return length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-3), 0., 1.)) - uReach[i].z - uReach[i].w - uGrow;
 }
-// How far a point of the land lies beyond the nearest house's ground, or the visitor's, in world units; with a
-// ragged, hand-cut edge that stays put on the land.
+// How far a point of the land lies beyond the nearest house's ground, the visitor's, or the way they've come, in world
+// units; with a ragged, hand-cut edge that stays put on the land.
 float apart(vec2 w) {
-  float d = length(w - uFocus.xy) - uFocus.z;
+  float d = length(w - uFocus.xy) - uFocus.z, s = seen(w);
+  if (s > 0.) {
+    float e = (.72 - s) * 34., h = max(8. - abs(d - e), 0.) / 8.;
+    d = min(d, e) - h * h * 2.;
+  }
   for (int i = 0; i < 10; i++) {
     float e = reach(w, i), h = max(8. - abs(d - e), 0.) / 8.;
     d = min(d, e) - h * h * 2.;
@@ -1154,8 +1169,11 @@ void main() {
     float h1 = abs(fract((hp.x + hp.y * .6) / 8.) - .5) * 2., h2 = abs(fract((hp.x - hp.y * .8) / 10.) - .5) * 2.;
     float g = (1. - smoothstep(.12, .3, h1)) * smoothstep(.18, .45, t) + (1. - smoothstep(.1, .26, h2)) * smoothstep(.5, .75, t);
     g *= .6 + .4 * vnoise(sp * .05, 79u);
-    vec3 sketch = mix(pg, vec3(.36, .36, .4), clamp(g * .32 + ink * .6, 0., .8));
-    sketch = mix(sketch, sketch * mix(vec3(1), base / max(lum(base), .05), .35), .3);
+    // The pencil grows surer with every house found, and a thin wash of the land's own colour runs out ahead of the
+    // paint wherever the visitor has been close by.
+    float ahead = smoothstep(.02, .6, seen(w)), sure = uSeenK.y;
+    vec3 sketch = mix(pg, vec3(.36, .36, .4), clamp(g * (.3 + .14 * sure + .08 * ahead) + ink * (.6 + .15 * sure), 0., .85));
+    sketch = mix(sketch, sketch * mix(vec3(1), base / max(lum(base), .05), .35 + .25 * ahead), .3 + .3 * ahead + .12 * sure);
     col = mix(sketch, c, m);
   }
   o = vec4(mix(pg, col, sqrt(vis)), 1);
@@ -1183,21 +1201,34 @@ export function sky(hour) {
 }
 
 // ---- clouds ---------------------------------------------------------------------
-// Two fair-weather clouds for the window's top right corner: a flat-bottomed row of puffs with bigger ones heaped
-// on top and a few standing forward. Puffs are [x, y, radius, forwardness] in units of the cloud's size.
+// Fair-weather clouds drifting across the top of the window on the wind: a flat-bottomed row of puffs with bigger ones
+// heaped on top and a few standing forward. Puffs are [x, y, radius, forwardness] in units of the cloud's size.
+function cloudShape(R) {
+  const puffs = [], heap = R();
+  const row = (n, span, y, r, z) => {
+    for (let i = 0; i < n; i++) puffs.push([(n > 1 ? i / (n - 1) - 0.5 : 0) * span + (R() - 0.5) * 0.16, y + (R() - 0.5) * 0.08, r[0] + R() * (r[1] - r[0]), z]);
+  };
+  const long = 1 - heap;
+  row(4 + (R() < 0.5 ? 1 : 0), 2.2 + long * 1.1, -0.2, [0.34, 0.44], 0);
+  row(3 + (R() < 0.4 ? 1 : 0), 1.4 + long * 0.7, 0.14, [0.42, 0.52], 0.08);
+  row(1 + (R() < 0.5 ? 1 : 0), 1 + R() * 0.5, -0.14, [0.3, 0.38], 0.36);
+  if (heap > 0.35) row(1 + (R() < 0.5 ? 1 : 0), 0.6, 0.46 + heap * 0.08, [0.46, 0.56], 0.12);
+  return puffs.slice(0, 12);
+}
+// Each lane of sky carries one cloud at a time across the window and, once it has gone, another of a new shape, size
+// and height; now and then a lane stays empty for a crossing, so the sky never settles into a pattern.
 export function makeClouds(R) {
-  const row = (out, n, span, y, r, z) => {
-    for (let i = 0; i < n; i++) out.push([(n > 1 ? i / (n - 1) - 0.5 : 0) * span + (R() - 0.5) * 0.16, y + (R() - 0.5) * 0.08, r[0] + R() * (r[1] - r[0]), z]);
-  };
-  const one = () => {
-    const puffs = [];
-    row(puffs, 4 + (R() < 0.5 ? 1 : 0), 2.5, -0.2, [0.36, 0.44], 0);
-    row(puffs, 3 + (R() < 0.5 ? 1 : 0), 1.7, 0.16, [0.46, 0.54], 0.08);
-    row(puffs, 1 + (R() < 0.6 ? 1 : 0), 0.6, 0.5, [0.5, 0.58], 0.12);
-    row(puffs, 2, 1.2 + R() * 0.3, -0.14, [0.32, 0.38], 0.36);
-    return puffs.slice(0, 12);
-  };
-  return [{ at: [0.62, 0], k: 0.86, ph: R() * 6.28, puffs: one() }, { at: [0.97, 0.1], k: 1, ph: R() * 6.28, puffs: one() }];
+  return [0, 1, 2].map(i => ({ seed: (R() * 4294967296) >>> 0, at: (i + R() * 0.6) / 3, secs: 150 + R() * 90, y: i % 2 ? 0.02 : 0.1, shapes: new Map() }));
+}
+function cloudPass(cl, lap) {
+  let s = cl.shapes.get(lap);
+  if (!s) {
+    const R = rng((cl.seed ^ Math.imul(lap + 7, 0x9e3779b1)) >>> 0);
+    s = { gone: lap !== 0 && R() < 0.22, k: 0.7 + R() * 0.45, y: cl.y + R() * 0.1, ph: R() * 6.28, puffs: cloudShape(R) };
+    if (cl.shapes.size > 4) cl.shapes.clear();
+    cl.shapes.set(lap, s);
+  }
+  return s;
 }
 
 // ---- the renderer -------------------------------------------------------------
@@ -1255,6 +1286,7 @@ export class Renderer {
     this.lift = 0; this.slide = 0;
     this.vp = new Float32Array(16); this.inv = new Float32Array(16);
     this.look = 0; this.post = null;
+    this.trail = null; this.seenTex = null; this.reachK = REACH.slice(); this.found = null; this.reduced = false;
     this.lost = false;
     canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener("webglcontextrestored", () => { this.build(); this.lost = false; });
@@ -1270,6 +1302,8 @@ export class Renderer {
       post: link(gl, FULL_VS, POST_FS),
     };
     this.post = null;
+    this.seenTex = null;
+    if (this.trail) this.trail.dirty = true;
     this.empty = gl.createVertexArray();
     const grid = new Uint16Array(CHUNK * CHUNK * 6), N = CHUNK + 1;
     for (let j = 0, k = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++, k += 6) {
@@ -1385,6 +1419,45 @@ export class Renderer {
     const k = Math.min(Math.max(1 - bd / 10, 0), 1);
     return [(AREAS[best * 4] + REACH[best * 4]) / 2, (AREAS[best * 4 + 1] + REACH[best * 4 + 1]) / 2, k * k * (3 - 2 * k)];
   }
+  // The ground the visitor has been over (a Trail from map.js), which the storybook paints in for good; and the
+  // houses they have found, whose grounds open out wider than the rest.
+  setSeen(trail) {
+    this.trail = trail;
+    if (trail) trail.dirty = true;
+  }
+  setFound(ids) {
+    this.found = STATIONS.map(s => (ids.has(s.id) ? 1 : 0));
+  }
+  seenTexture() {
+    const gl = this.gl, T = this.trail;
+    if (!T || (this.seenTex && !T.dirty)) return this.seenTex;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (!this.seenTex) {
+      this.seenTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.seenTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, T.w, T.h, 0, gl.RED, gl.UNSIGNED_BYTE, T.data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } else {
+      gl.bindTexture(gl.TEXTURE_2D, this.seenTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, T.w, T.h, gl.RED, gl.UNSIGNED_BYTE, T.data);
+    }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    T.dirty = false;
+    return this.seenTex;
+  }
+  // A found house's ground opens out over a second or so rather than all at once.
+  bloom() {
+    const now = performance.now(), dt = Math.min((now - (this.bloomAt || now)) / 1000, 0.1), R = this.reachK;
+    this.bloomAt = now;
+    let found = 0;
+    for (let i = 0; i < STATIONS.length; i++) {
+      const to = this.found?.[i] ? 10 : 0;
+      found += this.found?.[i] || 0;
+      R[i * 4 + 3] = this.reduced ? to : R[i * 4 + 3] + Math.sign(to - R[i * 4 + 3]) * Math.min(Math.abs(to - R[i * 4 + 3]), dt * 8);
+    }
+    return found / STATIONS.length;
+  }
   dropPost() {
     const gl = this.gl, P = this.post;
     if (!P) return;
@@ -1466,16 +1539,21 @@ export class Renderer {
     gl.viewport(0, 0, w, h);
     const pr = this.prog.post;
     gl.useProgram(pr.p);
-    [[P.color, "uScene"], [P.depth, "uDepth"], [A.tex, "uSoft"], [C.tex, "uWide"]].forEach(([t, name], i) => {
+    const book = this.look === 3, T = book ? this.trail : null;
+    gl.activeTexture(gl.TEXTURE5);
+    const seen = T ? this.seenTexture() : null;
+    [[P.color, "uScene"], [P.depth, "uDepth"], [A.tex, "uSoft"], [C.tex, "uWide"], [seen, "uSeen"]].forEach(([t, name], i) => {
       gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(pr.u[name], 1 + i);
     });
+    const sure = book ? this.bloom() : 0;
     this.uni(pr, {
-      ...common, uInv: this.inv, uOrigin: this.origin, uNF: this.nf, uArea: AREAS, uReach: REACH, uTone: TONE,
-      uFocus: [target[0], target[2], this.look === 1 ? 8 : 12, this.D], uGrow: this.grow,
+      ...common, uInv: this.inv, uOrigin: this.origin, uNF: this.nf, uArea: AREAS, uReach: book ? this.reachK : REACH, uTone: TONE,
+      uFocus: [target[0], target[2], this.look === 1 ? 8 : book ? 18 : 12, this.D], uGrow: this.grow,
       uSun: L.sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uLook: this.look,
+      uSeenBox: T ? [T.x0, T.z0, 1 / (T.w * T.cell), 1 / (T.h * T.cell)] : [0, 0, 1, 1], uSeenK: [seen ? 1 : 0, sure],
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    for (let i = 4; i >= 1; i--) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
+    for (let i = 5; i >= 1; i--) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
     gl.activeTexture(gl.TEXTURE0);
     gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
   }
@@ -1673,7 +1751,8 @@ export class Renderer {
     this.drawClouds(common, L, sway ? time : 0, winScale);
     gl.bindVertexArray(null);
   }
-  // The clouds hang over the page rather than the land, so they stay put while the glen moves beneath them.
+  // The clouds drift across the top of the window on the wind, high enough that the glen slides beneath them faster
+  // than they move with it; each fades in as it comes over one side and out as it leaves by the other.
   drawClouds(common, L, t, winScale) {
     const k = ss(0.85, 1, winScale);
     if (!this.clouds.length || k <= 0) return;
@@ -1683,26 +1762,30 @@ export class Renderer {
     const s = Math.sin(PITCH), c = Math.cos(PITCH), sy = Math.max(sun[1], 0.2), alt = 5 * size;
     const dx = Math.min(Math.max((-sun[0] / sy) * alt, -1.7 * size), 1.7 * size);
     const dy = Math.min(Math.max(-(c - (s * sun[2]) / sy) * alt, -2.1 * size), -1.15 * size);
+    const pad = 2.6 * size, span = w.w + 2 * pad, drift = ((this.T?.[0] ?? 0) + this.origin[0]) * this.ppuNow * 0.12;
     gl.useProgram(pr.p);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.empty);
-    for (const cl of this.clouds) {
-      const z = size * cl.k, fx = tall ? cl.at[0] - 0.08 : cl.at[0], fy = tall ? cl.at[1] * 0.6 : cl.at[1];
-      const cx = w.x + w.w * fx + Math.sin(t * 0.05 + cl.ph) * 0.5 * z, cy = H - (w.y + w.h * fy + 1.2 * z + Math.sin(t * 0.21 + cl.ph) * 0.06 * z);
+    this.clouds.slice(0, tall ? 2 : 3).forEach(cl => {
+      const pos = cl.at + t / cl.secs - drift / span, lap = Math.floor(pos), u = pos - lap, pass = cloudPass(cl, lap);
+      const fade = ss(0, 0.16, u) * ss(0, 0.16, 1 - u);
+      if (pass.gone || fade <= 0) return;
+      const z = size * pass.k, fy = tall ? pass.y * 0.6 : pass.y;
+      const cx = w.x - pad + u * span, cy = H - (w.y + w.h * fy + 1.2 * z + Math.sin(t * 0.21 + pass.ph) * 0.06 * z);
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       P.fill(0);
-      cl.puffs.forEach(([px, py, pr2, pz], i) => {
-        const r = pr2 * z * (1 + 0.03 * Math.sin(t * 0.35 + i * 1.7 + cl.ph)), x = cx + px * z, y = cy + py * z;
+      pass.puffs.forEach(([px, py, pr2, pz], i) => {
+        const r = pr2 * z * (1 + 0.03 * Math.sin(t * 0.35 + i * 1.7 + pass.ph)), x = cx + px * z, y = cy + py * z;
         P.set([x, y, r, pz * z], i * 4);
         x0 = Math.min(x0, x - r, x + dx - 2.2 * r); x1 = Math.max(x1, x + r, x + dx + 2.2 * r);
         y0 = Math.min(y0, y - r * 1.4, y + dy - r); y1 = Math.max(y1, y + r, y + dy + r);
       });
       this.uni(pr, {
         uView: common.uView, uBox: [x0 - 2, y0 - 2, x1 + 2, y1 + 2], uPuff: P, uSoft: 5 / z, uMid: [cx, cy, z], uNight: L.night,
-        uShade: [dx, dy, 0.34 * k * (1 - 0.7 * L.night), k], uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uUp: this.up, uBack: [0, s, c],
+        uShade: [dx, dy, 0.34 * k * fade * (1 - 0.7 * L.night), k * fade], uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uUp: this.up, uBack: [0, s, c],
       });
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
+    });
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   }
   dispose() {
