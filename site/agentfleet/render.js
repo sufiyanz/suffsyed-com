@@ -337,21 +337,54 @@ vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
     float cj = bond(vec2(l.x, l.y + 12.6), vec2(.9, 1.2), cell);
     g = mix(g, mix(vec3(.82, .79, .72) * (.93 + .08 * hashf(cell, 83u)), vec3(.55, .52, .47), joint(cj, .02, px)), cope);
   } else if (k == 5) {
-    // The estate: a farmyard of trodden earth and straw by the house, a patchwork of fields beyond.
+    // The estate: a court of trodden earth and straw before the office, setts at its door, a mown lawn by the
+    // terrace; over the dykes, rapeseed in flower, a pasture round the fank, and a field under the plough.
+    g = lawn * vec3(.95, 1.03, .93) * (.95 + .08 * n1);
+    float track = l.y - .6 - .15 * sin(l.x * .3), rut = abs(abs(track) - .6);
+    if (l.x > 3.4 && l.y > -3.8 && l.y < 2.6) {
+      vec3 rape = mix(vec3(.93, .8, .24), vec3(.99, .9, .4), vnoise(w * 2.4, 100u)) * (.92 + .1 * n1);
+      rape = mix(rape, vec3(.58, .64, .3), (1. - smoothstep(.06, .16, abs(fract(l.y / .32) - .5))) * .4);
+      g = mix(rape, vec3(.5, .58, .3) * (.9 + .12 * n1), 1. - smoothstep(.07, .07 + px, rut));
+    } else if (l.x > 3.4 && l.y > 2.6) {
+      g = lawn * vec3(.9, 1.06, .88) * (.92 + .12 * vnoise(w * 1.1, 101u));
+      vec2 tc = floor(w / .4);
+      if (hashf(tc, 102u) < .22) g = mix(g, vec3(.95, .94, .88), dot2(w, (tc + .3 + .4 * vec2(hashf(tc, 103u), hashf(tc, 104u))) * .4, .05, px));
+      float fank = 1. - smoothstep(1.4, 3.1, length(l - vec2(8.2, 7.6)));
+      g = mix(g, vec3(.6, .55, .4) * (.9 + .15 * n1), fank * .6 * (.6 + .4 * vnoise(w * 2., 105u)));
+    } else if (l.x < 3.4 && l.y > 4.6) {
+      float fu = abs(fract((l.x > 1.6 || l.x < -11.2 ? l.x : l.y) / .42) - .5) * 2.;
+      g = mix(vec3(.4, .29, .2), vec3(.58, .44, .31), smoothstep(.2, .8, fu)) * (.9 + .12 * n1) * (.95 + .08 * vnoise(w * 5., 106u));
+    } else if (l.x > 2.3 && l.y < -3.8) {
+      g = lawn * vec3(.96, 1.08, .92) * (.95 + .07 * step(.5, fract(l.x / 1.2)));
+    }
+    // Rough grass where the plough and the mower can't reach: under the dykes and along the edge.
+    float dk = min(min(abs(l.x - 3.4) + step(l.y, -4.2) * 9., abs(l.y - 4.6) + step(3.4, l.x) * 9.), min(abs(l.y - 2.6), abs(l.y + 3.8)) + step(l.x, 3.4) * 9.);
+    float rough = 1. - smoothstep(.5, .9, min(dk, 13. - max(abs(l.x), abs(l.y))) + (vnoise(w * 1.3, 107u) - .5) * .5);
+    g = mix(g, vec3(.5, .6, .32) * (.86 + .2 * vnoise(w * 3., 108u)), rough * .75);
+    // A gravel walk along the terrace, a flower border under the garden dyke.
+    float walk = max(abs(l.y + 6.2) - .7, abs(l.x - 7.) - 4.8);
+    g = mix(g, vec3(.8, .76, .66) * (.94 + .08 * n1) * (.92 + .11 * hashf(floor(w * 16.), 109u)), 1. - smoothstep(-px, px, walk));
+    float bord = max(abs(l.y + 4.5) - .28, abs(l.x - 8.) - 4.4);
+    vec3 bc = mix(vec3(.4, .3, .22) * (.9 + .15 * n1), vec3(.38, .52, .28), .5 * vnoise(w * 4., 110u));
+    vec2 fc = floor(w * 7.);
+    float fl = hashf(fc, 111u);
+    bc = mix(bc, fl < .33 ? vec3(.85, .45, .6) : fl < .66 ? vec3(.62, .52, .85) : vec3(.95, .85, .4), step(.45, hashf(fc, 112u)) * dot2(w * 7., fc + .5, .3, px * 7.));
+    g = mix(g, bc, 1. - smoothstep(-px, px, bord));
+    // The court: trodden earth, straw blown from the barn, the track's ruts with grass between.
+    float court = min(rbox(l - vec2(-4.3, .3), vec2(7.7, 4.3), 1.2) + (n2 - .5) * 1.2, rbox(l - vec2(-10.4, -4.8), vec2(2.6, 3.4), .5));
+    court = max(court, max(l.x - 3.1, l.y - 4.3));
     vec3 earth = vec3(.62, .52, .38) * (.88 + .16 * n1);
-    earth = mix(earth, lawn * .96, smoothstep(.55, .75, vnoise(w * .6, 84u)) * .7);
-    float straw = smoothstep(.72, .86, vnoise(vec2(dot(l, vec2(.9, .4)) * 5., dot(l, vec2(-.4, .9)) * .7), 85u));
-    earth = mix(earth, vec3(.9, .78, .48), straw * .8);
-    float rut = abs(abs(l.y - .3 * sin(l.x * .4)) - .62);
-    earth *= 1. - .16 * (1. - smoothstep(.1, .18, rut)) * step(l.x, -2.);
-    float yard = rbox(l - vec2(-4.5, -1.5), vec2(8.5, 6.), 2.5) + (n2 - .5) * 1.4;
-    vec3 field;
-    if (l.x > 0. && l.y < -1.) field = mix(vec3(.5, .37, .26), vec3(.62, .48, .34), smoothstep(.3, .7, abs(fract(l.x / .55) - .5) * 2.)) * (.92 + .1 * n1);
-    else if (l.x > 0.) field = mix(vec3(.86, .76, .45), vec3(.78, .68, .4), step(.5, fract(l.y / 1.1))) * (.94 + .08 * n1);
-    else field = lawn * vec3(.92, 1.02, .9);
-    float edge = min(abs(l.x), l.x > 0. ? abs(l.y + 1.) : 9.);
-    field = mix(field, vec3(.47, .58, .3), (1. - smoothstep(.25, .25 + px, edge)) * .8);
-    g = mix(earth, field, smoothstep(-.3, .3, yard));
+    vec2 bd = l - vec2(-10.4, -2.);
+    float straw = max(smoothstep(.76, .9, vnoise(vec2(dot(l, vec2(.9, .4)) * 6., dot(l, vec2(-.4, .9)) * 1.6), 113u)),
+      smoothstep(.4, .7, exp(-dot(bd, bd) / 5.) * (.6 + .6 * vnoise(w * 2.5, 114u))));
+    earth = mix(earth, vec3(.86, .75, .5) * (.94 + .1 * vnoise(w * 6., 115u)), straw * .5);
+    earth *= 1. - .18 * (1. - smoothstep(.1, .18, rut));
+    earth = mix(earth, lawn * .9, (1. - smoothstep(.15, .35, abs(track))) * .55);
+    g = mix(g, earth, 1. - smoothstep(-.25, .25, court));
+    // Setts before the office door.
+    float ap = rbox(l - vec2(-3.5, -2.6), vec2(4.4, 1.), .3), j = bond(l, vec2(.21, .14), cell);
+    vec3 sett = mix(vec3(.55, .53, .5), vec3(.66, .6, .52), hashf(cell, 116u)) * (.88 + .14 * hashf(cell, 117u));
+    g = mix(g, mix(sett, vec3(.36, .34, .3), joint(j, .018, px)), 1. - smoothstep(-px, px, ap));
   } else if (k == 7) {
     // The village green: bright turf thick with daisies, and a cricket strip with its creases.
     g = lawn * vec3(.96, 1.07, .92) * (.97 + .05 * vnoise(w * .9, 86u));
