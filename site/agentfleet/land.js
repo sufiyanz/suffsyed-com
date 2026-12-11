@@ -222,7 +222,7 @@ for (const st of STATIONS) st.h = Math.max(landHeight(st.x, st.z) + coastLift(st
 // Where it meets the crossroads it stands back from the lanes, running alongside them.
 const OUTLINE = {
   garden: [-11, 11, -12, 10.5, 0], manor: [-13, 10.5, -12.5, 12.5, 3], lighthouse: [-11, 11, -13, 12, 4], smithy: [-12, 12, -13, 12, 1],
-  press: [-11, 11, -13.6, 12, 0], estate: [-13, 13, -13, 13, 0], tearoom: [-13, 13, -12, 12, 7], painter: [-12, 10, -11, 11, 5], curio: [-13, 13, -10, 11, 1],
+  press: [-11, 11, -13.6, 12, 0], estate: [-13, 13, -13, 13, 0], tearoom: [-13, 13, -12, 12, 7], painter: [-12, 15, -11, 11, 5], curio: [-13, 13, -10, 11, 1],
 };
 for (const st of STATIONS) {
   st.face = Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)));
@@ -620,6 +620,11 @@ export function chunkContent(chunk) {
   if (r() < 0.18) herd("cow", 2 + Math.floor(r() * 3), 6);
   if (r() < 0.1) herd("pony", 1 + Math.floor(r() * 2), 5);
   for (const m of stationHerds()) if (inside(m.x, m.z)) out.push({ ...m, home: [...m.home] });
+  // The painter's rowing boat lies tied off the end of the jetty.
+  for (const st of STATIONS) if (st.id === "painter") {
+    const c = Math.cos(st.face), s = Math.sin(st.face), x = st.x + c * 17.5 + s * 4.0, z = st.z - s * 17.5 + c * 4.0;
+    if (inside(x, z)) out.push({ k: "boat", x, z, yaw: st.face + Math.PI / 2, fixed: true });
+  }
   for (let k = 0; k < 12; k++) {
     const x = ox + r() * CHUNK, z = oz + r() * CHUNK, g = at(x, z);
     if (g && g.Wl < -3 && g.W < -3 && g.W > -9 && pondDist(x, z) > 3) {

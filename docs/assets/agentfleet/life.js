@@ -66,7 +66,7 @@ function wake(m, env) {
     m.home ??= [m.x, m.z];
     m.field ??= field(m.x, m.z).id;
   } else if (m.k === "duck") paddle(m, env);
-  else if (m.k === "boat") moor(m, env);
+  else if (m.k === "boat" && !m.fixed) moor(m, env);
   else if (m.k === "bike") { m.col ??= BIKES[(seedOf(m.id) >>> 5) % BIKES.length]; m.basket ??= R() < 0.4; }
   return m;
 }

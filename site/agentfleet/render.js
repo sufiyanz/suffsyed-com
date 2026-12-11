@@ -338,12 +338,12 @@ vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
     float crease = min(abs(abs(cp.x) - 5.2), abs(abs(cp.x) - 6.)) ;
     g = mix(g, vec3(.98, .98, .95), (1. - smoothstep(.025, .025 + px, crease)) * step(abs(cp.y), 1.1 + step(abs(abs(cp.x) - 5.2), .1) * .6));
   } else if (k == 8) {
-    // The painter's fellside: moss and rust bracken, a path of slate slabs.
-    vec3 moss = vec3(.5, .62, .32) * (.9 + .16 * n1);
-    float br = smoothstep(.5, .62, vnoise(w * .3, 90u) + .2 * vnoise(w * 1.6, 91u));
-    vec3 bracken = mix(vec3(.72, .44, .24), vec3(.84, .6, .33), vnoise(w * 2.1, 92u));
-    bracken *= .9 + .14 * smoothstep(.4, .6, vnoise(vec2(dot(w, vec2(.7, .7)) * 7., dot(w, vec2(-.7, .7)) * 1.5), 93u));
-    g = mix(moss, bracken, br * .92);
+    // The painter's fellside: soft tussock grass, with a few drifts of autumn bracken.
+    vec3 moss = mix(vec3(.58, .68, .38), vec3(.66, .68, .42), vnoise(w * .45, 92u)) * (.94 + .1 * n1);
+    moss *= .96 + .06 * vnoise(w * 3.2, 93u);
+    float br = smoothstep(.6, .74, vnoise(w * .22, 90u) + .14 * vnoise(w * 1.2, 91u));
+    vec3 bracken = mix(vec3(.76, .6, .4), vec3(.82, .68, .46), n1);
+    g = mix(moss, bracken, br * .7);
   } else if (k == 9) {
     // The curiosity square: honey-coloured flags, and a cycle lane winding through it.
     float j = bond(l, vec2(.9, .6), cell);
@@ -440,8 +440,18 @@ void main() {
     vec3 wc = mix(vec3(.4, .72, .92), vec3(.19, .5, .82), smoothstep(.15, 3.5, depth));
     vec2 fl = normalize(vB.zw + 1e-4), qf = vec2(dot(w, fl), dot(w, vec2(-fl.y, fl.x)));
     wc = mix(wc, vec3(.72, .88, .98), smoothstep(.72, .9, vnoise(vec2(qf.x * .45 - uTime * .7, qf.y * 2.6), 42u)) * .45 * burn);
-    wc = mix(wc, vec3(.96, .97, .97), smoothstep(.86, .95, vnoise(w * vec2(.9, 3.2) + uTime * vec2(.08, .21), 43u)) * (1. - burn) * .5 * (1. - uNight));
-    wc = mix(wc, vec3(.6, .82, .93), (1. - smoothstep(0., .35, depth)) * .6);
+    // The painter's lake lies still and silver, with mist drifting over it.
+    vec2 pd = w - uArea[8].xy;
+    float still = 1. - smoothstep(34., 44., length(pd));
+    wc = mix(wc, vec3(.96, .97, .97), smoothstep(.86, .95, vnoise(w * vec2(.9, 3.2) + uTime * vec2(.08, .21), 43u)) * (1. - burn) * .5 * (1. - uNight) * (1. - .8 * still));
+    wc = mix(wc, mix(vec3(.7, .78, .8), vec3(.46, .57, .62), smoothstep(.3, 4., depth)), .88 * still);
+    wc = mix(wc, vec3(.6, .82, .93), (1. - smoothstep(0., .35, depth)) * .6 * (1. - .5 * still));
+    if (still > 0.) {
+      float ca = cos(uArea[8].w), sa = sin(uArea[8].w);
+      vec2 q = vec2(ca * pd.x - sa * pd.y, sa * pd.x + ca * pd.y);
+      float mist = smoothstep(.35, .75, vnoise(vec2(q.x * .1 - uTime * .04, q.y * .3), 96u) + .25 * vnoise(q * .6 + uTime * .03, 97u) - .1);
+      wc = mix(wc, vec3(.9, .92, .92), mist * .62 * still * (1. - .6 * uNight));
+    }
     g = mix(g, wc, wet); N = normalize(mix(N, vec3(0, 1, 0), wet));
   }
   float sea = 0.;

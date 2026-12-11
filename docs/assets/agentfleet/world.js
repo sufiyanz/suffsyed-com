@@ -136,9 +136,10 @@ export class World {
     const r = this.roomAt(x, z);
     return r ? r.y : null;
   }
-  // The room whose floor is under this point, if any; pad widens it a little.
-  roomAt(x, z, pad = 0) {
+  // The room whose floor is under this point, if any; pad widens it a little. Indoors skips open floors.
+  roomAt(x, z, pad = 0, indoors = false) {
     for (const r of this.rooms) {
+      if (indoors && r.open) continue;
       const dx = x - r.x, dz = z - r.z, c = Math.cos(r.yaw), s = Math.sin(r.yaw);
       if (Math.abs(c * dx - s * dz) < r.hw + pad && Math.abs(s * dx + c * dz) < r.hd + pad) return r;
     }
@@ -978,7 +979,7 @@ export class World {
   }
   // Step indoors and the room opens up around the visitor; step out and it closes again.
   stepRoom(dt) {
-    const inside = this.roomAt(this.P.x, this.P.z, 0.3);
+    const inside = this.roomAt(this.P.x, this.P.z, 0.3, true);
     if (inside) this.room = inside;
     const to = inside ? 1 : 0;
     this.cutK = this.reduced.matches ? to : damp(this.cutK, to, 5, dt);
