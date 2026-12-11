@@ -68,14 +68,14 @@ export class Parts {
     this.arrays = []; this.counts = [];
     for (let m = 0; m < MESHES; m++) { this.arrays.push(new Float32Array(cap * PART_FLOATS)); this.counts.push(0); }
     this.glowData = new Float32Array(8 * GLOW_FLOATS); this.glows = 0;
-    this.lamps = []; this.smoke = []; this.solids = []; this.rooms = [];
+    this.lamps = []; this.smoke = []; this.solids = []; this.rooms = []; this.wheels = [];
     this.ox = 0; this.oz = 0; this.tg = 0;
     this.stack = []; this.sp = 0;
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.s = 1; this.A = [0, 0, 0, 0];
   }
   reset(ox = 0, oz = 0) {
     this.counts.fill(0); this.glows = 0;
-    this.lamps.length = 0; this.smoke.length = 0; this.solids.length = 0; this.rooms.length = 0;
+    this.lamps.length = 0; this.smoke.length = 0; this.solids.length = 0; this.rooms.length = 0; this.wheels.length = 0;
     this.ox = ox; this.oz = oz;
     return this.frame(ox, 0, oz);
   }
@@ -160,6 +160,12 @@ export class Parts {
   // Lamps, smoke and solids live in world coordinates; they never reach the GPU as parts.
   lamp(lx, lz, radius, strength) { const w = this.world(lx, 0, lz); this.lamps.push([w[0], w[2], radius, strength]); return this; }
   chimney(lx, ly, lz) { this.smoke.push(this.world(lx, ly, lz)); return this; }
+  // A mill wheel on an axle along local x, turned by the living world: centre, heading, radius and width.
+  wheel(lx, ly, lz, r, w) {
+    const P = this.world(lx, ly, lz), q = this.q;
+    this.wheels.push([P[0], P[1], P[2], 2 * Math.atan2(q[1], q[3]), r * this.s, w * this.s]);
+    return this;
+  }
   solid(lx, lz, r) { const w = this.world(lx, 0, lz); this.solids.push([w[0], w[2], r * this.s]); return this; }
   block(lx, lz, hw, hd, yaw = 0) {
     const w = this.world(lx, 0, lz), q = this.q, fwd = 2 * Math.atan2(q[1], q[3]);
@@ -843,8 +849,8 @@ function thatched(p, x, z, yaw, o = {}) {
 function lakeland(p, x, z, yaw, o = {}) {
   const hw = o.hw ?? 4.8, hd = o.hd ?? 3.0, H = 2.7, T = 0.42, B = 0.55, a = o.pitch ?? 0.68, t = 0.16;
   const rubble = o.walls ?? C("#8a8d82"), roofC = o.roof ?? C("#56635f"), slab = o.slab ?? C("#5d6660"), lime = o.inner ?? C("#f1ede2"), R = rng(hash3(x | 0, z | 0, 7));
-  const quoin = o.quoin ?? shade(rubble, 1.16), hood = o.porch === "hood";
-  const gone = Math.sin(yaw) > 0 ? -1 : 1, keep = -gone, dx = o.dx ?? -0.6, dw = 1.0, dh = 1.95, e = hd + T / 2;
+  const quoin = o.quoin ?? shade(rubble, 1.16), hood = o.porch === "hood", arch = o.porch === "arch";
+  const gone = Math.sin(yaw) > 0 ? -1 : 1, keep = -gone, dx = o.dx ?? -0.6, dw = o.dw ?? 1.0, dh = o.dh ?? 1.95, e = hd + T / 2;
   p.frame(x, 0, z, yaw);
   let lo = Infinity, hi = -Infinity;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1.5; j += j < 1 ? 1 : 0.5) {
@@ -863,6 +869,19 @@ function lakeland(p, x, z, yaw, o = {}) {
     for (let fx = -ix + 0.3; fx < ix - 0.05; fx += 0.3) p.add(BOX, fx, 0.007, 0, 0.014, 0.004, 2 * iz, C("#7e5a48"));
     for (let fz = -iz + 0.3; fz < iz - 0.05; fz += 0.3) p.add(BOX, 0, 0.007, fz, 2 * ix, 0.004, 0.014, C("#7e5a48"));
     for (let k = 0; k < 40; k++) p.add(BOX, -ix + 0.15 + ((R() * (2 * ix / 0.3)) | 0) * 0.3, 0.006, -iz + 0.15 + ((R() * (2 * iz / 0.3)) | 0) * 0.3, 0.28, 0.004, 0.28, shade(red, R() < 0.5 ? 0.86 : 1.1));
+  } else if (o.floor === "flag") {
+    // Big worn Caithness flags, laid in rows of uneven lengths over a dark bed.
+    const flag = C("#8d8f8a");
+    p.add(BOX, 0, -0.03, 0, 2 * ix, 0.07, 2 * iz, shade(flag, 0.55), STONE);
+    for (let fz = -iz; fz < iz - 0.05;) {
+      const d = Math.min(0.55 + R() * 0.3, iz - fz);
+      for (let fx = -ix; fx < ix - 0.05;) {
+        const w = Math.min(0.6 + R() * 0.55, ix - fx);
+        p.add(BOX, fx + w / 2, 0.006, fz + d / 2, w - 0.035, 0.02, d - 0.035, shade(flag, 0.82 + R() * 0.26), STONE);
+        fx += w;
+      }
+      fz += d;
+    }
   } else {
   p.add(BOX, 0, -0.03, 0, 2 * ix, 0.07, 2 * iz, shade(board, 0.5));
   for (let r = 0, fz = -iz; fz < iz - 0.04; r++, fz += 0.26) {
@@ -908,6 +927,8 @@ function lakeland(p, x, z, yaw, o = {}) {
       }
     }
     for (const [hx, w, y0, y1] of holes) {
+      // An arched doorway has its own dressings.
+      if (arch && y0 < 0.1) continue;
       // Painted margins round every opening, as the dales do it; or a plain dressed lintel over brick.
       if (o.margin) {
         p.add(BOX, hx, y1 + 0.1, T / 2 + 0.02, w + 0.3, 0.2, 0.05, o.margin, STONE);
@@ -944,15 +965,18 @@ function lakeland(p, x, z, yaw, o = {}) {
       p.add(BOX, sx * (hw + T / 2 - lx / 2 + 0.02), qy + 0.14, sz * (hd + T / 2 - lz / 2 + 0.02), lx, 0.26, lz, quoin, STONE);
     }
   }
-  // The plank door stands open into the room.
+  // The plank door stands open into the room; a wide arched doorway has two leaves folded back.
   p.tag(1);
   const paint = o.door ?? K.sage;
-  p.push(dx + dw / 2 - 0.02, 0, hd - T / 2 + 0.05, -1.3);
-  p.add(BOX, -dw / 2, dh / 2, 0, dw - 0.04, dh - 0.03, 0.06, paint);
-  for (let k = 1; k < 5; k++) p.add(BOX, -dw / 2 + (k - 2.5) * 0.19, dh / 2, 0.032, 0.012, dh - 0.06, 0.006, shade(paint, 0.8));
-  for (const ly of [0.35, dh - 0.35]) p.add(BOX, -dw / 2, ly, -0.045, dw - 0.12, 0.12, 0.03, shade(paint, 0.9));
-  p.add(TORUS, -dw + 0.14, 1.0, 0.05, 0.1, 0.1, 0.2, K.iron);
-  p.pop();
+  for (const side of arch ? [1, -1] : [1]) {
+    const lw = arch ? dw / 2 : dw;
+    p.push(dx + side * (dw / 2 - 0.02), 0, hd - T / 2 + 0.05, -1.3 * side);
+    p.add(BOX, -side * lw / 2, dh / 2, 0, lw - 0.04, dh - 0.03, 0.06, paint);
+    for (let k = 1; k < (arch ? 4 : 5); k++) p.add(BOX, -side * (lw / 2 + (k - (arch ? 2 : 2.5)) * 0.19), dh / 2, 0.032, 0.012, dh - 0.06, 0.006, shade(paint, 0.8));
+    for (const ly of [0.35, dh - 0.35]) p.add(BOX, -side * lw / 2, ly, -0.045, lw - 0.12, 0.12, 0.03, arch ? K.iron : shade(paint, 0.9));
+    p.add(TORUS, -side * (lw - 0.14), 1.0, 0.05, 0.1, 0.1, 0.2, K.iron);
+    p.pop();
+  }
   // The porch: two upright slabs and a little pitched slate roof, ivy climbing it. Or, on brick, a painted
   // hood over the door on two brackets, and a lantern beside it.
   if (hood) {
@@ -970,6 +994,36 @@ function lakeland(p, x, z, yaw, o = {}) {
     p.add(BOX, dx + dw / 2 + 0.36, 1.68, e + 0.12, 0.13, 0.18, 0.13, K.warm, GLOW, 0, 1);
     p.add(CONE, dx + dw / 2 + 0.36, 1.77, e + 0.12, 0.2, 0.08, 0.2, K.iron);
     p.add(BOX, dx + dw / 2 + 0.36, 1.6, e + 0.04, 0.04, 0.04, 0.12, K.iron);
+  } else if (arch) {
+    // Dressed jambs, long and short, under a segmental arch of voussoirs round an iron fanlight.
+    const a2 = dw / 2, rise = o.rise ?? 0.4, Rr = (a2 * a2 + rise * rise) / (2 * rise), cy = dh + rise - Rr, ph0 = Math.atan2(Rr - rise, a2), mg = o.margin ?? quoin, fz = e + 0.025;
+    p.tag(1);
+    for (let k = 0, jy = 0; jy < dh - 0.05; k++, jy += 0.33) for (const s of [-1, 1]) {
+      const jw = k % 2 ? 0.2 : 0.34, jh = Math.min(0.31, dh - jy);
+      p.add(BOX, dx + s * (a2 + jw / 2), jy + jh / 2, fz, jw, jh, 0.07, shade(mg, 0.94 + ((k * 3 + s) & 3) * 0.04), STONE);
+    }
+    for (let k = 0; k < 4; k++) {
+      const y0 = dh + (k * rise) / 4, y1 = dh + ((k + 1) * rise) / 4, ym = (y0 + y1) / 2, hwid = Math.sqrt(Math.max(Rr * Rr - (ym - cy) ** 2, 0));
+      p.add(BOX, dx, ym, fz - 0.01, 2 * hwid, y1 - y0 + 0.01, 0.03, K.pane, GLOW, 0, 1);
+    }
+    const b = Rr - rise;
+    for (let k = 1; k < 6; k++) {
+      const ph = (k * PI) / 6, sp = Math.sin(ph), len = -b * sp + Math.sqrt(b * b * sp * sp + Rr * Rr - b * b);
+      p.add(BOX, dx + Math.cos(ph) * len / 2, dh + sp * len / 2, fz + 0.01, 0.03, len, 0.03, K.iron, MATTE, 0, 0, 0, 0, ph - HALF);
+    }
+    p.add(BOX, dx, dh + 0.02, fz + 0.01, dw, 0.06, 0.04, K.iron);
+    const nv = 9, span = PI - 2 * ph0 + 0.16;
+    for (let k = 0; k < nv; k++) {
+      const ph = ph0 - 0.08 + ((k + 0.5) * span) / nv, key = k === (nv - 1) / 2, rl = key ? 0.36 : 0.26, rm = Rr + rl / 2 + 0.01;
+      p.add(BOX, dx + Math.cos(ph) * rm, cy + Math.sin(ph) * rm, fz + (key ? 0.02 : 0), (span * (Rr + 0.13)) / nv - 0.025, rl, key ? 0.11 : 0.08, shade(mg, 0.92 + (k % 3) * 0.06), STONE, 0, 0, 0, 0, ph - HALF);
+    }
+    // A lantern on an iron bracket beside the door.
+    p.tag(2);
+    const lx = dx + a2 + 0.55;
+    p.seg(lx, 1.95, e, lx, 1.95, e + 0.32, 0.04, K.iron);
+    p.add(BOX, lx, 1.7, e + 0.32, 0.14, 0.2, 0.14, K.warm, GLOW, 0, 1);
+    p.add(CONE, lx, 1.8, e + 0.32, 0.22, 0.1, 0.22, K.iron);
+    p.seg(lx, 1.85, e + 0.32, lx, 1.95, e + 0.32, 0.025, K.iron);
   } else {
     p.tag(2);
     for (const s of [-1, 1]) p.add(BOX, dx + s * (dw / 2 + 0.34), 1.05, e + 0.55, 0.13, 2.1, 1.1, shade(slab, s > 0 ? 1.04 : 0.94), STONE);
@@ -1022,6 +1076,21 @@ function lakeland(p, x, z, yaw, o = {}) {
   // Round chimneys on both gables, each capped with two slates leaning together against the rain. Brick ones
   // are square stacks with an oversailing course and a row of terracotta pots, three on the kitchen end.
   const render = C("#a3a59b");
+  // A forge wants one great square stack on its hearth gable, coped in dressed stone; a ridge vent lets the heat out.
+  if (o.stacks === "forge") {
+    const cx = keep * (hw - 0.25), b0 = top - 0.9, sh = top + 1.35;
+    p.add(BOX, cx, (b0 + sh) / 2, 0, 1.05, sh - b0, 1.25, shade(rubble, 0.94), STONE);
+    for (let k = 0; k < 7; k++) p.add(BOX, cx + keep * 0.535, b0 + 0.6 + k * 0.3, (R() - 0.5) * 0.7, 0.04, 0.2, 0.28 + R() * 0.2, shade(rubble, R() < 0.5 ? 0.78 : 1.14), STONE);
+    p.add(BOX, cx, sh + 0.06, 0, 1.2, 0.12, 1.4, quoin, STONE);
+    p.add(BOX, cx, sh + 0.2, 0, 0.7, 0.16, 0.8, shade(quoin, 0.86), STONE);
+    p.add(BOX, cx, sh + 0.29, 0, 0.5, 0.03, 0.6, K.ink);
+  }
+  if (o.vent) {
+    const vx = keep * 1.2;
+    p.add(BOX, vx, top + 0.18, 0, 1.3, 0.44, 0.62, shade(roofC, 0.7));
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) p.add(BOX, vx, top + 0.04 + k * 0.13, s * 0.32, 1.2, 0.035, 0.12, K.ink, MATTE, 0, 0, s * 0.6);
+    p.add(ROOF, vx, top + 0.4, 0, 0.95, 0.28, 1.5, roofC, STONE, 0, 0, HALF);
+  }
   if (o.stacks === "brick") for (const sx of [-1, 1]) {
     const cx = sx * (hw - 0.15), b0 = top - 0.6, n = sx === keep ? 3 : 2, cw = n * 0.36 + 0.1;
     p.add(BOX, cx, (b0 + top + 0.55) / 2, 0, 0.62, top + 0.55 - b0, cw, rubble, STONE);
@@ -1033,7 +1102,7 @@ function lakeland(p, x, z, yaw, o = {}) {
       p.add(CYL, cx, top + 1.02 + (k % 2) * 0.08, pz, 0.3, 0.05, 0.3, shade(K.pot, 0.88), STONE);
     }
   }
-  else for (const sx of [-1, 1]) {
+  else if (o.stacks !== "forge") for (const sx of [-1, 1]) {
     const cx = sx * (hw - 0.1), b0 = top - 0.6;
     p.add(BOX, cx, (b0 + top + 0.3) / 2, 0, 0.66, top + 0.3 - b0, 0.78, rubble, STONE);
     p.add(BOX, cx, top + 0.33, 0, 0.78, 0.06, 0.9, slab, STONE);
@@ -1041,12 +1110,13 @@ function lakeland(p, x, z, yaw, o = {}) {
     p.add(CYL, cx, top + 1.06, 0, 0.6, 0.05, 0.6, slab, STONE);
     p.add(ROOF, cx, top + 1.11, 0, 0.62, 0.22, 0.34, shade(slab, 0.9), STONE);
   }
-  p.chimney(keep * (hw - 0.1), top + 1.4, 0);
+  p.chimney(keep * (hw - (o.stacks === "forge" ? 0.25 : 0.1)), top + (o.stacks === "forge" ? 1.75 : 1.4), 0);
   p.tag(0);
   // Lamplight in the sashes.
   for (const [wx, , y0w, y1w] of front) p.glow(wx, (y0w + y1w) / 2, e + 0.35, 1.2, K.warm, 0.5);
   for (const [sz, , y0w, y1w] of side) p.glow(gone * (hw + T / 2 + 0.35), (y0w + y1w) / 2, sz, 1.3, K.warm, 0.5);
-  p.glow(dx, 1.98, e + 1.05, 0.8, K.warm, 0.7);
+  if (arch) p.glow(dx + dw / 2 + 0.55, 1.7, e + 0.4, 0.8, K.warm, 0.7);
+  else p.glow(dx, 1.98, e + 1.05, 0.8, K.warm, 0.7);
   p.lamp(dx, e + 1.4, 5.5, 0.6);
   // Walls to walk into, with the door left clear.
   const th = T / 2 + 0.02;
@@ -1054,7 +1124,7 @@ function lakeland(p, x, z, yaw, o = {}) {
   p.block(gone * hw, 0, th, hd + 0.2);
   p.block(keep * hw, 0, th, hd + 0.2);
   for (const [a0, a1] of spans(-hw - 0.2, hw + 0.2, [[dx, dw]])) p.block((a0 + a1) / 2, hd, (a1 - a0) / 2, th);
-  if (!hood) for (const s of [-1, 1]) p.block(dx + s * (dw / 2 + 0.34), e + 0.55, 0.08, 0.56);
+  if (!hood && !arch) for (const s of [-1, 1]) p.block(dx + s * (dw / 2 + 0.34), e + 0.55, 0.08, 0.56);
   p.room(0, 0, hw - 0.1, hd - 0.02, 0, B);
   const ca = Math.cos(yaw), sa = Math.sin(yaw), at = (lx2, lz) => [x + ca * lx2 + sa * lz, z - sa * lx2 + ca * lz];
   return { y, hw, hd, H, top, front: e, dx, at, door: at(dx, hd + 1.7), keep: footprint(x, z, yaw, hw + 0.9, hd + 1.8), paved: o.paved ?? false };
@@ -1480,21 +1550,43 @@ const EDGE = {
     });
     for (const e of gateEnds(runs)) pier(p, e[0], e[1], L.face, 0.55, 1.5, K.white, C("#d9b45e"));
   },
-  // Weathered post-and-rail round the yard.
+  // A mossy whinstone dyke round the dell, the tail race let out under it through a little arched culvert,
+  // and red sandstone piers at the gate, one with the smith's board hung from it.
   smithy(p, st, L, seed) {
-    const wood = C("#8c765c"), runs = edgeRuns(st, L, 0.8, 1.1);
-    for (const run of runs) {
-      stretches(run, 3, (x, z, y, yaw, len) => {
-        p.frame(x, y - 0.05, z, yaw, 1, x);
-        for (const ry of [0.45, 0.88]) p.add(BOX, 0, ry, 0, 0.07, 0.12, len + 0.12, shade(wood, ry > 0.6 ? 1.04 : 0.96));
-      });
-      for (let i = 0; i < run.length; i += 3) {
-        const [x, z, , , h] = run[i];
-        p.frame(x, h - 0.1, z, (i * 0.7) % 1, 1, x);
-        p.add(BOX, 0, 0.55, 0, 0.15, 1.15, 0.15, shade(wood, 0.9));
-        p.solid(0, 0, 0.12);
+    const whin = C("#6d706a"), moss = C("#6f8a46"), red = C("#a5583f");
+    const runs = edgeRuns(st, L, 0.6, 1.1, (lx, lz) => lz > 8 && Math.abs(lx + 8.3) < 0.75);
+    for (const run of runs) stretches(run, 1, (x, z, y, yaw, len, i) => {
+      const hh = hash3(i, seed, 47) & 255;
+      p.frame(x, y - 0.1, z, yaw, 1, i);
+      p.add(BOX, 0, 0.42, 0, 0.5, 0.84, len + 0.03, shade(whin, 0.9 + (hh / 255) * 0.16), STONE);
+      if (hh % 3 === 0) p.add(BOX, 0.04, 0.26 + (hh % 5) * 0.09, ((hh % 7) / 7 - 0.5) * len * 0.6, 0.56, 0.2, 0.3, shade(whin, 1.1), STONE);
+      p.add(BOX, 0, 0.91, 0, 0.42, 0.14, len + 0.03, shade(whin, 0.84), STONE, 0, 0, 0, 0, ((hh % 5) - 2) * 0.03);
+      if (hh < 64) p.add(LUMP, 0, 0.96, ((hh % 9) / 9 - 0.5) * len * 0.5, 0.36, 0.06, 0.44, shade(moss, 0.88 + (hh % 5) * 0.04), LEAF);
+      p.block(0, 0, 0.3, len / 2 + 0.02);
+    });
+    {
+      const [cx, cz] = L.at(-8.3, 12.0);
+      p.frame(cx, ground(cx, cz) - 0.12, cz, L.face, 1, 9);
+      for (const s of [-1, 1]) {
+        p.add(BOX, s * 1.0, 0.5, 0, 0.6, 1.0, 0.5, whin, STONE);
+        p.add(BOX, s * 0.6, 0.55, 0, 0.3, 0.3, 0.5, whin, STONE);
       }
-      stretches(run, 1, (x, z, y, yaw, len) => { p.frame(x, y, z, yaw, 1, x); p.block(0, 0, 0.1, len / 2 + 0.02); });
+      p.add(BOX, 0, 0.8, 0, 1.4, 0.28, 0.5, whin, STONE);
+      p.add(BOX, 0, 1.0, 0, 2.6, 0.14, 0.56, shade(whin, 0.84), STONE);
+      for (let k = 0; k < 7; k++) { const a = (k / 6) * PI; p.add(BOX, Math.cos(a) * 0.62, 0.12 + Math.sin(a) * 0.56, 0, 0.2, 0.14, 0.54, k === 3 ? shade(red, 1.1) : red, STONE, 0, 0, 0, 0, a - HALF); }
+      for (const s of [-1, 1]) p.block(s * 1.0, 0, 0.32, 0.3);
+    }
+    const ends = gateEnds(runs);
+    for (const e of ends) pier(p, e[0], e[1], L.face, 0.55, 1.25, red);
+    if (ends.length) {
+      const e = ends[0], out = e[2] < 0 ? -1 : 1;
+      p.frame(e[0], ground(e[0], e[1]) - 0.1, e[1], L.face, 1, 5);
+      p.seg(0, 1.3, 0, 0, 1.95, 0, 0.05, K.iron);
+      p.seg(0, 1.9, 0, out * 0.75, 1.9, 0, 0.04, K.iron);
+      p.seg(0, 1.62, 0, out * 0.42, 1.9, 0, 0.025, K.iron);
+      for (const x of [0.3, 0.66]) p.seg(out * x, 1.9, 0, out * x, 1.76, 0, 0.012, K.iron);
+      p.add(BOX, out * 0.48, 1.6, 0, 0.5, 0.34, 0.04, K.oak);
+      p.add(TORUS, out * 0.48, 1.6, 0.03, 0.2, 0.22, 0.4, K.iron);
     }
   },
   // Black iron railings along the café's terrace, open at the back onto the wharf.
@@ -1710,7 +1802,7 @@ const faceOf = st => Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)));
 const SPOTS = {
   observatory: { house: [0, -3.5], agents: [[3.2, 1.6, HALF + 0.35], [-3.4, 2.2, 0.2], [-5.6, 0.6, 0.5]] },
   manor: { house: [0, -3.4], mirror: true, agents: [[-2.0, -4.0, 0], [4.95, -3.4, -HALF], [-3.75, -5.7, HALF - 0.35, "wing"]] },
-  smithy: { house: [0, -3], agents: [[-3.6, 2.0, 0.25], [2.1, 1.55, 0], [4.6, 4.6, -0.4]] },
+  smithy: { house: [-2.5, -7.5], agents: [[6.0, -1.2, -HALF + 0.35], [-5.1, -6.3, 0], [-6.6, 2.5, -1.0]] },
   tearoom: { house: [0, -3.2], mirror: true, agents: [[-3.0, -2.7, 0, "chair"], [6.4, 4.7, 0], [1.7, -5.25, 0]] },
   press: { house: [0, -3.4], agents: [[3.4, -4.95, 0.15, "wing"], [0.3, -5.15, 0], [3.6, 2.6, -0.4]] },
   lighthouse: { house: [-3.5, -1.5], agents: [[2.6, 2.78, PI - 0.45], [5.6, -0.4, -0.35, "bench"], [5.2, 3.4, 0]] },
@@ -1855,6 +1947,20 @@ function heather(p, x, z, seed) {
     const a = k * 2.4 + seed, r = 0.12 + (k % 3) * 0.2;
     p.add(LUMP, Math.cos(a) * r, 0.14, Math.sin(a) * r, 0.3, 0.2, 0.27, HEATHER[(k + seed) % 3], LEAF, 0.2);
   }
+}
+// A cart wheel in its own plane (local xy): elm felloes shod with an iron tyre, a dozen spokes into the hub.
+function cartWheel(p, lx, ly, lz, d, yaw = 0, pitch = 0, roll = 0) {
+  const r = d / 2, n = 14, dA = TAU / n, wood = C("#9a7650"), len = 2 * r * Math.sin(dA / 2) + 0.01;
+  p.push(lx, ly, lz, yaw, pitch, roll);
+  for (let k = 0; k < n; k++) {
+    const th = k * dA + dA / 2, c = Math.cos(th), sn = Math.sin(th);
+    p.add(BOX, (r - 0.075) * c, (r - 0.075) * sn, 0, len, 0.11, 0.09, k % 2 ? wood : shade(wood, 0.92), MATTE, 0, 0, 0, 0, th - HALF);
+    p.add(BOX, (r - 0.005) * c, (r - 0.005) * sn, 0, len + 0.01, 0.025, 0.1, K.iron, MATTE, 0, 0, 0, 0, th - HALF);
+  }
+  for (let k = 0; k < 12; k++) { const th = (k * TAU) / 12; p.seg(Math.cos(th) * 0.07, Math.sin(th) * 0.07, 0, Math.cos(th) * (r - 0.11), Math.sin(th) * (r - 0.11), 0, 0.04, wood); }
+  p.seg(0, 0, -0.13, 0, 0, 0.13, 0.17, shade(wood, 0.85));
+  for (const z of [-0.14, 0.11]) p.seg(0, 0, z, 0, 0, z + 0.03, 0.18, K.iron);
+  p.pop();
 }
 function anvil(p, x, z, yaw) {
   p.frame(x, ground(x, z), z, yaw);
@@ -3350,40 +3456,247 @@ const BUILD = {
     signalMast(p, ...L.at(-7.5, 3.5), f);
     return h;
   },
+  // The smithy in its wooded dell: a long whinstone forge and wheelwright's shop, its machines driven off a
+  // line shaft by the overshot wheel on the gable, the fire kept in at the far end under one great stack.
   smithy(p, st, L, f) {
-    const timber = C("#a0583a");
-    const h = house(p, ...L.house, f, 0.2, { len: 7, depth: 4.6, wall: 3, rise: 1.6, walls: timber, roof: C("#7a8478"), roofMat: MATTE, chimneys: [],
-      door: null, doorX: -0.6, doorW: 2.4, windows: [2.5], winW: 0.8, flowers: false });
-    for (let x = -3.25; x <= 3.26; x += 0.5) p.add(BOX, x, 1.5, h.front + 0.012, 0.05, 2.98, 0.04, shade(timber, 0.84));
-    p.add(BOX, -0.6, 1.15, h.front + 0.02, 2.2, 2.3, 0.1, C("#2b211b"));
-    p.add(BOX, -0.6, 2.36, h.front + 0.06, 2.5, 0.14, 0.14, shade(timber, 0.7));
-    for (const sx of [-1, 1]) p.add(BOX, -0.6 + sx * 1.68, 1.15, h.front + 0.1, 1.08, 2.28, 0.08, C("#8a4a30"));
-    p.glow(-0.6, 2.62, h.front + 0.4, 1.0, K.warm, 0.6);
-    place(p, L, 2.1, 2.3, 0, 4);
-    p.add(BOX, 0, 0.84, 0, 2.3, 0.08, 0.75, K.plank);
-    for (const sx of [-0.85, 0.85]) {
-      p.seg(sx, 0.8, 0, sx, 0, 0.32, 0.07, K.wood); p.seg(sx, 0.8, 0, sx, 0, -0.32, 0.07, K.wood);
-      p.add(BOX, sx, 0.3, 0, 0.06, 0.06, 0.5, K.wood);
+    const brick = C("#a5583f"), soot = C("#2a2624"), green = C("#4c5a52"), belt = C("#5a3a28"), steel = C("#c9c6c0"), oak = C("#8a6a48"), tar = C("#2e2b29");
+    const h = lakeland(p, ...L.house, f, {
+      hw: 5.0, hd: 2.6, walls: C("#62665f"), roof: C("#4a504e"), slab: C("#5a5f5b"), inner: C("#d6d0c3"), quoin: brick, margin: brick,
+      door: C("#26292a"), dx: 1.4, dw: 1.5, dh: 1.9, rise: 0.3, porch: "arch", front: [[-1.6, 1.1, 1.0, 2.0], [-3.7, 1.1, 1.0, 2.0]],
+      floor: "flag", ivy: false, northLight: false, stacks: "forge", vent: true,
+    });
+    const [hx, hz] = L.house, I = (ph = 0) => p.frame(hx, h.y, hz, f, 1, ph);
+    // The hearth on the far gable: a brick bed with the fire on it, a hood gathering the smoke into the stack.
+    I(1);
+    p.add(BOX, 4.35, 0.36, -0.3, 0.88, 0.72, 1.7, brick, STONE);
+    p.add(BOX, 4.3, 0.73, -0.3, 0.8, 0.03, 1.5, soot, STONE);
+    for (let k = 0; k < 7; k++) { const a = k * 0.9; p.add(LUMP, 4.25 + Math.cos(a) * 0.3, 0.76, -0.3 + Math.sin(a) * 0.5, 0.2, 0.08, 0.2, K.dark, STONE); }
+    p.add(LUMP, 4.22, 0.77, -0.3, 0.4, 0.1, 0.5, K.coal, GLOW, 0, 1);
+    p.add(LUMP, 4.22, 0.82, -0.28, 0.2, 0.06, 0.26, K.ember, GLOW, 0, 1);
+    p.add(BOX, 4.45, 2.05, -0.3, 0.68, 0.32, 1.75, brick, STONE);
+    p.add(BOX, 4.1, 1.88, -0.3, 0.06, 0.06, 1.75, K.iron);
+    p.add(BOX, 4.55, 2.45, -0.3, 0.48, 0.5, 1.2, brick, STONE);
+    for (let k = 0; k < 4; k++) p.seg(4.3, 0.02, 0.66 + k * 0.09, 4.68, 1.0, 0.63 + k * 0.09, 0.03, K.iron);
+    p.glow(3.95, 1.0, -0.3, 2.4, K.coal, 0.85);
+    p.lamp(3.6, -0.3, 5.5, 0.8);
+    p.block(4.35, -0.3, 0.46, 0.86);
+    // The great bellows, worked from a rocking lever, its nozzle let into the side of the hearth.
+    p.push(3.25, 0, -1.75, 0.69);
+    for (const sx of [-0.38, 0.38]) p.add(BOX, sx, 0.36, -0.15, 0.08, 0.72, 0.08, K.oak);
+    p.add(BOX, 0, 0.72, 0, 0.72, 0.05, 1.1, K.oak);
+    p.add(LUMP, 0, 0.84, -0.06, 0.66, 0.2, 0.96, belt);
+    p.add(BOX, 0, 0.97, 0, 0.72, 0.05, 1.1, K.oak, MATTE, 0, 0, 0, 0.08);
+    p.seg(0, 0.82, 0.5, 0, 0.8, 0.95, 0.1, K.brass);
+    p.seg(0, 0, -0.42, 0, 1.75, -0.42, 0.09, K.oak);
+    p.seg(0, 1.62, -0.62, 0, 1.84, 0.42, 0.07, K.oak);
+    p.seg(0, 1.62, -0.62, 0, 1.45, -0.72, 0.05, K.iron);
+    p.seg(0, 1.82, 0.3, 0, 0.99, 0.3, 0.02, K.iron);
+    p.pop();
+    p.seg(3.88, 0.8, -1.0, 4.02, 0.74, -0.78, 0.08, K.iron);
+    p.block(3.25, -1.75, 0.42, 0.62, 0.69);
+    // Quench trough and a second anvil by the fire; tongs and shoes on the back wall.
+    p.add(BOX, 3.4, 0.3, 1.7, 1.1, 0.6, 0.55, C("#7d7f79"), STONE);
+    p.add(BOX, 3.4, 0.585, 1.7, 0.95, 0.02, 0.4, C("#3d4f57"));
+    p.seg(3.0, 0.62, 1.6, 3.75, 0.64, 1.78, 0.03, K.iron);
+    p.block(3.4, 1.7, 0.57, 0.3);
+    p.add(BOX, 1.8, 1.55, -2.33, 2.0, 0.06, 0.05, K.oak);
+    for (let k = 0; k < 6; k++) {
+      const x = 0.95 + k * 0.3;
+      p.seg(x, 1.55, -2.3, x - 0.04, 0.85, -2.27, 0.03, K.iron);
+      p.seg(x + 0.05, 1.55, -2.3, x + 0.09, 0.85, -2.27, 0.03, K.iron);
     }
-    p.add(BOX, -0.05, 0.915, 0, 1.9, 0.07, 0.72, DOORS[0], MATTE, 0, 0, 0.04);
-    for (const sx of [-0.45, 0.45]) p.add(BOX, sx - 0.05, 0.952, 0, 0.72, 0.02, 0.5, shade(DOORS[0], 0.88), MATTE, 0, 0, 0.04);
-    p.add(BALL, 0.78, 0.97, 0.26, 0.04, 0.03, 0.04, C("#c9a46a"));
-    p.add(BOX, 0.42, 1.0, 0.08, 0.3, 0.08, 0.1, K.oak, MATTE, 0, 0, 0.5);
-    p.add(BALL, 0.36, 1.06, 0.05, 0.04, 0.05, 0.04, C("#5b3a28"));
-    p.block(0, 0, 1.15, 0.38);
-    for (let k = 0; k < 9; k++) { const a = k * 2.2, r = 0.5 + (k % 4) * 0.3; p.add(BALL, Math.cos(a) * r * 1.3, 0.03, Math.sin(a) * r * 0.6 + 0.5, 0.09, 0.035, 0.06, C("#ead39e"), PUFF); }
-    place(p, L, -5.1, -2.6, 0, 5);
+    for (let k = 0; k < 8; k++) p.add(TORUS, 0.9 + k * 0.24, 1.95, -2.34, 0.16, 0.18, 0.3, K.iron);
+    anvil(p, ...h.at(2.75, -0.2), f + HALF);
+    // The machine shop: lathe and drill under a line shaft, driven by belt from the pit wheel off the water.
+    I(2);
+    for (const x of [-4.0, -2.0]) p.add(BOX, x, 0.45, -1.9, 0.12, 0.9, 0.5, K.iron);
+    p.add(BOX, -3.0, 0.95, -1.9, 2.2, 0.12, 0.28, shade(K.iron, 1.25));
+    p.add(BOX, -3.82, 1.16, -1.9, 0.36, 0.3, 0.3, green);
+    p.seg(-4.06, 1.24, -1.9, -4.0, 1.24, -1.9, 0.34, K.iron);
+    p.seg(-4.16, 1.24, -1.9, -4.06, 1.24, -1.9, 0.26, K.iron);
+    p.add(BOX, -2.3, 1.12, -1.9, 0.22, 0.24, 0.24, green);
+    p.seg(-3.64, 1.2, -1.9, -2.42, 1.2, -1.9, 0.13, K.brass);
+    p.add(BOX, -3.0, 1.07, -1.76, 0.1, 0.12, 0.14, K.iron);
+    p.block(-3.0, -1.9, 1.15, 0.3);
+    p.add(BOX, -0.2, 0.05, -1.95, 0.5, 0.1, 0.5, K.iron);
+    p.seg(-0.2, 0.1, -2.12, -0.2, 2.0, -2.12, 0.11, K.iron);
+    p.add(BOX, -0.2, 0.85, -1.85, 0.42, 0.05, 0.42, green);
+    p.add(BOX, -0.2, 1.65, -1.97, 0.3, 0.3, 0.42, green);
+    p.seg(-0.2, 1.5, -1.8, -0.2, 1.08, -1.8, 0.04, steel);
+    p.add(TORUS, -0.03, 1.6, -1.85, 0.26, 0.26, 0.3, K.iron, MATTE, 0, 0, HALF);
+    p.seg(-0.2, 1.82, -1.97, -0.2, 1.9, -1.97, 0.3, K.iron);
+    p.block(-0.2, -1.95, 0.3, 0.3);
+    p.seg(-4.7, 2.45, -1.5, 1.9, 2.45, -1.5, 0.07, K.iron);
+    for (const x of [-3.6, -1.6, 0.6]) { p.seg(x, 2.45, -1.5, x, 2.72, -1.5, 0.05, K.iron); p.add(BOX, x, 2.45, -1.5, 0.1, 0.14, 0.14, green); }
+    for (const [x, d] of [[-4.3, 0.36], [-4.1, 0.42], [-0.2, 0.36]]) p.seg(x - 0.05, 2.45, -1.5, x + 0.05, 2.45, -1.5, d, K.oak);
+    p.seg(-4.1, 1.42, -1.9, -4.1, 2.66, -1.5, 0.05, belt);
+    p.seg(-4.1, 1.06, -1.9, -4.1, 2.24, -1.5, 0.05, belt);
+    p.seg(-0.2, 2.02, -2.0, -0.2, 2.66, -1.5, 0.05, belt);
+    p.seg(-0.2, 1.86, -1.84, -0.2, 2.26, -1.5, 0.05, belt);
+    // The pit wheel, cogged in oak, on the end of the axle that comes through the gable from the water.
+    p.add(BOX, -4.45, 0.004, 0.5, 0.36, 0.008, 1.25, K.ink);
+    p.seg(-4.79, 0.77, 0.5, -4.15, 0.77, 0.5, 0.16, K.iron);
+    p.add(TORUS, -4.45, 0.77, 0.5, 1.0, 1.0, 0.9, K.oak, MATTE, 0, 0, HALF);
+    for (let k = 0; k < 4; k++) p.add(BOX, -4.45, 0.77, 0.5, 0.07, 0.9, 0.07, K.oak, MATTE, 0, 0, 0, (k * PI) / 4);
+    for (let k = 0; k < 20; k++) { const a = (k * TAU) / 20; p.add(BOX, -4.45, 0.77 + Math.cos(a) * 0.6, 0.5 + Math.sin(a) * 0.6, 0.1, 0.1, 0.07, shade(K.oak, 1.15), MATTE, 0, 0, 0, a); }
+    p.seg(-4.33, 0.77, 0.5, -4.25, 0.77, 0.5, 0.36, K.oak);
+    p.seg(-4.3, 0.95, 0.5, -4.3, 2.63, -1.5, 0.05, belt);
+    p.seg(-4.3, 0.59, 0.5, -4.3, 2.27, -1.5, 0.05, belt);
+    p.block(-4.45, 0.5, 0.25, 0.56);
+    // Tools on a board over the lathe.
+    p.add(BOX, -3.0, 1.78, -2.37, 1.8, 0.62, 0.025, oak);
+    for (let k = 0; k < 9; k++) {
+      const x = -3.75 + k * 0.19, l = 0.22 + ((k * 7) % 5) * 0.05;
+      p.add(BOX, x, 1.82 - (0.27 - l / 2), -2.35, 0.03, l, 0.02, k % 3 ? K.iron : K.oak);
+      if (k % 3 === 0) p.add(BOX, x, 1.82 + l / 2 - 0.27 + 0.02, -2.35, 0.12, 0.05, 0.025, K.iron);
+    }
+    // The fitter's bench under the window: brass wheels being cut, an orrery half assembled, drawings, a vice.
+    I(3);
+    p.add(BOX, -2.6, 0.86, 1.95, 4.0, 0.07, 0.75, K.plank);
+    for (const x of [-4.5, -0.7]) for (const z of [1.65, 2.25]) p.add(BOX, x, 0.41, z, 0.08, 0.82, 0.08, K.oak);
+    p.add(BOX, -2.6, 0.2, 1.95, 3.9, 0.05, 0.6, K.oak);
+    for (let k = 0; k < 5; k++) p.add(CYL, -4.2 + k * 0.55, 0.225, 1.95 + ((k * 3) % 4 - 1.5) * 0.08, 0.3, 0.16, 0.3, k % 2 ? K.wood : shade(K.iron, 1.2));
+    for (const [x, z, d] of [[-4.25, 1.8, 0.3], [-3.92, 2.1, 0.2], [-3.98, 1.72, 0.14], [-4.42, 2.15, 0.12]]) {
+      p.add(CYL, x, 0.895, z, d, 0.02, d, K.brass);
+      for (let k = 0; k < 12; k++) { const a = (k * TAU) / 12; p.add(BOX, x + Math.cos(a) * d * 0.52, 0.905, z + Math.sin(a) * d * 0.52, 0.02, 0.018, 0.02, K.brass, MATTE, 0, 0, -a); }
+    }
+    p.add(CYL, -1.55, 0.895, 2.0, 0.26, 0.05, 0.26, K.brass);
+    p.seg(-1.55, 0.94, 2.0, -1.55, 1.2, 2.0, 0.025, K.brass);
+    p.add(BALL, -1.55, 1.22, 2.0, 0.1, 0.1, 0.1, K.gold, MATTE, 0, 0.4);
+    for (const [r, a, y, col] of [[0.16, 0.8, 1.16, C("#3f6e9e")], [0.26, 2.6, 1.12, K.red], [0.36, 4.4, 1.08, C("#d9b45e")]]) {
+      p.add(BOX, -1.55 + (Math.sin(a) * r) / 2, y, 2.0 + (Math.cos(a) * r) / 2, 0.012, 0.012, r, K.brass, MATTE, 0, 0, a);
+      p.add(BALL, -1.55 + Math.sin(a) * r, y + 0.02, 2.0 + Math.cos(a) * r, 0.05, 0.05, 0.05, col);
+    }
+    p.add(BOX, -3.3, 0.9, 1.95, 0.66, 0.004, 0.5, C("#3c5f8f"), MATTE, 0, 0, 0.06);
+    for (let k = 0; k < 4; k++) p.add(BOX, -3.3 + (k - 1.5) * 0.13, 0.903, 1.95 + ((k * 5) % 3 - 1) * 0.08, 0.1 + (k % 2) * 0.08, 0.002, 0.008, K.paper, MATTE, 0, 0, 0.06);
+    p.seg(-2.2, 0.93, 2.22, -1.9, 0.93, 2.25, 0.06, C("#3c5f8f"));
+    p.add(BOX, -2.6, 0.915, 1.95, 0.2, 0.04, 0.72, C("#c9a77a"));
+    for (let k = 0; k < 4; k++) p.add(TORUS, -2.45 + (k % 2) * 0.32, 0.925, 1.7 + k * 0.16, 0.07, 0.07, 0.4, C("#e8cf9e"), MATTE, 0, 0, k, HALF);
+    p.add(BOX, -0.8, 0.95, 1.7, 0.1, 0.12, 0.22, K.iron);
+    p.add(BOX, -0.8, 0.95, 1.6, 0.18, 0.1, 0.06, K.iron);
+    p.seg(-0.8, 0.95, 1.52, -0.8, 0.95, 1.4, 0.03, K.iron);
+    p.seg(-0.88, 0.95, 1.42, -0.72, 0.95, 1.42, 0.02, K.iron);
+    for (let k = 0; k < 7; k++) p.add(BALL, -2.9 + ((k * 7) % 5) * 0.15, 0.02, 1.35 + ((k * 3) % 4) * 0.07, 0.08, 0.03, 0.05, C("#e8cf9e"), PUFF);
+    p.block(-2.6, 1.95, 2.0, 0.4);
+    p.seg(-2.6, 2.7, 1.95, -2.6, 2.2, 1.95, 0.012, K.dark);
+    p.add(CONE, -2.6, 2.05, 1.95, 0.38, 0.2, 0.38, green);
+    p.add(CYL, -2.6, 2.045, 1.95, 0.32, 0.01, 0.32, K.cream);
+    p.add(BALL, -2.6, 2.02, 1.95, 0.05, 0.05, 0.05, K.warm, GLOW, 0, 1);
+    p.glow(-2.6, 1.92, 1.95, 0.9, K.warm, 0.6);
+    p.lamp(-2.6, 1.6, 4.2, 0.5);
+    // The wheel on the gable: its pit and coping, and the timber launder bringing the lade over from the bank.
+    const [wx, wz] = L.at(-8.3, -7.0), gy = ground(wx, wz);
+    p.frame(wx, 0, wz, f).wheel(0, gy + 0.85, 0, 1.55, 0.66);
+    const cope = C("#7f817b");
+    place(p, L, -8.3, -7.0, 0, 6);
+    p.add(BOX, -0.55, 0.1, 0, 0.26, 0.28, 3.7, cope, STONE);
+    for (const s of [-1, 1]) p.add(BOX, 0.08, 0.1, s * 1.82, 1.0, 0.28, 0.26, cope, STONE);
+    p.block(0, 0, 0.62, 1.95);
+    const lb = gy + 2.45;
+    for (let k = 0; k < 5; k++) {
+      const lz = -7.9 - k * 2.0, [tx, tz] = L.at(-8.3, lz);
+      p.frame(tx, 0, tz, f, 1, k);
+      for (const s of [-1, 1]) {
+        const ly = ground(...L.at(-8.3 + s * 0.55, lz)) - 0.05;
+        if (ly < lb - 0.2) p.seg(s * 0.55, ly, 0, s * 0.2, lb, 0, 0.1, K.oak);
+      }
+      if (lb - ground(tx, tz) > 0.8) p.add(BOX, 0, lb - 0.35, 0, 1.0, 0.07, 0.07, K.oak);
+    }
+    const [l0x, l0z] = L.at(-8.3, -11.4);
+    p.frame(l0x, 0, l0z, f, 1, 2);
+    p.add(BOX, 0, lb + 0.02, 0, 0.62, 0.05, 8.8, K.oak);
+    for (const s of [-1, 1]) p.add(BOX, s * 0.29, lb + 0.17, 0, 0.05, 0.3, 8.8, shade(K.oak, 0.9));
+    p.add(BOX, 0, lb + 0.23, 0, 0.52, 0.02, 8.8, C("#9dc3d6"), MATTE, 0, 0.15);
+    for (let k = 0; k < 9; k++) for (const s of [-1, 1]) p.add(BOX, s * 0.33, lb + 0.17, -4.2 + k * 1.05, 0.04, 0.36, 0.06, K.iron);
+    const [sx0, sz0] = L.at(-8.3, -16.2), sy = ground(sx0, sz0);
+    p.frame(sx0, sy - 0.2, sz0, f, 1, 4);
+    p.add(BOX, 0, Math.max(lb - sy + 0.2, 0.5) / 2, 0, 1.3, Math.max(lb - sy + 0.2, 0.5) + 0.3, 1.0, C("#6d706a"), STONE);
+    p.add(BOX, 0, Math.max(lb - sy + 0.2, 0.5) + 0.36, 0.1, 0.5, 0.5, 0.06, K.oak);
+    p.seg(0, Math.max(lb - sy + 0.2, 0.5) + 0.6, 0.1, 0, Math.max(lb - sy + 0.2, 0.5) + 1.0, 0.1, 0.04, K.iron);
+    p.add(TORUS, 0, Math.max(lb - sy + 0.2, 0.5) + 1.02, 0.1, 0.24, 0.24, 0.3, K.iron);
+    p.solid(0, 0, 0.7);
+    // The open forge under a tarred lean-to, the smith at the anvil before it.
+    forge(p, ...L.at(7.8, -1.5), f - HALF);
+    anvil(p, ...ahead(L, 0, 0.78), facing(L, 0));
+    place(p, L, 8.85, -1.5, 0, 7);
+    for (const z of [-1.8, 1.8]) p.add(BOX, -0.8, 1.2, z, 0.14, 2.4, 0.14, tar);
+    p.add(BOX, 0.85, 1.4, 0, 0.08, 2.8, 3.9, tar);
+    for (let k = 0; k < 13; k++) p.add(BOX, 0.8, 1.4, -1.8 + k * 0.3, 0.02, 2.75, 0.025, shade(tar, 0.6));
+    p.add(BOX, 0.05, 2.62, 0, 2.05, 0.07, 4.1, C("#4a504e"), STONE, 0, 0, 0, 0, 0.25);
+    p.add(BOX, -0.8, 2.36, 0, 0.12, 0.12, 3.9, tar);
+    for (let k = 0; k < 7; k++) p.seg(0.55 - (k % 2) * 0.05, 0, -1.6 + k * 0.1, 0.78, 1.9 + (k % 3) * 0.12, -1.6 + k * 0.1, 0.04, k % 3 ? K.iron : shade(K.iron, 1.4));
+    p.block(0.85, 0, 0.08, 1.95);
+    for (const z of [-1.8, 1.8]) p.solid(-0.8, z, 0.12);
+    // A grindstone in its trough, and a pony tied up waiting on her shoes.
+    place(p, L, 5.2, -4.2, 0.3, 11);
+    p.add(BOX, 0, 0.32, 0, 0.42, 0.28, 0.95, K.oak);
+    for (const sz of [-0.38, 0.38]) for (const sx of [-0.16, 0.16]) p.add(BOX, sx, 0.15, sz, 0.07, 0.3, 0.07, K.oak);
+    p.seg(-0.08, 0.82, 0, 0.08, 0.82, 0, 0.86, C("#b8ad98"), STONE);
+    p.seg(-0.4, 0.82, 0, 0.4, 0.82, 0, 0.05, K.iron);
+    p.seg(0.4, 0.82, 0, 0.4, 0.6, 0.12, 0.04, K.iron);
+    p.seg(0.4, 0.6, 0.12, 0.55, 0.6, 0.12, 0.04, K.oak);
+    p.solid(0, 0, 0.5);
+    {
+      const [px, pz] = L.at(3.8, 1.8);
+      pony(p, px, ground(px, pz), pz, f - HALF - 0.4, { v: 0.4 });
+      place(p, L, 3.8, 1.8, 0, 12).solid(0, 0, 0.7);
+      place(p, L, 2.4, 1.6, 0, 13);
+      p.add(BOX, 0, 0.6, 0, 0.16, 1.2, 0.16, K.oak);
+      p.add(TORUS, 0, 1.0, 0.1, 0.12, 0.12, 0.3, K.iron);
+      p.seg(0.05, 1.0, 0.06, 0.5, 1.12, -0.12, 0.02, K.rope);
+      p.solid(0, 0, 0.14);
+    }
+    // The wheelwright's corner: the iron tyring plate, a wheel laid out on it, a cart half built, wheels by the wall.
+    place(p, L, -3.2, 6.6, 0.2, 14);
+    cartWheel(p, 0, 0.09, 0, 1.3, 0, HALF);
+    for (let k = 0; k < 3; k++) p.add(BOX, 1.55 + k * 0.1, 0.03, -0.3 + k * 0.25, 0.08, 0.06, 0.9, C("#9a7650"), MATTE, 0, 0, 0.4 + k * 0.3);
+    p.solid(0, 0, 0.7);
+    place(p, L, -4.6, 9.4, PI - 0.5, 15);
+    for (const s of [-1, 1]) {
+      p.add(BOX, s * 0.55, 0.78, 0, 0.1, 0.12, 2.0, oak);
+      p.seg(s * 0.42, 0.75, 0.95, s * 0.32, 0.08, 2.9, 0.08, oak);
+    }
+    for (let k = 0; k < 4; k++) p.add(BOX, 0, 0.75, -0.85 + k * 0.56, 1.1, 0.08, 0.1, shade(oak, 0.92));
+    for (let k = 0; k < 3; k++) p.add(BOX, 0, 0.86, -0.85 + k * 0.32, 1.12, 0.03, 0.28, shade(K.plank, 0.94 + k * 0.04));
+    p.seg(-0.75, 0.62, 0, 0.75, 0.62, 0, 0.09, K.iron);
+    cartWheel(p, 0.68, 0.62, 0, 1.24, HALF);
+    p.add(BOX, -0.62, 0.3, 0, 0.36, 0.6, 0.34, C("#7a7c76"), STONE);
+    p.block(0, 0.5, 0.75, 1.6);
+    // Finished wheels leaning on the front wall, and cord stacked for the forge.
+    const lw = (x, d, r) => {
+      const [wx2, wz2] = h.at(x, h.front + 0.16);
+      p.frame(wx2, ground(wx2, wz2), wz2, f, 1, 21);
+      cartWheel(p, 0, d / 2 - 0.02, 0, d, 0, -0.15, r);
+      p.solid(0, 0.1, 0.5);
+    };
+    lw(3.0, 1.3, 0.02);
+    lw(3.75, 1.2, -0.03);
+    place(p, L, -10.4, -2.0, HALF, 5);
     const logs = [[-0.4, 0.2], [0, 0.2], [0.4, 0.2], [-0.2, 0.54], [0.2, 0.54], [0, 0.88]];
     for (const [x, y] of logs) {
       p.add(CYL, x, y, -0.65, 0.4, 1.3, 0.4, C("#9a7048"), MATTE, 0, 0, 0, HALF);
       p.add(CYL, x, y, 0.64, 0.3, 0.02, 0.3, C("#e2c48e"), MATTE, 0, 0, 0, HALF);
     }
     p.block(0, 0, 0.7, 0.7);
-    anvil(p, ...ahead(L, 0, 0.78), facing(L, 0));
-    forge(p, ...L.at(-5.4, 1.2), f + 0.6);
-    place(p, L, 4.2, 6.0, 0, 9);
-    flowers(p, -1.2, 1.2, 0, 17);
-    flowers(p, -0.9, 0.9, 0.5, 23);
+    // A plank bridge over the tail race, and the race kept to its channel elsewhere.
+    place(p, L, -8.3, 4.0, 0, 16);
+    for (let k = 0; k < 4; k++) p.add(BOX, 0, 0.06, -0.36 + k * 0.24, 1.7, 0.06, 0.22, shade(K.plank, 0.85 + (k % 2) * 0.1));
+    for (const s of [-1, 1]) p.add(BOX, s * 0.75, 0.03, 0, 0.12, 0.08, 1.0, K.oak);
+    for (const [z0, z1] of [[-4.6, 3.4], [4.6, 11.6]]) { place(p, L, -8.3, (z0 + z1) / 2, 0, 17); p.block(0, 0, 0.45, (z1 - z0) / 2); }
+    // Mossy boulders and ferns at the back and the far side, where the wood comes down to the yard.
+    const Rr = rng(hash3(hx | 0, hz | 0, 77)), fern = C("#5f8a3e");
+    for (const [lx, lz, s] of [[-10.6, -11.6, 1.1], [-5.2, -12.0, 0.8], [5.4, -11.8, 1.2], [10.8, -9.2, 0.9], [11.0, -3.5, 1.0], [10.9, 4.8, 0.8], [8.4, -11.5, 0.7]]) {
+      const [rx, rz] = L.at(lx, lz);
+      rock(p, { x: rx, z: rz, s, yaw: Rr() * TAU, v: 0.3 + Rr() * 0.6 });
+      p.add(LUMP, 0, 0.55, 0, 0.7, 0.14, 0.6, C("#6f8a46"), LEAF);
+    }
+    for (let k = 0; k < 16; k++) {
+      const t = Rr(), lx = k < 8 ? -11 + t * 22 : 10.6 + Rr() * 0.8, lz = k < 8 ? -11.8 + Rr() * 0.9 : -11 + t * 20;
+      if (Math.abs(lx + 8.3) < 1.2) continue;
+      place(p, L, lx, lz, Rr() * TAU, 30 + k);
+      for (let j = 0; j < 5; j++) { const a = (j * TAU) / 5; p.add(LUMP, Math.sin(a) * 0.22, 0.18, Math.cos(a) * 0.22, 0.14, 0.12, 0.5, shade(fern, 0.9 + Rr() * 0.2), LEAF, 0.4, 0, a, -0.5); }
+    }
+    { const [x, z] = L.at(9.5, -10); tree(p, { x, z, s: 1.1, yaw: 0.3, v: 0.4 }); }
     return h;
   },
   // The coffee house by the canal: a timber-framed hall that is half café, half reading room.
@@ -5065,6 +5378,32 @@ export function boat(p, x, z, yaw, o = {}) {
   p.pop();
   return p;
 }
+// An overshot mill wheel turning on its axle (local x): oak shrouds and soles, buckets filling as they come over
+// the top and spilling on the way down, the tail water churning white where it dips into the pit `sink` below.
+export function millWheel(p, x, y, z, yaw, r, w, t, sink = 0.85) {
+  const a = t * 0.55, n = 16, dA = TAU / n, oak = C("#6a4e34"), wet = C("#43352a"), ri = r - 0.32;
+  p.frame(x, y, z, yaw, 1, 0);
+  p.seg(-w / 2 - 0.4, 0, 0, w / 2 + 0.7, 0, 0, 0.18, K.iron);
+  p.seg(-w / 2 - 0.06, 0, 0, w / 2 + 0.06, 0, 0, 0.44, wet);
+  for (let k = 0; k < n; k++) {
+    const th = a + k * dA, tm = th + dA / 2, c = Math.cos(tm), sn = Math.sin(tm);
+    for (const sx of [-1, 1]) p.add(BOX, sx * w / 2, (r - 0.16) * c, (r - 0.16) * sn, 0.07, 0.32, 2 * r * Math.sin(dA / 2) + 0.02, k % 2 ? oak : shade(oak, 0.88), MATTE, 0, 0, 0, tm);
+    p.add(BOX, 0, ri * c, ri * sn, w, 0.05, 2 * ri * Math.sin(dA / 2) + 0.02, wet, MATTE, 0, 0, 0, tm);
+    p.add(BOX, 0, (r - 0.17) * Math.cos(th), (r - 0.17) * Math.sin(th), w - 0.08, 0.34, 0.035, shade(oak, 0.8), MATTE, 0, 0, 0, th + 0.4);
+    if (k % 2 === 0) for (const sx of [-1, 1]) p.add(BOX, sx * (w / 2 - 0.02), (ri / 2) * Math.cos(th), (ri / 2) * Math.sin(th), 0.08, ri, 0.1, oak, MATTE, 0, 0, 0, th);
+  }
+  // The water: a sheet over the top, a scatter spilling from the buckets, foam at the foot.
+  const wc = C("#cfe6f2");
+  p.add(BOX, 0, r + 0.06, 0.12, w * 0.78, 0.05, 0.5, wc, MATTE, 0, 0.35, 0, 0.25);
+  for (let i = 0; i < 7; i++) {
+    const u = (t * 1.3 + i / 7) % 1, th = 0.5 + i * 0.32, rr = r - 0.05;
+    p.add(BALL, ((i % 3) - 1) * w * 0.3, rr * Math.cos(th) - u * u * 1.1, rr * Math.sin(th) + u * 0.12, 0.09 * (1 - u * 0.5), 0.14, 0.09, wc, MATTE, 0, 0.3);
+  }
+  for (let i = 0; i < 6; i++) {
+    const u = (t * 0.7 + i / 6) % 1, fz = -0.5 + i * 0.32 + u * 0.4;
+    p.add(BALL, ((i * 5) % 3 - 1) * w * 0.3, -sink + 0.03, fz, 0.32 * Math.sin(u * PI), 0.1 * Math.sin(u * PI), 0.3 * Math.sin(u * PI), K.white, PUFF);
+  }
+}
 // Chimney smoke: soft opaque puffs that the world lifts and grows.
 export function puff(p, x, y, z, s) {
   p.frame(x, y, z, 0, 1, 0).anchor(x, z, y - 2);
@@ -5122,7 +5461,7 @@ function coble(p, it) {
   p.seg(0.45, 0, 3.5, 0.45, 0.7, 3.5, 0.025, K.dark);
   p.add(BOX, 0.58, 0.6, 3.5, 0.24, 0.16, 0.02, K.red);
 }
-const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)) };
+const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)), birch: (p, it) => birch(p, it.x, it.z, it.s, it.v) };
 const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck"]);
 // Everything that stands still in a chunk, plus what the living world needs from it.
 export function buildStatic(chunk, items = chunkContent(chunk)) {

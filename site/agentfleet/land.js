@@ -247,6 +247,18 @@ export function outlineRay(st, dx, dz) {
   return a;
 }
 export const stationById = id => STATIONS.find(s => s.id === id);
+// The smithy lies down in a wooded dell: banks rise round its yard, highest behind, where the lade comes in.
+// Returns the bank's height and how far the moor gives way to woodland.
+let SMITHY = null;
+function dell(x, z) {
+  const st = SMITHY ??= stationById("smithy"), dx = x - st.x, dz = z - st.z;
+  if (dx * dx + dz * dz > 40 * 40) return [0, 0];
+  const [lx, lz] = toLocal(st, x, z), od = outlineDist(st, lx, lz);
+  const A = 0.6 + 2.3 * smoothstep(8, -12, lz) + 0.5 * smoothstep(0, 12, lx);
+  // The tail race cuts a gully through the near bank on its way out.
+  const gully = 1 - (1 - smoothstep(0.8, 2.2, Math.abs(lx + 8.3))) * smoothstep(9, 12.5, lz);
+  return [gully * A * smoothstep(0.3, 3.5, od) * (1 - smoothstep(9, 19, od)) * smoothstep(LANE_HALF + 3, LANE_HALF + 9, laneDist(x, z)), 1 - smoothstep(14, 24, od)];
+}
 function nearestStation(x, z) {
   let best = null, bd = Infinity;
   for (const st of STATIONS) {
@@ -339,6 +351,7 @@ function heightAt(x, z, W, S) {
   let h = landHeight(x, z) + coastLift(x, z, S);
   const [st, d] = nearestStation(x, z);
   if (d < 30) h = lerp(st.h, h, smoothstep(13, 26, d));
+  h += dell(x, z)[0];
   h = lerp(WATER_Y + 0.22 * smoothstep(-0.6, 0.6, W), h, smoothstep(0, 12, W));
   if (S >= 0) return h;
   if (S <= -CLIFF) return SEA_Y;
@@ -361,7 +374,7 @@ export function sample(x, z) {
   const F = riverF(x, z), gx = (riverF(x + 1, z) - riverF(x - 1, z)) / 2, gz = (riverF(x, z + 1) - riverF(x, z - 1)) / 2;
   const L = lochL(x, z), lx = (lochL(x + 1, z) - lochL(x - 1, z)) / 2, lz = (lochL(x, z + 1) - lochL(x, z - 1)) / 2;
   const w = water(x, z, F, gx, gz, L, lx, lz, sv, sh);
-  return { h: heightAt(x, z, w.W, w.S), W: Math.min(w.W, w.S), Wr: Math.abs(w.rs) - w.rw, Wl: w.wl, lane, sv, sh, yard: yardAt(x, z), high: Math.max(highMask(x, z), coastHeath(w.S)), sea: w.S };
+  return { h: heightAt(x, z, w.W, w.S), W: Math.min(w.W, w.S), Wr: Math.abs(w.rs) - w.rw, Wl: w.wl, lane, sv, sh, yard: yardAt(x, z), high: Math.max(highMask(x, z), coastHeath(w.S)) * (1 - dell(x, z)[1]), sea: w.S };
 }
 // The height of open water here: the sea or the inland level.
 export const waterY = (x, z) => (seaDist(x, z, laneDist(x, z)) < 0 ? SEA_Y : WATER_Y);
@@ -436,7 +449,7 @@ export function buildChunk(cx, cz) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = (j + 1) * M + (i + 1), o = (j * N + i) * VERT_FLOATS, x = ox + i, z = oz + j, w = info[k];
     const nx = H[k - 1] - H[k + 1], nz = H[k - M] - H[k + M], nl = Math.hypot(nx, 2, nz);
-    const high = Math.max(highMask(x, z), coastHeath(w.S)), yard = yardAt(x, z);
+    const high = Math.max(highMask(x, z), coastHeath(w.S)) * (1 - dell(x, z)[1]), yard = yardAt(x, z);
     verts[o] = i; verts[o + 1] = H[k]; verts[o + 2] = j;
     verts[o + 3] = nx / nl; verts[o + 4] = 2 / nl; verts[o + 5] = nz / nl;
     verts[o + 6] = clamp(w.rs, -60, 60); verts[o + 7] = clamp(w.sv, -60, 60); verts[o + 8] = clamp(w.sh, -60, 60); verts[o + 9] = high;
@@ -541,6 +554,19 @@ export function chunkContent(chunk) {
     return !!g && g.lane > lane && g.W > wet && g.yard < 0.01;
   };
   const inside = (x, z) => x >= ox && z >= oz && x < ox + CHUNK && z < oz + CHUNK;
+  // Birch and oak hang over the smithy's dell, thinning out on the near bank so the yard stays in view.
+  const sm = SMITHY ??= stationById("smithy");
+  if (Math.abs(ox + CHUNK / 2 - sm.x) < CHUNK / 2 + 34 && Math.abs(oz + CHUNK / 2 - sm.z) < CHUNK / 2 + 34) {
+    const rw = rng(hash3(cx + OFF, cz + OFF, 901));
+    for (let k = 0; k < 90; k++) {
+      const x = ox + rw() * CHUNK, z = oz + rw() * CHUNK, v = rw(), sc = rw();
+      const [lx, lz] = toLocal(sm, x, z), od = outlineDist(sm, lx, lz);
+      if (od < 1.4 || od > 12 + 9 * v || !ok(x, z, LANE_HALF + 2.5, 2.5)) continue;
+      if (lz > 0 && lx < 4 && od < 11 - 6 * smoothstep(-4, 8, lx)) continue;
+      if (Math.abs(lx + 8.2) < 1.6 && lz < -12) continue;
+      out.push({ k: v < 0.72 ? "birch" : "tree", x, z, s: v < 0.72 ? 0.85 + sc * 0.45 : 0.9 + sc * 0.4, yaw: sc * 6.28, v });
+    }
+  }
 
   for (let gz = 0; gz < 16; gz++) for (let gx = 0; gx < 16; gx++) {
     const x = ox + gx * 2 + r() * 2, z = oz + gz * 2 + r() * 2, roll = r(), v = r();

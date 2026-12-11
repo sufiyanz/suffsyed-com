@@ -314,16 +314,34 @@ vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
       g = mix(g, vec3(.94, .6, .73), dot2(w, to, .075, px) * (1. - rock * .5));
     }
   } else if (k == 3) {
-    // The smithy yard: rounded setts, black with soot by the forge, sawdust under the benches.
-    float j = bond(l, vec2(.36, .3), cell);
-    vec3 sett = mix(vec3(.56, .53, .5), vec3(.68, .61, .52), hashf(cell, 78u)) * (.88 + .14 * hashf(cell, 79u));
-    sett *= .92 + .1 * smoothstep(0., .1, j);
-    g = mix(sett, vec3(.38, .36, .32), joint(j, .025, px));
-    g = mix(g, vec3(.6, .57, .52) * (.92 + .1 * n1), smoothstep(.025, .07, px) * .5);
-    vec2 F = l - vec2(-5.6, 1.4);
-    g *= 1. - .5 * exp(-dot(F, F) / 7.) * (.7 + .3 * n1);
-    float dust = exp(-dot(l - vec2(4.6, -.6), l - vec2(4.6, -.6)) / 6.) + exp(-dot(l - vec2(2.8, 4.4), l - vec2(2.8, 4.4)) / 4.);
-    g = mix(g, vec3(.88, .74, .5) * (.94 + .1 * vnoise(w * 6., 80u)), smoothstep(.35, .7, dust * (.6 + .6 * vnoise(w * 2.3, 81u))));
+    // The smithy yard in its dell: dark whinstone setts with moss in the joints and creeping in from the edges,
+    // black with soot round the forge, sawdust by the wheelwright's corner and the log pile, the iron tyring plate,
+    // and the wheel pit churning white into the tail race that runs out under the wall.
+    float j = bond(l, vec2(.34, .28), cell);
+    vec3 sett = mix(vec3(.43, .44, .42), vec3(.54, .54, .5), hashf(cell, 78u)) * (.86 + .16 * hashf(cell, 79u));
+    sett *= .9 + .12 * smoothstep(0., .1, j);
+    float edgeMoss = smoothstep(6.5, 12., max(abs(l.x), max(l.y, -l.y - 1.)));
+    g = mix(sett, mix(vec3(.3, .3, .28), vec3(.37, .45, .26), smoothstep(.55, .85, vnoise(w * .6, 160u) + .35 * edgeMoss) * .8), joint(j, .022, px) * .85);
+    g = mix(g, vec3(.47, .47, .44) * (.92 + .1 * n1), smoothstep(.025, .07, px) * .5);
+    g = mix(g, vec3(.43, .52, .3) * (.86 + .2 * vnoise(w * 3., 161u)), smoothstep(.62, .9, vnoise(w * .9, 162u) * .7 + .55 * edgeMoss) * .75);
+    vec2 F = l - vec2(7.4, -1.4);
+    g *= 1. - .6 * exp(-dot(F, F) / 5.) * (.7 + .3 * n1);
+    vec2 D0 = l - vec2(-4.4, 8.4), D1 = l - vec2(-10.1, -1.6);
+    float dust = exp(-dot(D0, D0) / 5.) + .8 * exp(-dot(D1, D1) / 2.5);
+    g = mix(g, vec3(.84, .7, .48) * (.94 + .1 * vnoise(w * 6., 80u)), smoothstep(.35, .7, dust * (.6 + .6 * vnoise(w * 2.3, 81u))));
+    float tr = length(l - vec2(-3.2, 6.6));
+    g = mix(g, vec3(.31, .3, .29) * (.9 + .15 * vnoise(w * 4., 163u)), 1. - smoothstep(1.3 - px, 1.3 + px, tr));
+    g = mix(g, vec3(.2, .19, .18), max(1. - smoothstep(.035, .035 + px, abs(tr - 1.3)), 1. - smoothstep(.12 - px, .12 + px, tr)));
+    float pit = rbox(l - vec2(-8.3, -7.), vec2(.4, 1.7), .05);
+    float race = max(abs(l.x + 8.3) - .36, max(-5.4 - l.y, l.y - 12.6));
+    float ch = min(pit, race);
+    g = mix(g, vec3(.5, .5, .47) * (.9 + .1 * n1) * (.9 + .1 * hashf(floor(l * vec2(1., 2.2)), 164u)), 1. - smoothstep(.24 - px, .24 + px, ch));
+    float flow = vnoise(vec2(l.x * 4., l.y * .8 - uTime * 1.2), 165u);
+    vec3 wv = mix(vec3(.2, .3, .31), vec3(.33, .47, .5), flow);
+    float churn = step(pit, 0.) + .9 * exp(-(l.y + 5.) * (l.y + 5.) / 1.5);
+    wv = mix(wv, vec3(.9, .94, .93), smoothstep(.5, .8, vnoise(vec2(l.x * 5., l.y * 2. - uTime * 2.2), 166u) * (.55 + .6 * churn)));
+    wv = mix(wv, vec3(.78, .9, .93), smoothstep(.76, .92, flow) * .4 * (1. - uNight));
+    g = mix(g, wv, 1. - smoothstep(-px, px, ch));
   } else if (k == 4) {
     // The coffee house terrace: red brick laid in basketweave, a stone coping along the wharf.
     vec2 q = l / .5, c = floor(q), f = fract(q);
@@ -535,6 +553,29 @@ void main() {
   }
   vec3 moor = mix(vec3(.71, .67, .43), vec3(.63, .51, .6), smoothstep(.4, .68, vnoise(w * .07, 28u)));
   g = mix(g, moor * (.92 + .14 * vnoise(w * .8, 29u)), smoothstep(.3, .7, high));
+  // The smithy's dell: a birch and oak wood floor of moss and bracken, the lade coming down the back bank to the
+  // sluice, and the tail race wandering off as a rill below the culvert.
+  float lwide = LANE_HALF + .22 * (vnoise(w * .5, 30u) - .5) * 2.;
+  vec2 sd3 = w - uArea[3].xy;
+  float wood = (1. - smoothstep(20., 32., length(sd3))) * smoothstep(lwide + .6, lwide + 2.6, lane);
+  if (wood > 0.) {
+    vec3 dfl = mix(vec3(.47, .57, .31), vec3(.62, .5, .32), smoothstep(.52, .76, vnoise(w * .35, 167u)) * .85);
+    dfl = mix(dfl, vec3(.53, .44, .3), smoothstep(.62, .8, vnoise(w * 1.6, 168u)) * .5);
+    g = mix(g, dfl * (.88 + .16 * vnoise(w * 2.2, 169u)), wood * .88);
+    float c3 = cos(uArea[3].w), s3 = sin(uArea[3].w);
+    vec2 sl = vec2(c3 * sd3.x - s3 * sd3.y, s3 * sd3.x + c3 * sd3.y);
+    float lade = max(abs(sl.x + 8.3) - .32, max(-30. - sl.y, sl.y + 16.7));
+    float rx = sl.x + 8.3 + .7 * sin((sl.y - 12.6) * .3) * smoothstep(12.6, 15., sl.y);
+    float rill = max(abs(rx) - .3 + .12 * smoothstep(14., 24., sl.y), max(12.5 - sl.y, sl.y - 24.));
+    float chn = min(lade, rill);
+    if (chn < .4) {
+      g = mix(g, vec3(.48, .48, .45) * (.86 + .2 * vnoise(w * 3.5, 170u)), (1. - smoothstep(.2 - px, .2 + px, chn)) * wood);
+      vec2 fq = vec2(rx, sl.y);
+      vec3 rw = mix(vec3(.22, .33, .34), vec3(.36, .5, .53), vnoise(vec2(fq.x * 4., fq.y * .8 - uTime * 1.1), 171u));
+      rw = mix(rw, vec3(.86, .92, .93), smoothstep(.72, .9, vnoise(vec2(fq.x * 5., fq.y * 1.6 - uTime * 1.8), 172u)) * .6);
+      g = mix(g, rw, (1. - smoothstep(-px, px, chn)) * wood);
+    }
+  }
   vec3 turf = vec3(.6, .7, .4) * (.93 + .12 * vnoise(w * 1.1, 44u));
   g = mix(g, turf, edge * .75);
   if (S < 9.) {
@@ -560,7 +601,7 @@ void main() {
     }
   }
   // Hedges and dry-stone walls along field borders, with gaps for lanes and burns.
-  float allow = smoothstep(lw + .2, lw + .8, lane) * smoothstep(.3, .9, W) * (1. - yd) * (1. - smoothstep(.45, .62, high));
+  float allow = smoothstep(lw + .2, lw + .8, lane) * smoothstep(.3, .9, W) * (1. - yd) * (1. - smoothstep(.45, .62, high)) * (1. - wood);
   float ht = type == 1 ? .9 : type == 2 ? .5 : 0.;
   float hw = type == 1 ? .42 + .2 * (vnoise(w * .9, 33u) - .5) : .3;
   float on = ht > 0. ? allow * (1. - smoothstep(hw - px, hw + px, border)) : 0.;

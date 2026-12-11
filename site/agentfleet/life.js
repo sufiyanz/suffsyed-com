@@ -1,7 +1,7 @@
 // The living glen: agents at work, beasts that graze and wander, boats and bikes to borrow, chimney smoke.
 import { MESH, MAT } from "./render.js";
 import { field, rng, WATER_Y } from "./land.js";
-import { person, bike, sheep, cow, pony, duck, collie, boat, puff, lantern, lookOf, stationLayout, PLAYER, BIKES, C } from "./models.js";
+import { person, bike, sheep, cow, pony, duck, collie, boat, puff, lantern, millWheel, lookOf, stationLayout, PLAYER, BIKES, C } from "./models.js";
 
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -186,7 +186,7 @@ export class Life {
       if (a) agents.push(a);
     }
     this.agents.push(...agents);
-    this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, smoke: s.smoke });
+    this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, smoke: s.smoke, wheels: s.wheels ? s.wheels.slice() : [] });
   }
   dropChunk(key) {
     const c = this.chunks.get(key);
@@ -251,6 +251,7 @@ export class Life {
     const seen = (x, z) => Math.abs(x - cx) < 48 && z - cz > -48 && z - cz < 30;
     for (const c of this.chunks.values()) {
       for (const s of c.smoke) if (seen(s[0], s[2])) smoke(p, s, t);
+      for (const w of c.wheels) if (seen(w[0], w[2])) millWheel(p, w[0], w[1], w[2], w[3], w[4], w[5], t);
       for (const m of c.movers) if (seen(m.x, m.z)) this.mover(p, m, t);
     }
     for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
