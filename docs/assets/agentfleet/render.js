@@ -7,6 +7,25 @@ export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5, GLA
 export const PART_FLOATS = 20;
 export const GLOW_FLOATS = 8;
 const AREAS = new Float32Array(STATIONS.flatMap((st, i) => [st.x, st.z, i, Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)))]));
+// How far each house's own ground runs, for the looks that set it apart: from the house towards its landmark (the
+// light, the loch, the canal, the sea), and how wide around that line.
+const REACH = new Float32Array(STATIONS.flatMap(st => {
+  const m = st.tower ?? (st.loch && [st.loch.x, st.loch.z]) ?? (st.canal && [(st.canal.x0 + st.canal.x1) / 2, (st.canal.z0 + st.canal.z1) / 2]) ?? st.sea ?? [st.x, st.z];
+  const k = st.sea ? 0.6 : 1;
+  return [st.x + (m[0] - st.x) * k, st.z + (m[1] - st.z) * k, st.tower ? 16 : 19, 0];
+}));
+// Each house's own light, as a grade: a tint for its shadows and saturation, a tint for its lights and contrast.
+const TONES = {
+  garden: [0.94, 1.02, 0.93, 1.14, 1.04, 1.03, 0.93, 1.03], manor: [0.9, 0.86, 0.9, 0.94, 1.1, 1.0, 0.86, 1.1],
+  lighthouse: [0.85, 0.95, 1.07, 0.86, 0.97, 1.02, 1.06, 1.12], smithy: [0.88, 0.93, 1.03, 1.04, 1.12, 0.98, 0.84, 1.1],
+  press: [0.97, 0.9, 0.85, 0.9, 1.08, 1.0, 0.88, 1.05], estate: [0.98, 0.94, 0.85, 1.06, 1.1, 1.04, 0.85, 1.05],
+  observatory: [0.86, 0.96, 1.1, 1.14, 1.02, 1.02, 0.99, 1.08], tearoom: [1.03, 0.95, 1.0, 0.98, 1.05, 1.0, 0.98, 0.94],
+  painter: [0.96, 0.93, 1.07, 0.86, 1.02, 1.0, 1.05, 0.9], curio: [1.0, 0.93, 0.84, 1.08, 1.08, 1.03, 0.88, 1.04],
+};
+const TONE = new Float32Array(STATIONS.flatMap(st => TONES[st.id] ?? [1, 1, 1, 1, 1, 1, 1, 1]));
+// The looks a visitor can ask for with ?look=: the plain one paints straight onto the page; the others paint into a
+// hidden sheet first and finish it in one pass.
+export const LOOKS = ["paper", "diorama", "golden", "storybook"];
 const FOV = (30 * Math.PI) / 180, PITCH = (48 * Math.PI) / 180, TAN = Math.tan(FOV / 2);
 
 // ---- small vector helpers -------------------------------------------------
@@ -915,6 +934,233 @@ void main() {
   o = vec4(col * a + vec3(.28, .3, .42) * sa, a + sa);
 }`;
 
+// ---- finishing the looks -----------------------------------------------------------
+// A half-size copy of the painted sheet, then a gaussian along one axis, for the soft and wide blurs a look uses.
+const DOWN_FS = HEAD + `uniform sampler2D uSrc; uniform vec2 uRes; out vec4 o;
+void main() { o = vec4(texture(uSrc, gl_FragCoord.xy / uRes).rgb, 1); }`;
+const SOFT_FS = HEAD + `
+uniform sampler2D uSrc; uniform vec2 uRes, uDir; out vec4 o;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes; vec3 c = vec3(0); float ws = 0.;
+  for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) / 16.); c += texture(uSrc, uv + uDir * float(i)).rgb * k; ws += k; }
+  o = vec4(c / ws, 1);
+}`;
+// The finishing pass. It knows where on the land each pixel lies (from the depth), so it can shade the crevices, give
+// each house its own grade, and set the house the visitor is at apart from the rest in the manner of its look:
+// the diorama cuts each house's ground out of the page as a little block; golden hour holds the house in warm light
+// while the land beyond softens into haze; the storybook paints the house in gouache and leaves the rest a pencil
+// sketch on the paper.
+const POST_FS = HEAD_FS + COMMON + `
+uniform sampler2D uScene, uDepth, uSoft, uWide;
+uniform mat4 uInv;
+uniform vec2 uOrigin, uNF;  // where render space sits in the world; the near and far planes
+uniform vec4 uArea[10], uReach[10], uTone[20];
+uniform vec4 uFocus;        // the visitor's ground (x, z), how far round them the picture holds, the depth in focus
+uniform vec3 uSun, uSunCol, uAmb;
+uniform float uNight, uLook, uGrow;  // uGrow: how much wider (or, below 0, tighter) the look draws each house's ground
+out vec4 o;
+float lum(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
+float lin(float d) { return 2. * uNF.x * uNF.y / (uNF.y + uNF.x - (d * 2. - 1.) * (uNF.y - uNF.x)); }
+float depthAt(vec2 fc) { return texelFetch(uDepth, clamp(ivec2(fc), ivec2(0), textureSize(uDepth, 0) - 1), 0).r; }
+vec3 posAt(vec2 fc, float d) {
+  vec4 p = uInv * vec4(fc / vec2(textureSize(uDepth, 0)) * 2. - 1., d * 2. - 1., 1);
+  return p.xyz / p.w;
+}
+float reach(vec2 w, int i) {
+  vec2 a = uArea[i].xy, pa = w - a, ba = uReach[i].xy - a;
+  return length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-3), 0., 1.)) - uReach[i].z - uGrow;
+}
+// How far a point of the land lies beyond the nearest house's ground, or the visitor's, in world units; with a
+// ragged, hand-cut edge that stays put on the land.
+float apart(vec2 w) {
+  float d = length(w - uFocus.xy) - uFocus.z;
+  for (int i = 0; i < 10; i++) {
+    float e = reach(w, i), h = max(8. - abs(d - e), 0.) / 8.;
+    d = min(d, e) - h * h * 2.;
+  }
+  return d + (vnoise(w * .09, 70u) - .5) * 7. + (vnoise(w * .4, 71u) - .5) * 1.6;
+}
+float apartAt(vec2 fc) {
+  float d = depthAt(fc);
+  return d >= 1. ? 99. : apart(posAt(fc, d).xz + uOrigin);
+}
+// Each house's grade, blended by nearness so the light changes as the visitor walks from one to the next.
+void tone(vec2 w, out vec4 lo, out vec4 hi) {
+  lo = vec4(.4); hi = vec4(.4); float ws = .4;
+  for (int i = 0; i < 10; i++) {
+    float k = 1. - smoothstep(-4., 36., reach(w, i));
+    lo += uTone[i * 2] * k; hi += uTone[i * 2 + 1] * k; ws += k;
+  }
+  lo /= ws; hi /= ws;
+}
+vec3 grade(vec3 c, vec4 lo, vec4 hi, float k) {
+  float l = lum(c);
+  vec3 g = mix(vec3(l), c, lo.w);
+  g = (g - .45) * hi.w + .45;
+  g *= mix(lo.rgb, hi.rgb, smoothstep(.05, .85, l));
+  return max(mix(c, g, k), 0.);
+}
+vec3 normalAt(vec2 fc, vec3 P) {
+  vec2 x = vec2(1, 0), y = vec2(0, 1);
+  vec3 l = posAt(fc - x, depthAt(fc - x)), r = posAt(fc + x, depthAt(fc + x));
+  vec3 b = posAt(fc - y, depthAt(fc - y)), t = posAt(fc + y, depthAt(fc + y));
+  vec3 dx = distance(l, P) < distance(r, P) ? P - l : r - P, dy = distance(b, P) < distance(t, P) ? P - b : t - P;
+  return normalize(cross(dx, dy));
+}
+// Shade in the crevices: how much of the hemisphere above a point the land around it hides, within R world units.
+float occlusion(vec2 fc, vec3 P, vec3 N, float R) {
+  float px = R * uView.w * uView.z * .8, occ = 0., j = hashf(fc, 61u) * 6.2832;
+  for (int i = 0; i < 10; i++) {
+    float t = (float(i) + .5) / 10., a = float(i) * 2.39996 + j;
+    vec2 q = fc + vec2(cos(a), sin(a)) * px * sqrt(t);
+    float dq = depthAt(q);
+    if (dq >= 1.) continue;
+    vec3 v = posAt(q, dq) - P;
+    float l = length(v);
+    occ += max(dot(v, N) / max(l, 1e-3) - .12, 0.) * (1. - smoothstep(R * .6, R * 1.6, l));
+  }
+  return clamp(occ * .18, 0., 1.);
+}
+// Ink where the depth folds: the outline of anything standing in front of something else.
+float inkAt(vec2 fc, float z0) {
+  float s = max(uView.z, 1.);
+  float l = lin(depthAt(fc - vec2(s, 0))), r = lin(depthAt(fc + vec2(s, 0))), b = lin(depthAt(fc - vec2(0, s))), t = lin(depthAt(fc + vec2(0, s)));
+  return smoothstep(.006, .03, abs(l + r + b + t - 4. * z0) / z0);
+}
+// A painter's flattening of the picture into strokes: each pixel takes the calmest of the four squares around it.
+vec3 strokes(vec2 fc) {
+  ivec2 sz = textureSize(uScene, 0) - 1;
+  float s = max(floor(uView.z + .5), 1.);
+  vec3 m0 = vec3(0), m1 = vec3(0), m2 = vec3(0), m3 = vec3(0), v0 = vec3(0), v1 = vec3(0), v2 = vec3(0), v3 = vec3(0);
+  for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) {
+    vec3 c = texelFetch(uScene, clamp(ivec2(fc + vec2(i, j) * s), ivec2(0), sz), 0).rgb, c2 = c * c;
+    if (i <= 0 && j <= 0) { m0 += c; v0 += c2; }
+    if (i >= 0 && j <= 0) { m1 += c; v1 += c2; }
+    if (i <= 0 && j >= 0) { m2 += c; v2 += c2; }
+    if (i >= 0 && j >= 0) { m3 += c; v3 += c2; }
+  }
+  m0 /= 16.; m1 /= 16.; m2 /= 16.; m3 /= 16.;
+  float s0 = dot(v0 / 16. - m0 * m0, vec3(1)), s1 = dot(v1 / 16. - m1 * m1, vec3(1));
+  float s2 = dot(v2 / 16. - m2 * m2, vec3(1)), s3 = dot(v3 / 16. - m3 * m3, vec3(1));
+  vec3 c = m0; float best = s0;
+  if (s1 < best) { best = s1; c = m1; }
+  if (s2 < best) { best = s2; c = m2; }
+  if (s3 < best) c = m3;
+  return c;
+}
+void main() {
+  vec2 fc = gl_FragCoord.xy, sp = fc / uView.z, uv = fc / vec2(textureSize(uScene, 0));
+  vec3 base = texelFetch(uScene, ivec2(fc), 0).rgb;
+  float vis = veil(sp), d0 = texelFetch(uDepth, ivec2(fc), 0).r;
+  if (vis <= 0. || d0 >= 1.) { o = vec4(base, 1); return; }
+  vec3 P = posAt(fc, d0), pg = paper(sp);
+  vec2 w = P.xz + uOrigin;
+  float z0 = lin(d0), d = apart(w);
+  vec4 lo, hi; tone(w, lo, hi);
+  vec3 N = normalAt(fc, P), col;
+  float occ = occlusion(fc, P, N, 1.3), day = 1. - uNight;
+  if (uLook < 1.5) {
+    // The diorama: each house's ground is a little block cut out of the land and set down on the page.
+    float aa = min(fwidth(d), .6) + 1e-3, m = 1. - smoothstep(-aa, aa, d);
+    vec3 c = base;
+    if (m > 0.) {
+      // A tilt-shift lens: sharp at the visitor's depth, softening nearer and further, as in a photograph of a model.
+      float f = uFocus.w, coc = clamp((abs(z0 - f) - .05 * f) / (.2 * f), 0., 1.);
+      c = mix(mix(c, texture(uSoft, uv).rgb, smoothstep(0., .5, coc)), texture(uWide, uv).rgb, smoothstep(.5, 1., coc));
+      c *= 1. - .55 * occ;
+      c = grade(c, lo, hi, 1.);
+      c = mix(vec3(lum(c)), c, 1.12) * mix(vec3(1), vec3(1.04, 1.01, .95), day);
+      // The cut catches the light along its rim, like the edge of a card.
+      c = mix(c, vec3(1, .98, .93), (1. - smoothstep(0., 2.4 / uView.w, -d)) * .5);
+    }
+    if (m < 1.) {
+      // Beneath the block's front edge, its side: turf at the lip, then banded earth. Only what lies in front of the
+      // block shows its side; a tree standing up past the block's far edge has none beneath it. Ground further from
+      // every block than the side and shadow can reach is plain page, and skips the search.
+      vec3 under = pg;
+      if (d < 2.5 + 40. / uView.w) {
+        float T = 1.7 * uView.w * uView.z * .67, side = 0., zh = posAt(fc, depthAt(fc)).z;
+        for (int j = 1; j <= 8; j++) {
+          vec2 q = fc + vec2(0, T * float(j) / 8.);
+          float dq = depthAt(q);
+          if (dq >= 1.) continue;
+          vec3 wq = posAt(q, dq);
+          if (wq.z < zh - .3 && apart(wq.xz + uOrigin) < 0.) { side = float(j) / 8.; break; }
+        }
+        if (side > 0.) {
+          vec3 earth = mix(vec3(.6, .47, .34), vec3(.38, .29, .22), side);
+          earth *= .93 + .07 * sin(side * 26. + vnoise(sp * vec2(.06, .4), 72u) * 4.);
+          earth = mix(earth, vec3(.45, .55, .3), 1. - smoothstep(.06, .16, side));
+          under = earth * (uAmb + uSunCol * (.45 + .4 * max(uSun.z, 0.))) * 1.25;
+        } else {
+          // The block's shadow on the page, down and to the right.
+          float sh = 0.;
+          for (int j = 0; j < 6; j++) {
+            float a = float(j) * 1.047 + .5;
+            vec2 q = fc - vec2(9, -15) * uView.z + vec2(cos(a), sin(a)) * 8. * uView.z + vec2(0, T * .6);
+            sh += apartAt(q) < 0. ? 1. : 0.;
+          }
+          under = pg * (1. - .3 * sh / 6.);
+        }
+      }
+      c = mix(under, c, m);
+    }
+    col = c;
+  } else if (uLook < 2.5) {
+    // Golden hour: the house held in a warm low light, the land beyond it softening into a cool mist.
+    float far = smoothstep(-2., 20., d), near = 1. - far;
+    vec3 soft = texture(uSoft, uv).rgb, wide = texture(uWide, uv).rgb;
+    vec3 c = mix(base, mix(soft, wide, far), far * .85);
+    c *= 1. - .5 * occ * (1. - .6 * far);
+    c = grade(c, lo, hi, near);
+    float l = lum(c);
+    c *= mix(vec3(1), mix(vec3(.92, .96, 1.05), vec3(1.08, 1., .88), smoothstep(.2, .8, l)), day * near);
+    // Only what is truly bright blooms: the sunlit tops, and the lamps at night.
+    // The blurs carry the cream page in from the window's edge, so the glow is held back from that edge.
+    float held = near * smoothstep(.7, 1., vis);
+    vec3 glow = max(soft - .8, 0.) * 1.4 + max(wide - .74, 0.) * .9;
+    c += glow * mix(vec3(1, .86, .62), vec3(1, .72, .42), uNight) * held * (1. + 2. * uNight);
+    c = 1. - (1. - c) * (1. - soft * .1 * held);
+    c = mix(c, c * c * (3. - 2. * c), .25 * near);
+    // Past the house's ground the land goes grey and soft in a mist.
+    c = mix(c, mix(vec3(lum(c)), c, .3), far * .8);
+    c = mix(c, mix(vec3(.87, .88, .87), vec3(.19, .21, .3), uNight), far * .5);
+    // Low sun spilling in over the window's top corner on the sun's side.
+    vec2 q = (sp - uWin.xy) / max(uWin.zw, vec2(1)) - vec2(uSun.x < 0. ? -1.1 : 1.1, 1.2);
+    c += vec3(1, .74, .45) * exp(-length(q * vec2(.8, 1.)) * 1.8) * .12 * day;
+    col = c;
+  } else {
+    // The storybook: the house painted in gouache and inked; past its ground the paint runs out into a pencil sketch.
+    // Rotated octaves, so the wash's ragged edge never shows the square grid its noise is built on.
+    mat2 R = mat2(.8, -.6, .6, .8);
+    vec2 bp = R * sp * .045;
+    float bleed = (vnoise(bp, 77u) - .5) * 3.2 + (vnoise(R * bp * 2.3 + 5.1, 78u) - .5) * 1.4 + (vnoise(R * R * bp * 5.7 - 2.3, 80u) - .5) * .6;
+    float e = d + bleed, m = 1. - smoothstep(-1.3, 1.3, e);
+    float rim = smoothstep(-4., -.8, e) * m;
+    float ink = inkAt(fc, z0);
+    vec3 c = pg;
+    if (m > 0.) {
+      vec2 wob = (vec2(vnoise(sp * .045, 73u), vnoise(sp * .045 + 9., 74u)) - .5) * 4. * uView.z;
+      c = grade(strokes(fc + wob), lo, hi, 1.) * (1. - .4 * occ);
+      c = mix(vec3(lum(c)), c, 1.1);
+      float l = lum(c), tooth = vnoise(sp / 2.2, 8u) + .5 * vnoise(sp / .9, 75u) - .75;
+      c *= 1. + tooth * .22 * (1. - l);
+      // Pigment pools where the wash dried, a darker tide line at its edge.
+      c *= 1. - .16 * rim * rim;
+      c = mix(c, vec3(.27, .2, .16), ink * .85);
+    }
+    float t = clamp(1. - lum(base) * 1.2, 0., 1.);
+    vec2 hp = sp + (vnoise(sp * .02, 76u) - .5) * 10.;
+    float h1 = abs(fract((hp.x + hp.y * .6) / 8.) - .5) * 2., h2 = abs(fract((hp.x - hp.y * .8) / 10.) - .5) * 2.;
+    float g = (1. - smoothstep(.12, .3, h1)) * smoothstep(.18, .45, t) + (1. - smoothstep(.1, .26, h2)) * smoothstep(.5, .75, t);
+    g *= .6 + .4 * vnoise(sp * .05, 79u);
+    vec3 sketch = mix(pg, vec3(.36, .36, .4), clamp(g * .32 + ink * .6, 0., .8));
+    sketch = mix(sketch, sketch * mix(vec3(1), base / max(lum(base), .05), .35), .3);
+    col = mix(sketch, c, m);
+  }
+  o = vec4(mix(pg, col, sqrt(vis)), 1);
+}`;
+
 // ---- light through the day --------------------------------------------------------
 const KEYS = [
   [0, [0.2, 0.25, 0.42], [0.17, 0.2, 0.36]], [4.5, [0.2, 0.25, 0.42], [0.2, 0.22, 0.38]], [6, [0.55, 0.4, 0.33], [0.55, 0.55, 0.66]],
@@ -973,6 +1219,21 @@ function link(gl, vs, fs) {
   }
   return { p, u };
 }
+// The inverse of a column-major 4x4 matrix.
+function invert(m, out) {
+  const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = m;
+  const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11;
+  const b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12, b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30;
+  const b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+  const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06, k = det ? 1 / det : 0;
+  out.set([
+    (a11 * b11 - a12 * b10 + a13 * b09) * k, (a02 * b10 - a01 * b11 - a03 * b09) * k, (a31 * b05 - a32 * b04 + a33 * b03) * k, (a22 * b04 - a21 * b05 - a23 * b03) * k,
+    (a12 * b08 - a10 * b11 - a13 * b07) * k, (a00 * b11 - a02 * b08 + a03 * b07) * k, (a32 * b02 - a30 * b05 - a33 * b01) * k, (a20 * b05 - a22 * b02 + a23 * b01) * k,
+    (a10 * b10 - a11 * b08 + a13 * b06) * k, (a01 * b08 - a00 * b10 - a03 * b06) * k, (a30 * b04 - a31 * b02 + a33 * b00) * k, (a21 * b02 - a20 * b04 - a23 * b00) * k,
+    (a11 * b07 - a10 * b09 - a12 * b06) * k, (a00 * b09 - a01 * b07 + a02 * b06) * k, (a31 * b01 - a30 * b03 - a32 * b00) * k, (a20 * b03 - a21 * b01 + a22 * b00) * k,
+  ]);
+  return out;
+}
 
 export class Renderer {
   constructor(canvas) {
@@ -992,7 +1253,8 @@ export class Renderer {
     this.zoom = 1;
     // How far above and to the left of the window's middle the camera's target is drawn, in css px.
     this.lift = 0; this.slide = 0;
-    this.vp = new Float32Array(16);
+    this.vp = new Float32Array(16); this.inv = new Float32Array(16);
+    this.look = 0; this.post = null;
     this.lost = false;
     canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener("webglcontextrestored", () => { this.build(); this.lost = false; });
@@ -1004,8 +1266,10 @@ export class Renderer {
     this.prog = {
       terrain: link(gl, TERRAIN_VS, TERRAIN_FS), part: link(gl, PART_VS, PART_FS), shadow: link(gl, SHADOW_VS, SHADOW_FS),
       blur: link(gl, FULL_VS, BLUR_FS), paper: link(gl, FULL_VS, PAPER_FS), glow: link(gl, GLOW_VS, GLOW_FS),
-      cloud: link(gl, CLOUD_VS, CLOUD_FS),
+      cloud: link(gl, CLOUD_VS, CLOUD_FS), down: link(gl, FULL_VS, DOWN_FS), soft: link(gl, FULL_VS, SOFT_FS),
+      post: link(gl, FULL_VS, POST_FS),
     };
+    this.post = null;
     this.empty = gl.createVertexArray();
     const grid = new Uint16Array(CHUNK * CHUNK * 6), N = CHUNK + 1;
     for (let j = 0, k = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++, k += 6) {
@@ -1101,6 +1365,121 @@ export class Renderer {
     gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, Math.max(count, 1) * GLOW_FLOATS), gl.DYNAMIC_DRAW);
   }
 
+  // Which look finishes the picture (one of LOOKS); anything unknown is the plain one.
+  setLook(name) {
+    this.look = Math.max(LOOKS.indexOf(name), 0);
+    if (!this.look) this.dropPost();
+  }
+  get lookName() { return LOOKS[this.look]; }
+  // How much tighter than its full reach the look draws each house's ground (the diorama cuts a smaller block).
+  get grow() { return this.look === 1 ? -5 : 0; }
+  // The middle of the house ground that (x, z) stands on, and how surely it stands there (1 inside, 0 well clear).
+  hold(x, z) {
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < STATIONS.length; i++) {
+      const ax = AREAS[i * 4], az = AREAS[i * 4 + 1], bx = REACH[i * 4] - ax, bz = REACH[i * 4 + 1] - az;
+      const t = Math.min(Math.max(((x - ax) * bx + (z - az) * bz) / Math.max(bx * bx + bz * bz, 1e-3), 0), 1);
+      const d = Math.hypot(x - ax - bx * t, z - az - bz * t) - REACH[i * 4 + 2] - this.grow;
+      if (d < bd) { bd = d; best = i; }
+    }
+    const k = Math.min(Math.max(1 - bd / 10, 0), 1);
+    return [(AREAS[best * 4] + REACH[best * 4]) / 2, (AREAS[best * 4 + 1] + REACH[best * 4 + 1]) / 2, k * k * (3 - 2 * k)];
+  }
+  dropPost() {
+    const gl = this.gl, P = this.post;
+    if (!P) return;
+    for (const f of P.fbos) gl.deleteFramebuffer(f);
+    for (const t of P.texs) gl.deleteTexture(t);
+    for (const r of P.rbs) gl.deleteRenderbuffer(r);
+    this.post = null;
+  }
+  // The hidden sheets a look paints into: a multisampled one, its resolved colour and depth, and three half-size ones
+  // for the blurs.
+  postTargets(w, h) {
+    const gl = this.gl, P = { w, h, fbos: [], texs: [], rbs: [] };
+    const tex = (iw, ih, fmt, type, base, filter) => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, fmt, iw, ih, 0, base, type, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      P.texs.push(t);
+      return t;
+    };
+    const fbo = (color, depth) => {
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
+      if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+      P.fbos.push(f);
+      P.ok = (P.ok ?? true) && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      return f;
+    };
+    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0);
+    const rb = fmt => {
+      const r = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, r);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, fmt, w, h);
+      P.rbs.push(r);
+      return r;
+    };
+    const ms = gl.createFramebuffer(), msColor = rb(gl.RGBA8), msDepth = rb(gl.DEPTH_COMPONENT24);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msColor);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msDepth);
+    P.fbos.push(ms); P.ms = ms;
+    P.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    P.color = tex(w, h, gl.RGBA8, gl.UNSIGNED_BYTE, gl.RGBA, gl.LINEAR);
+    P.depth = tex(w, h, gl.DEPTH_COMPONENT24, gl.UNSIGNED_INT, gl.DEPTH_COMPONENT, gl.NEAREST);
+    P.scene = fbo(P.color, P.depth);
+    P.hw = Math.max(1, Math.ceil(w / 2)); P.hh = Math.max(1, Math.ceil(h / 2));
+    P.half = [0, 1, 2].map(() => { const t = tex(P.hw, P.hh, gl.RGBA8, gl.UNSIGNED_BYTE, gl.RGBA, gl.LINEAR); return { tex: t, fbo: fbo(t) }; });
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.post = P;
+    if (!P.ok) { this.dropPost(); this.look = 0; }
+    return this.post;
+  }
+  // Resolve the hidden sheet, blur it twice at half size, and finish the picture onto the canvas in the look's manner.
+  finish(common, L, target) {
+    const gl = this.gl, P = this.post, { w, h, hw, hh } = P, [A, B, C] = P.half;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, P.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.scene);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+    gl.bindVertexArray(this.empty);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.viewport(0, 0, hw, hh);
+    const pass = (pr, src, dst, vals) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+      gl.bindTexture(gl.TEXTURE_2D, src);
+      gl.useProgram(pr.p);
+      gl.uniform1i(pr.u.uSrc, 1);
+      this.uni(pr, { uRes: [hw, hh], ...vals });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    const soft = this.prog.soft;
+    pass(this.prog.down, P.color, A, {});
+    pass(soft, A.tex, B, { uDir: [1.2 / hw, 0] }); pass(soft, B.tex, A, { uDir: [0, 1.2 / hh] });
+    pass(soft, A.tex, B, { uDir: [3.5 / hw, 0] }); pass(soft, B.tex, C, { uDir: [0, 3.5 / hh] });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    const pr = this.prog.post;
+    gl.useProgram(pr.p);
+    [[P.color, "uScene"], [P.depth, "uDepth"], [A.tex, "uSoft"], [C.tex, "uWide"]].forEach(([t, name], i) => {
+      gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(pr.u[name], 1 + i);
+    });
+    this.uni(pr, {
+      ...common, uInv: this.inv, uOrigin: this.origin, uNF: this.nf, uArea: AREAS, uReach: REACH, uTone: TONE,
+      uFocus: [target[0], target[2], this.look === 1 ? 8 : 12, this.D], uGrow: this.grow,
+      uSun: L.sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uLook: this.look,
+    });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (let i = 4; i >= 1; i--) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+  }
+
   resize(W, H, dpr) {
     this.size = { W: Math.max(W, 1), H: Math.max(H, 1), dpr: Math.min(dpr || 1, 1.5) };
     this.applySize();
@@ -1153,7 +1532,8 @@ export class Renderer {
       for (let k = 0; k < 4; k++) v += P[k * 4 + r] * V[col * 4 + k];
       this.vp[col * 4 + r] = v;
     }
-    Object.assign(this, { T, E, shift: [wx, wy], ppuNow: ppu, up: [0, c, -s] });
+    if (this.look) invert(this.vp, this.inv);
+    Object.assign(this, { T, E, D, nf: [n, far], shift: [wx, wy], ppuNow: ppu, up: [0, c, -s] });
   }
   // World position to css px (top left origin). w <= 0 means behind the eye.
   project(x, y, z, out = {}) {
@@ -1258,8 +1638,11 @@ export class Renderer {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     });
 
-    // The page, then the land inside the window, then everything standing on it.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // The page, then the land inside the window, then everything standing on it; into a hidden sheet when a look
+    // finishes the picture.
+    if (this.look && (!this.post || this.post.w !== cw || this.post.h !== ch)) { this.dropPost(); this.postTargets(cw, ch); }
+    const P = this.look ? this.post : null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, P ? P.ms : null);
     gl.viewport(0, 0, cw, ch);
     gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.prog.paper.p);
@@ -1286,6 +1669,7 @@ export class Renderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.glows.count);
       gl.disable(gl.BLEND); gl.depthMask(true);
     }
+    if (P) this.finish(common, L, target);
     this.drawClouds(common, L, sway ? time : 0, winScale);
     gl.bindVertexArray(null);
   }

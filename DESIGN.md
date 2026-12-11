@@ -325,6 +325,32 @@ environment, so it never weighs on the home page or the reader.
   crowd the meeting, in a narrower window, the view slides left of it instead
   (`slide`). No name tag hangs half under an open card or the tools at the
   window's corner (`cardBox`, `toolsBox`); it waits its turn.
+- **Looks** (`?look=`, trial only, not yet a default): a post-processing pass
+  (`POST_FS` in `render.js`, run by `Renderer.finish`) can retouch the painted glen
+  so the visitor's house stands apart from the land around it. With a look on, the
+  scene renders into a multisampled target; `finish` resolves its colour and depth,
+  makes a half- and a wider-blur copy, and composites with them, before the clouds.
+  The pass works out each pixel's ground in the world from depth and, from it, how
+  far the pixel lies outside the nearest house's ground (`apart`, the ten grounds
+  plus a lantern circle round the visitor, softly merged). `paper` (the default)
+  skips the pass entirely.
+  - `diorama`: each house's ground is a tabletop block cut from the land and set
+    on the page, with a turf lip, banded earth and a soft shadow; a tilt-shift blur
+    keeps the visitor's depth sharp. The view starts closer (`useLook` narrows the
+    zoom to 0.6–1.4) and `follow()` leans the camera toward the house's centre so
+    the block stays framed. Only pixels near a block search for its side or shadow.
+  - `golden`: a warm stage light on the house (gentle bloom on the brightest tops,
+    an Orton glow, an S-curve, a light leak from the sun's corner), while the land
+    beyond it goes soft, grey and misty. The glow is held back from the window's
+    edge, where the blurs would otherwise carry the cream page in and bloom it.
+  - `storybook`: the house in gouache (a Kuwahara flattening, paper tooth, ink
+    lines from depth, a darker tide line where the wash dried); past its ground the
+    paint runs out through rotated octaves of noise into a pencil sketch with
+    cross-hatching by darkness.
+
+  At 1440 × 900 (dpr 1.5) on an M-series Mac, a frame costs about 9 ms in paper,
+  12.5 in diorama, 9 in golden and 10.5 in storybook; `adapt()` still lowers the
+  resolution if a slower machine falls behind.
 
 The home page carries the world only as a painted doorway (`render_doorway` in
 `tools/agentfleet.py`) with no script of its own, and every footer links to it.

@@ -115,7 +115,8 @@ export class World {
     this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r) });
     this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0 };
     this.cam = { x: 0, y: 0, z: 0, bx: 0, bz: 0, bias: 0 };
-    this.t = opts.t ?? 0; this.zoomTo = 1; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
+    this.t = opts.t ?? 0; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
+    this.useLook(opts.look);
     this.held = new Set(); this.target = null; this.pointer = null; this.started = false; this.frozen = false;
     this.card = null; this.dismissed = new Set(); this.still = 0; this.sessions = new Map(); this.sv = null;
     this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
@@ -465,14 +466,23 @@ export class World {
   markHere(house) { for (const b of this.slips) b.classList.toggle("is-here", b.dataset.fleetVisit === house); }
 
   // ---- the window's own controls ----
+  // How the picture is finished (?look=). The diorama sets each house down as a small block, so it stands further
+  // back to see the whole of one.
+  useLook(name) {
+    this.r.setLook(name);
+    const block = this.r.lookName === "diorama";
+    this.zoomRange = block ? [0.6, 1.4] : ZOOM;
+    this.zoomTo = block ? 0.7 : 1;
+  }
   zoomBy(dir) {
-    this.zoomTo = clamp(this.zoomTo * 1.12 ** dir, ...ZOOM);
+    this.zoomTo = clamp(this.zoomTo * 1.12 ** dir, ...this.zoomRange);
     this.syncZoom();
   }
   // At either end of the zoom its button stays focusable but says it can go no further.
   syncZoom() {
+    const [lo, hi] = this.zoomRange;
     for (const b of this.zooms) {
-      const end = +b.dataset.fleetZoom < 0 ? this.zoomTo <= ZOOM[0] * 1.001 : this.zoomTo >= ZOOM[1] * 0.999;
+      const end = +b.dataset.fleetZoom < 0 ? this.zoomTo <= lo * 1.001 : this.zoomTo >= hi * 0.999;
       if (end) b.setAttribute("aria-disabled", "true");
       else b.removeAttribute("aria-disabled");
     }
@@ -804,7 +814,7 @@ export class World {
     });
     on(c, "pointercancel", () => { this.pointer = null; });
     // A pinch on a trackpad arrives as a wheel with ctrl held; an ordinary wheel scrolls the page.
-    on(c, "wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); this.zoomTo = clamp(this.zoomTo * Math.exp(-e.deltaY * 0.01), ...ZOOM); this.syncZoom(); }, { passive: false });
+    on(c, "wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); this.zoomTo = clamp(this.zoomTo * Math.exp(-e.deltaY * 0.01), ...this.zoomRange); this.syncZoom(); }, { passive: false });
     if (this.el.hint) on(this.el.hint, "click", () => { this.act(); c.focus({ preventScroll: true }); });
     // The window's own controls. After a click, the keys go back to walking; from the keyboard, focus stays put.
     const back = e => { if (e.detail) c.focus({ preventScroll: true }); };
@@ -875,7 +885,12 @@ export class World {
     const l = Math.hypot(lx, lz);
     if (l > 3) { lx *= 3 / l; lz *= 3 / l; }
     if (this.started) c.bias = damp(c.bias, 0, 0.7, dt);
-    const tx = P.x + lx + c.bx * c.bias, tz = P.z + lz + c.bz * c.bias;
+    let tx = P.x + lx + c.bx * c.bias, tz = P.z + lz + c.bz * c.bias;
+    // The diorama keeps a house's block steady in the middle of the window while the visitor walks about on it.
+    if (this.r.lookName === "diorama") {
+      const [hx, hz, k] = this.r.hold(P.x, P.z);
+      tx += (hx - tx) * 0.6 * k; tz += (hz - tz) * 0.6 * k;
+    }
     if (snap) { c.x = tx; c.y = P.y; c.z = tz; return; }
     c.x = damp(c.x, tx, 3, dt); c.z = damp(c.z, tz, 3, dt); c.y = damp(c.y, P.y, 3, dt);
   }
@@ -1189,7 +1204,7 @@ if (root) {
   const q = new URLSearchParams(location.search);
   const num = k => { const v = q.get(k); return v != null && v !== "" && Number.isFinite(+v) ? +v : undefined; };
   const hour = num("hour"), debug = q.has("debug");
-  const opts = { hour: hour == null ? undefined : ((hour % 24) + 24) % 24, at: q.get("at") || undefined, seed: num("seed"), t: num("t") };
+  const opts = { hour: hour == null ? undefined : ((hour % 24) + 24) % 24, at: q.get("at") || undefined, seed: num("seed"), t: num("t"), look: q.get("look") || undefined };
   start(root, opts).then(w => {
     if (!debug) return;
     window.__fleet = {
@@ -1198,6 +1213,7 @@ if (root) {
       travel: async id => { w.paused = false; w.wake(); await w.travel(id); return w.state(); }, borrow: k => w.borrow(k) && w.state(),
       visit: async id => { w.paused = false; w.wake(); await w.visit(id); return w.state(); },
       full: mode => { w.setFull(mode ?? null); return w.state(); }, zoom: dir => { w.zoomBy(dir); return w.state(); },
+      look: name => { w.useLook(name); w.syncZoom(); w.wake(); return w.r.lookName; },
       pause: (on = true) => { w.paused = on; w.wake(); },
     };
   }, e => {
