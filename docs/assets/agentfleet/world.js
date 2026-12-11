@@ -438,7 +438,7 @@ export class World {
     const house = this.houses.has(id);
     return this.roster.find(r => (house ? r.station === id && r.slot === 0 : r.id === id));
   }
-  // From a name slip or the roster: walk over to someone in sight, or go to their place first and then up to them.
+  // From a name slip: walk over to someone in sight, or go to their place first and then up to them.
   // (Someone whose part of the glen hasn't been laid down yet is, by definition, a long way off; so is anyone behind a wall.)
   async visit(id) {
     if (!this.ready || this.frozen) return;
@@ -811,10 +811,6 @@ export class World {
     if (this.el.full) on(this.el.full, "click", e => { this.toggleFull(); back(e); });
     for (const b of this.zooms) on(b, "click", e => { this.zoomBy(Math.sign(+b.dataset.fleetZoom)); back(e); });
     for (const b of this.slips) on(b, "click", () => this.visit(b.dataset.fleetVisit));
-    for (const b of this.root.querySelectorAll("[data-fleet-go]")) {
-      b.hidden = false;
-      on(b, "click", () => this.visit(b.dataset.fleetGo));
-    }
     // Asking for less motion part-way through settles an open session where it stands.
     on(this.reduced, "change", () => { const a = this.card && this.agent(this.card); if (a) this.drawSession(a.data); });
     on(document, "visibilitychange", () => this.wake());
@@ -1079,7 +1075,7 @@ export class World {
     }
     return null;
   }
-  // From the roster: close the window, carry the visitor to a house's gate (or an agent's) and open it again there.
+  // For someone far off: close the window, carry the visitor to a house's gate (or an agent's) and open it again there.
   async travel(id) {
     const a = this.who(id), st = a && stationById(a.station);
     if (!st || this.frozen || !this.ready) return false;
@@ -1165,7 +1161,7 @@ export class World {
   }
 }
 
-// Bring a [data-fleet] section to life. If the browser can't, the poster and the roster stay as they are.
+// Bring a [data-fleet] section to life. If the browser can't, the poster stays as a postcard.
 export async function start(root, opts = {}) {
   let world = null;
   try {

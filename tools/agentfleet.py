@@ -26,9 +26,6 @@ MODULES = ("render.js", "land.js", "models.js", "life.js")
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
           " @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }</style>")
-# Each roster card is set down by hand: its own tilt and a little drop.
-TILTS = ("-1.3deg", ".8deg", "-.5deg", "1.1deg", "-.9deg", ".6deg", "-1.1deg", ".9deg", "-.4deg", "1.2deg")
-DROPS = ("0px", "22px", "8px", "30px", "4px", "16px", "26px", "2px", "18px", "10px")
 # The quick-visit slips in the margin lie a little askew, each its own way.
 SLIP_TILTS = ("-1.6deg", "1.1deg", "-.7deg", "1.4deg", "-1.2deg", ".8deg", "-1deg", "1.5deg", "-.5deg", "1.2deg")
 # What an agent's session shows for each step: done, running now, or still to come.
@@ -62,14 +59,6 @@ def load_fleet(root):
         if kinds != sorted(kinds, key=STEP_KINDS.index):
             raise ValueError(f'agent(fleet) {agent["id"]} lists its steps out of order')
     return data
-
-
-def running(agent):
-    return next(text for kind, text in agent["session"]["steps"] if kind == "run")
-
-
-def agents_word(count):
-    return f"{count:,} agents"
 
 
 def write_posters(out):
@@ -116,32 +105,6 @@ def poster(size, sizes, attrs):
     return f'<img src="{src}" srcset="{srcset}" sizes="{sizes}" width="{size[0]}" height="{size[1]}" {attrs}>'
 
 
-def house_card(index, house):
-    """A house on the roster: where it is, what its agents are for and what each of the three is at right now."""
-    hid, place = escape(house["id"]), escape(house["place"])
-    style = f'--paper:{escape(house["paper"])};--tilt:{TILTS[index % len(TILTS)]};--drop:{DROPS[index % len(DROPS)]}'
-    crew = "".join(f'<li><span class="fleet-house__agent">{escape(agent["name"])}</span>'
-                   f'<span class="fleet-house__now"><span class="fleet-house__mark" aria-hidden="true">›</span> '
-                   f'<span class="sr-only">is </span>{escape(running(agent))}</span></li>' for agent in house["agents"])
-    lately = "".join(f'<li><span class="fleet-house__when">{escape(when)}</span> {escape(what)}</li>'
-                     for when, what in house["lately"])
-    link = ""
-    if house.get("link"):
-        link = f'<a class="fleet-house__link" href="{escape(house["link"]["href"])}">{escape(house["link"]["label"])}</a>'
-    return f'''<li class="fleet-house" id="house-{hid}" style="{style}">
-<p class="fleet-house__where">{place}</p>
-<h3 class="fleet-house__name">{escape(house["name"])}</h3>
-<p class="fleet-house__count">{agents_word(house["count"])}</p>
-<p class="fleet-house__blurb">{escape(house["blurb"])}</p>
-<p class="fleet-house__brief">{escape(house["brief"])}</p>
-<p class="fleet-house__label" id="house-{hid}-crew">At work now</p>
-<ul class="fleet-house__crew" aria-labelledby="house-{hid}-crew">{crew}</ul>
-<p class="fleet-house__label" id="house-{hid}-log">Lately</p>
-<ul class="fleet-house__log" aria-labelledby="house-{hid}-log">{lately}</ul>
-<div class="fleet-house__actions"><button class="fleet-house__go" type="button" data-fleet-go="{hid}" hidden>Take me there<span class="sr-only"> to {place}</span></button>{link}</div>
-</li>'''
-
-
 def visit_slip(index, house):
     """A slip in the margin that takes the visitor straight to that house."""
     style = f'--paper:{escape(house["paper"])};--tilt:{SLIP_TILTS[index % len(SLIP_TILTS)]}'
@@ -172,7 +135,6 @@ def write_arrival(out, data, house_size):
 
 
 def render_agentfleet(data, size, house_size, out):
-    houses = "".join(house_card(index, house) for index, house in enumerate(data["houses"]))
     slips = "".join(visit_slip(index, house) for index, house in enumerate(data["houses"]))
     window = poster(size, SIZES, f'class="fleet-poster" data-fleet-window alt="{escape(data["posterAlt"])}" loading="lazy" fetchpriority="high" decoding="async"')
     write_arrival(out, data, house_size)
@@ -196,18 +158,12 @@ def render_agentfleet(data, size, house_size, out):
 <div class="fleet-visit"><p class="fleet-visit__label" id="fleet-visit-label">Drop in on</p><ul class="fleet-visit__list" aria-labelledby="fleet-visit-label">{slips}</ul></div>
 <p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go. Press E to ride, row or say hello, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> or click to walk</span><span><kbd>E</kbd> to ride, row or say hello</span></span></span><span class="fleet-how__touch">Tap where you’d like to go, or tap a name to say hello.</span></p>
 </div>
-<p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead. Every house is listed below.</p>
-<noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead. Every house is listed below.</p></noscript>
-<a class="fleet-down" href="#whos-about">Who’s about <span aria-hidden="true">↓</span></a>
+<p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead.</p>
+<noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead.</p></noscript>
 </div>
 <button class="fleet-hint" type="button" data-fleet-hint hidden></button>
 <aside class="fleet-card" data-fleet-card aria-label="Who you’ve met" hidden></aside>
 <p class="sr-only" data-fleet-status role="status"></p>
-</section>
-<section class="fleet-roster" id="whos-about" aria-labelledby="whos-about-title">
-<header class="fleet-roster__head"><h2 id="whos-about-title">Who’s about</h2>
-<div><p class="fleet-roster__deck">{escape(data["description"])}</p><p class="fleet-roster__note">{escape(data["note"])}</p></div></header>
-<ol class="fleet-roster__list">{houses}</ol>
 </section>
 {island(data)}
 </div>'''

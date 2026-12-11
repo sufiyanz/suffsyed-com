@@ -180,11 +180,11 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(stage.select_one("h1")["id"], stage["aria-labelledby"])
         self.assertEqual(stage.select_one("[data-fleet-full]")["aria-keyshortcuts"], "F")
         self.assertEqual(sorted(b["data-fleet-zoom"] for b in stage.select("[data-fleet-zoom]")), ["-1", "1"])
-        # world.js reads the houses from the page's JSON island. Every slip and roster card names one by its id, and each
-        # agent's session is ticked off in order, with exactly one step under way.
+        # world.js reads the houses from the page's JSON island. Every slip names one by its id, the page has no roster below
+        # the window to scroll away to, and each agent's session is ticked off in order, with exactly one step under way.
         self.assertEqual(len(ids), 10)
         self.assertEqual([b["data-fleet-visit"] for b in stage.select("[data-fleet-visit]")], ids)
-        self.assertEqual([li["id"] for li in world.select("li.fleet-house")], [f"house-{i}" for i in ids])
+        self.assertFalse(world.select('.fleet-roster, #whos-about, [href="#whos-about"]'))
         for house in houses:
             self.assertEqual(len(house["agents"]), 3)
             for agent in house["agents"]:

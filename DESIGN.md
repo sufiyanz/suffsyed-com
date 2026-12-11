@@ -265,11 +265,11 @@ environment, so it never weighs on the home page or the reader.
   house's reading room, the lighthouse's watch room with the wireless, the log
   and the coast chart. The garden's glasshouse is a second room; jetties and
   landings are open rooms, floors with nothing to cut.
-- **Fallbacks**: without WebGL2 or JavaScript the poster stays as a postcard and
-  the roster below lists everyone. The no-JS note's `<noscript>` joins the margin
-  grid (`display: contents`) only under `@media (scripting: none)`: with scripting
-  on, Chromium keeps its markup as text, which `contents` would print. Reduced
-  motion holds the glen still until the visitor moves and drops the sway and the
+- **Fallbacks**: without WebGL2 or JavaScript the poster stays as a postcard.
+  The page is just the window: there's no roster below it to scroll away to.
+  The no-JS note's `<noscript>` joins the margin grid (`display: contents`)
+  only under `@media (scripting: none)`: with scripting on, Chromium keeps its
+  markup as text, which `contents` would print. Reduced motion holds the glen still until the visitor moves and drops the sway and the
   window's zoom.
 - **The poster**, `site/agentfleet/glen.webp` (2400×1260), is a capture from the
   world's own renderer: the lighthouse at 15:00, seed 7. The build copies it,
