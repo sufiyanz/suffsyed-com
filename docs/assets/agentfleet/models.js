@@ -683,6 +683,159 @@ function georgian(p, x, z, yaw, o = {}) {
   const ca = Math.cos(yaw), sa = Math.sin(yaw), at = (lx, lz) => [x + ca * lx + sa * lz, z - sa * lx + ca * lz];
   return { y, hw, hd, front: hd, dx: 0, at, door: at(0, hd + 1.6), keep: footprint(x, z, yaw, hw + 0.4, hd + 1.6), paved: true };
 }
+// A cob-and-thatch cottage the visitor can walk into: limewashed cob on a rubble plinth, small-paned casements
+// under a deep wheat thatch with a block-cut ridge, an eyebrow dormer and a stack on the far gable. Door on
+// local +z. Step inside and the thatch, the front wall and the near gable melt to the plinth; the back wall and
+// the far gable stay, with whatever hangs on them.
+// o.front / o.back = windows [x, w, y0, y1] by local x; o.side = windows on the near gable, by local z.
+function thatched(p, x, z, yaw, o = {}) {
+  const hw = o.hw ?? 4.6, hd = o.hd ?? 2.9, H = 2.5, T = 0.34, B = 0.55, a = 0.8, t = 0.45;
+  const cob = o.walls ?? K.cream, rubble = C("#9a948a"), oak = C("#4a3526"), straw = o.thatch ?? K.thatch, fresh = shade(straw, 1.12);
+  const gone = Math.sin(yaw) > 0 ? -1 : 1, keep = -gone, dx = o.dx ?? -0.5, dw = 1.0, dh = 1.95, e = hd + T / 2;
+  p.frame(x, 0, z, yaw);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    p.world(i * hw, 0, j * hd, W3);
+    const h = ground(W3[0], W3[2]);
+    lo = Math.min(lo, h); hi = Math.max(hi, h);
+  }
+  const y = hi + 0.08, drop = y - lo + 0.25;
+  p.frame(x, y, z, yaw, 1, 3);
+  p.add(BOX, 0, -drop / 2, 0, 2 * hw + T + 0.12, drop, 2 * e + 0.12, shade(rubble, 0.85), STONE);
+  // A flagged floor, laid in courses.
+  const flag = C("#b9b2a4"), R = rng(hash3(x | 0, z | 0, 5)), ix = hw - T / 2, iz = hd - T / 2;
+  p.add(BOX, 0, -0.03, 0, 2 * ix, 0.07, 2 * iz, shade(flag, 0.6), STONE);
+  for (let r = 0, fz = -iz; fz < iz - 0.05; r++, fz += 0.55) {
+    const d = Math.min(0.55, iz - fz);
+    for (let fx = -ix - (r % 2) * 0.35; fx < ix;) {
+      const w = 0.55 + R() * 0.45, a0 = Math.max(fx, -ix), a1 = Math.min(fx + w, ix);
+      if (a1 - a0 > 0.08) p.add(BOX, (a0 + a1) / 2, 0.005, fz + d / 2, a1 - a0 - 0.035, 0.02, d - 0.035, shade(flag, 0.9 + R() * 0.16), STONE);
+      fx += w;
+    }
+  }
+  p.add(BOX, dx, -0.06 - (y - lo) / 2, e + 0.25, dw + 0.4, y - lo + 0.1, 0.5, K.stone, STONE);
+  // One wall, in a frame whose +z looks out. The rubble plinth stays; the cob above it melts with the lid.
+  const wall = (len, holes, melt) => {
+    const doors = holes.filter(h => h[2] < 0.1);
+    for (const [a0, a1] of spans(-len / 2 - T / 2, len / 2 + T / 2, doors)) p.add(BOX, (a0 + a1) / 2, B / 2, 0, a1 - a0, B, T + 0.08, rubble, STONE);
+    p.tag(melt ? 1 : 0);
+    for (const [a0, a1] of spans(-len / 2, len / 2, holes)) p.add(BOX, (a0 + a1) / 2, (B + H) / 2, 0, a1 - a0, H - B, T, cob);
+    for (const [hx, w, y0, y1] of holes) {
+      if (y0 > B) p.add(BOX, hx, (B + y0) / 2, 0, w, y0 - B, T, cob);
+      p.add(BOX, hx, (y1 + H) / 2, 0, w, H - y1, T, cob);
+      p.add(BOX, hx, y1 + 0.07, 0.02, w + 0.4, 0.14, T + 0.04, oak);
+      if (y0 < 0.1) {
+        for (const s of [-1, 1]) p.add(BOX, hx + s * (w / 2 + 0.03), y1 / 2, 0, 0.08, y1, T + 0.03, oak);
+        continue;
+      }
+      const hh = y1 - y0, n = Math.max(2, Math.round(w / 0.3)), fz = T / 2 - 0.08;
+      p.add(BOX, hx, (y0 + y1) / 2, fz - 0.02, w, hh, 0.04, K.pane, GLOW, 0, 1);
+      for (let k = 1; k < n; k++) p.add(BOX, hx - w / 2 + (k * w) / n, (y0 + y1) / 2, fz, 0.035, hh, 0.03, K.white);
+      for (const k of [1 / 3, 2 / 3]) p.add(BOX, hx, y0 + hh * k, fz, w, 0.035, 0.03, K.white);
+      for (const s of [-1, 1]) p.add(BOX, hx + s * (w / 2 - 0.03), (y0 + y1) / 2, fz, 0.06, hh, 0.04, K.white);
+      p.add(BOX, hx, y1 - 0.03, fz, w, 0.06, 0.04, K.white);
+      p.add(BOX, hx, y0 - 0.04, T / 2 + 0.04, w + 0.24, 0.08, 0.2, K.white);
+      p.add(BOX, hx, y0 + 0.012, -0.04, w, 0.025, T - 0.1, K.white);
+    }
+    p.tag(0);
+  };
+  const front = o.front ?? [], back = o.back ?? [], side = o.side ?? [];
+  p.push(0, 0, hd, 0); wall(2 * hw, [[dx, dw, 0, dh], ...front], true); p.pop();
+  p.push(0, 0, -hd, PI); wall(2 * hw, back.map(([bx, ...r]) => [-bx, ...r]), false); p.pop();
+  p.push(gone * hw, 0, 0, gone * HALF); wall(2 * hd, side.map(([sz, ...r]) => [-gone * sz, ...r]), true); p.pop();
+  p.push(keep * hw, 0, 0, keep * HALF); wall(2 * hd, [], false); p.pop();
+  // Cob has no sharp corners.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { p.tag(sz > 0 ? 1 : 0); p.add(CYL, sx * hw, B, sz * hd, 0.52, H - B, 0.52, cob); }
+  // The plank door stands open into the room under the sweep of the thatch, a climbing rose round it.
+  p.tag(1);
+  const paint = o.door ?? K.sage;
+  p.push(dx + dw / 2 - 0.02, 0, hd - T / 2 + 0.05, -1.3);
+  p.add(BOX, -dw / 2, dh / 2, 0, dw - 0.04, dh - 0.03, 0.06, paint);
+  for (let k = 1; k < 5; k++) p.add(BOX, -dw / 2 + (k - 2.5) * 0.19, dh / 2, 0.032, 0.012, dh - 0.06, 0.006, shade(paint, 0.8));
+  for (const ly of [0.35, dh - 0.35]) p.add(BOX, -dw / 2, ly, -0.045, dw - 0.12, 0.12, 0.03, shade(paint, 0.9));
+  p.add(TORUS, -dw + 0.14, 1.0, 0.05, 0.1, 0.1, 0.2, K.iron);
+  p.pop();
+  const roses = [C("#d9607a"), C("#f2a7c6"), C("#c8384e")];
+  [[-0.78, 0.3], [-0.82, 0.8], [-0.78, 1.3], [-0.72, 1.8], [-0.5, 2.3], [0.5, 2.3], [0.74, 1.9], [0.8, 1.45]].forEach(([rx, ry], k) => {
+    p.add(LUMP, dx + rx, ry, e + 0.07, 0.27, 0.26, 0.11, LEAVES[k % 4], LEAF, 0.1);
+    for (let j = 0; j < 2; j++) p.add(BALL, dx + rx + (j - 0.5) * 0.2, ry + 0.08 - j * 0.12, e + 0.15, 0.055, 0.055, 0.045, roses[(k + j) % 3], PUFF, 0.1);
+  });
+  // The thatch: two thick slabs over cob gables, rolled at the eaves and verges, a lighter ridge cut in
+  // scallops and pinned with hazel liggers, an eyebrow over the dormer and a straw pheasant on top.
+  const cs = Math.cos(a), sn = Math.sin(a), ta = sn / cs, hb = e + 0.32, y0 = H + e * ta, top = y0 + t / cs;
+  const Lx = 2 * hw + T + 0.7, at2 = (s, u, n) => [y0 - u * sn + n * cs, s * (u * cs + n * sn)];
+  p.add(ROOF, 0, H, 0, 2 * e, e * ta, 2 * hw + T, cob, MATTE, 0, 0, HALF);
+  for (const s of [-1, 1]) {
+    const u1 = hb / cs, [cy, cz] = at2(s, (u1 - t) / 2, t / 2);
+    p.add(BOX, 0, cy, cz, Lx, t, u1 + t, straw, WOOL, 0, 0, 0, s * a);
+    // Older straw weathers darker towards the eaves.
+    const [wy, wz] = at2(s, u1 - 0.7, t + 0.012);
+    p.add(BOX, 0, wy, wz, Lx - 0.04, 0.02, 1.4, shade(straw, 0.86), WOOL, 0, 0, 0, s * a);
+    const [ey, ez] = at2(s, u1, t / 2), [ry, rz] = at2(s, 0, t / 2);
+    for (const d of [-1, 1]) {
+      p.seg(0, ey, ez, d * Lx / 2, ey, ez, t + 0.06, straw, WOOL);
+      p.seg(d * (Lx / 2 - 0.1), ry, rz, d * (Lx / 2 - 0.1), ey, ez, t + 0.04, straw, WOOL);
+    }
+    const r1 = 1.05, [by, bz] = at2(s, (r1 - t) / 2, t + 0.05);
+    p.add(BOX, 0, by, bz, Lx - 0.5, 0.14, r1 + t, fresh, WOOL, 0, 0, 0, s * a);
+    const n = Math.floor((Lx - 0.8) / 0.6);
+    for (let k = 0; k <= n; k++) {
+      const sx = -(Lx - 0.8) / 2 + (k * (Lx - 0.8)) / n, [qy, qz] = at2(s, r1 - 0.12, t + 0.03), [wy, wz] = at2(s, r1 + 0.32, t + 0.03);
+      p.seg(sx, qy, qz, sx, wy, wz, 0.56, fresh, WOOL, 0, CONE);
+    }
+    const lig = shade(straw, 0.55), [ly0, lz0] = at2(s, 0.2, t + 0.13), [ly1, lz1] = at2(s, 0.8, t + 0.13);
+    for (const d of [-1, 1]) for (const [ly, lz] of [[ly0, lz0], [ly1, lz1]]) p.seg(0, ly, lz, d * (Lx / 2 - 0.3), ly, lz, 0.035, lig);
+    for (let k = 0, sx = -(Lx / 2 - 0.3); sx < Lx / 2 - 0.6; k++, sx += 0.3) {
+      const [ay, az] = k % 2 ? [ly1, lz1] : [ly0, lz0], [cy2, cz2] = k % 2 ? [ly0, lz0] : [ly1, lz1];
+      p.seg(sx, ay, az, sx + 0.3, cy2, cz2, 0.03, lig);
+    }
+  }
+  for (const d of [-1, 1]) p.seg(0, top - 0.1, 0, d * (Lx / 2 - 0.05), top - 0.1, 0, 0.62, fresh, WOOL);
+  p.push(gone * (hw - 1.3), top + 0.18, 0, 0);
+  p.add(BALL, 0, 0.12, 0, 0.3, 0.16, 0.14, fresh, WOOL);
+  p.seg(0.2, 0.16, 0, 0.3, 0.36, 0, 0.09, fresh, WOOL);
+  p.add(BALL, 0.32, 0.4, 0, 0.08, 0.075, 0.07, fresh, WOOL);
+  p.seg(0.38, 0.41, 0, 0.47, 0.38, 0, 0.035, fresh, MATTE, 0, CONE);
+  p.seg(-0.22, 0.14, 0, -0.85, 0.34, 0, 0.11, fresh, WOOL, 0, CONE);
+  p.pop();
+  const dX = o.dormer ?? 2.0, ys = H + 1.2, zs = (top - ys) / ta;
+  p.add(BOX, dX, ys + 0.24, zs - 0.24, 0.84, 0.54, 0.48, shade(straw, 0.45));
+  p.add(BOX, dX, ys + 0.24, zs + 0.02, 0.74, 0.46, 0.04, K.pane, GLOW, 0, 1);
+  p.add(BOX, dX, ys + 0.24, zs + 0.045, 0.035, 0.46, 0.02, K.white);
+  p.add(BOX, dX, ys + 0.24, zs + 0.045, 0.74, 0.035, 0.02, K.white);
+  p.add(BALL, dX, ys + 0.62, zs - 0.36, 0.72, 0.36, 0.42, straw, WOOL);
+  for (const s of [-1, 1]) p.add(LUMP, dX + s * 0.5, ys + 0.18, zs - 0.16, 0.28, 0.27, 0.3, straw, WOOL);
+  // The chimney on the far gable: it stays to the eaves, then goes with the thatch.
+  const cx = keep * (hw + T / 2 + 0.12), cz = o.hearth ?? 0, ch = top + 0.85;
+  p.tag(0);
+  p.add(BOX, cx, (H - drop) / 2, cz, 0.72, H + drop, 1.25, rubble, STONE);
+  p.tag(1);
+  p.add(BOX, cx, (H + ch) / 2, cz, 0.62, ch - H, 0.95, rubble, STONE);
+  p.add(BOX, cx, ch + 0.04, cz, 0.74, 0.1, 1.07, shade(rubble, 0.9), STONE);
+  for (const pz of [-0.22, 0.22]) p.add(CYL, cx, ch + 0.08, cz + pz, 0.24, 0.42, 0.24, K.pot);
+  p.chimney(cx, ch + 0.7, cz);
+  p.tag(0);
+  // A lantern by the door and lamplight in the casements.
+  const lx = dx - dw / 2 - 0.45;
+  p.seg(lx, 1.95, e, lx, 1.95, e + 0.22, 0.035, K.iron);
+  p.add(BOX, lx, 1.83, e + 0.24, 0.15, 0.2, 0.15, K.warm, GLOW, 0, 1);
+  p.add(CONE, lx, 1.94, e + 0.24, 0.22, 0.1, 0.22, K.iron);
+  p.glow(lx, 1.83, e + 0.32, 0.8, K.warm, 0.7);
+  for (const [wx, w, y0w, y1w] of front) p.glow(wx, (y0w + y1w) / 2, e + 0.35, 1.2, K.warm, 0.5);
+  for (const [sz, w, y0w, y1w] of side) p.glow(gone * (hw + T / 2 + 0.35), (y0w + y1w) / 2, sz, 1.1, K.warm, 0.45);
+  p.glow(dX, ys + 0.24, zs + 0.35, 0.8, K.warm, 0.4);
+  p.lamp(dx, e + 1.2, 5.5, 0.6);
+  // Walls to walk into, with the door left clear.
+  const th = T / 2 + 0.02;
+  p.block(0, -hd, hw + 0.2, th);
+  p.block(gone * hw, 0, th, hd + 0.2);
+  p.block(keep * hw, 0, th, hd + 0.2);
+  p.block(cx, cz, 0.38, 0.65);
+  for (const [a0, a1] of spans(-hw - 0.2, hw + 0.2, [[dx, dw]])) p.block((a0 + a1) / 2, hd, (a1 - a0) / 2, th);
+  p.room(0, 0, hw - 0.1, hd - 0.02, 0, B);
+  const ca = Math.cos(yaw), sa = Math.sin(yaw), at = (lx2, lz) => [x + ca * lx2 + sa * lz, z - sa * lx2 + ca * lz];
+  return { y, hw, hd, H, top, front: e, dx, at, door: at(dx, hd + 0.9), keep: footprint(x, z, yaw, hw + 0.9, hd + 1.0), paved: o.paved ?? false };
+}
 // A wall of books, w wide and h high, its back to local -z.
 const SPINES = ["#6b3a2a", "#2f3b4c", "#3f5e3a", "#a5763a", "#7a2e2e", "#e6dcc4", "#45506b", "#8a6a44", "#b08a3e"].map(C);
 function bookcase(p, x, z, yaw, w, h, seed) {
@@ -1117,7 +1270,7 @@ const SPOTS = {
   observatory: { house: [0, -3.5], agents: [[3.2, 1.6, HALF + 0.35], [-3.4, 2.2, 0.2], [-5.6, 0.6, 0.5]] },
   manor: { house: [0, -3.4], mirror: true, agents: [[-2.0, -4.0, 0], [4.95, -3.4, -HALF], [-3.75, -5.7, HALF - 0.35, "wing"]] },
   smithy: { house: [0, -3], agents: [[-3.6, 2.0, 0.25], [2.1, 1.55, 0], [4.6, 4.6, -0.4]] },
-  tearoom: { house: [0, -3], agents: [[-3.6, 2.2, 0, "chair"], [-2.4, 3.3, -1.75], [3.6, 4.2, -0.3]] },
+  tearoom: { house: [0, -3.2], mirror: true, agents: [[-3.0, -2.7, 0, "chair"], [6.4, 4.7, 0], [1.7, -5.25, 0]] },
   press: { house: [0, -3.4], agents: [[3.4, -4.95, 0.15, "wing"], [0.3, -5.15, 0], [3.6, 2.6, -0.4]] },
   lighthouse: { house: [-3.5, -1.5], agents: [[2.6, 2.78, PI - 0.45], [5.6, -0.4, -0.35, "bench"], [5.2, 3.4, 0]] },
   painter: { house: [0, -3], agents: [[-3.8, 3.2, 0], [5.6, 2.2, 1.0], [6.4, -0.8, HALF + 0.5]] },
@@ -1320,13 +1473,119 @@ function chalkboard(p, x, z, yaw) {
   }
   p.block(0, 0, 0.35, 0.25);
 }
-function bunting(p, x0, x1, y, z, sag) {
-  const cols = [K.check, K.cloth, K.sage, C("#e9b44c"), C("#3f6e9e")], n = Math.round((x1 - x0) / 0.5), Y = t => y - sag * Math.sin(PI * t);
+function bunting(p, x0, x1, y, z, sag, y1 = y) {
+  const cols = [K.check, K.cloth, K.sage, C("#e9b44c"), C("#3f6e9e")], n = Math.round((x1 - x0) / 0.5), Y = t => y + (y1 - y) * t - sag * Math.sin(PI * t);
   for (let k = 0; k < n; k++) {
     const a = x0 + (k / n) * (x1 - x0), b = x0 + ((k + 1) / n) * (x1 - x0);
     p.seg(a, Y(k / n), z, b, Y((k + 1) / n), z, 0.014, K.oak);
     p.add(CONE, (a + b) / 2, Y((k + 0.5) / n) - 0.01, z, 0.22, 0.26, 0.02, cols[k % 5], MATTE, 0.15, 0, 0, 0, PI);
   }
+}
+// Bunting strung between two world points at two heights.
+function garland(p, a, b, ya, yb, sag) {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  p.frame(a[0], 0, a[1], Math.atan2(-dz, dx));
+  bunting(p, 0, Math.hypot(dx, dz), ya, 0, sag, yb);
+}
+// A spindle-backed rocking chair with a plaid over its back, facing local +z.
+function rocker(p, x, z, yaw) {
+  const plaid = C("#9a3b34");
+  p.frame(x, ground(x, z), z, yaw, 1, x);
+  for (const s of [-1, 1]) {
+    const rx = s * 0.22;
+    p.seg(rx, 0.07, 0.46, rx, 0.02, 0.12, 0.04, K.oak);
+    p.seg(rx, 0.02, 0.12, rx, 0.02, -0.26, 0.04, K.oak);
+    p.seg(rx, 0.02, -0.26, rx, 0.09, -0.52, 0.04, K.oak);
+    for (const lz of [0.2, -0.2]) p.seg(s * 0.2, 0.02, lz, s * 0.2, 0.46, lz, 0.04, K.oak);
+    p.seg(s * 0.2, 0.46, -0.2, s * 0.21, 1.22, -0.36, 0.045, K.oak);
+    p.seg(s * 0.22, 0.46, 0.2, s * 0.23, 0.66, 0.22, 0.035, K.oak);
+    p.seg(s * 0.23, 0.67, 0.24, s * 0.21, 0.69, -0.27, 0.045, K.oak);
+  }
+  p.add(BOX, 0, 0.47, 0, 0.46, 0.05, 0.46, K.oak);
+  p.add(BOX, 0, 0.51, 0.01, 0.4, 0.05, 0.4, K.check, WOOL);
+  for (let k = -2; k <= 2; k++) p.seg(k * 0.075, 0.5, -0.22, k * 0.075, 1.12, -0.34, 0.022, K.oak);
+  p.seg(-0.23, 1.16, -0.35, 0.23, 1.16, -0.35, 0.06, K.oak);
+  p.add(BOX, 0.04, 0.9, -0.38, 0.4, 0.52, 0.04, plaid, WOOL, 0, 0, 0, -0.19);
+  for (const ly of [0.78, 1.0]) p.add(BOX, 0.04, ly, -0.405, 0.41, 0.03, 0.01, K.cream, MATTE, 0, 0, 0, -0.19);
+  p.add(BOX, -0.06, 0.9, -0.405, 0.03, 0.52, 0.01, K.navy, MATTE, 0, 0, 0, -0.19);
+  p.block(0, 0, 0.3, 0.42);
+}
+// Hollyhocks: a tall stem of cup flowers, opening from the bottom up.
+const HOLLY = [C("#e58fb0"), C("#f3e3c8"), C("#7a2a3a"), C("#d9607a"), C("#f0c75a")];
+function hollyhock(p, x, z, v) {
+  const R = rng(((v * 1e4) | 0) + 7), ht = 1.5 + R() * 0.8, col = HOLLY[(R() * HOLLY.length) | 0];
+  p.frame(x, ground(x, z), z, R() * TAU, 1, v * 9);
+  p.add(LUMP, 0, 0.14, 0, 0.32, 0.2, 0.3, LEAVES[1], LEAF, 0.2);
+  p.add(CYL, 0, 0, 0, 0.04, ht, 0.04, K.leafDark, LEAF, 0.6);
+  for (let k = 0; k < 10; k++) {
+    const u = k / 10, a = k * 2.4, r = 1 - 0.55 * u, y = 0.55 + u * (ht - 0.6);
+    p.add(BALL, Math.cos(a) * 0.07, y, Math.sin(a) * 0.07, 0.085 * r, 0.06 * r, 0.085 * r, u > 0.75 ? LEAVES[2] : col, PUFF, 0.6);
+  }
+}
+// A red K6 telephone box, glazed all round, its sign lit at night.
+function phoneBox(p, x, z, yaw) {
+  const red = C("#b8262b");
+  p.frame(x, ground(x, z), z, yaw, 1, x);
+  p.add(BOX, 0, 0.05, 0, 1.04, 0.1, 1.04, K.stone, STONE);
+  p.add(BOX, 0, 0.27, 0, 0.9, 0.34, 0.9, red);
+  p.add(BOX, 0, 1.3, 0, 0.74, 1.6, 0.74, C("#3a302c"));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(BOX, sx * 0.43, 1.25, sz * 0.43, 0.14, 2.3, 0.14, red);
+  p.add(BOX, 0, 2.22, 0, 0.92, 0.22, 0.92, red);
+  p.add(BOX, 0, 2.36, 0, 0.98, 0.07, 0.98, red);
+  p.add(BALL, 0, 2.38, 0, 0.5, 0.2, 0.5, red);
+  p.add(BALL, 0, 2.6, 0, 0.06, 0.05, 0.06, red);
+  for (let r = 0; r < 4; r++) {
+    p.push(0, 0, 0, r * HALF);
+    p.add(BOX, 0, 1.3, 0.4, 0.72, 1.6, 0.02, K.pane, GLOW, 0, 0.6);
+    for (const bx of [-0.12, 0.12]) p.add(BOX, bx, 1.3, 0.415, 0.035, 1.6, 0.02, red);
+    for (let k = 1; k < 8; k++) p.add(BOX, 0, 0.5 + k * 0.2, 0.415, 0.72, 0.035, 0.02, red);
+    p.add(BOX, 0, 2.22, 0.465, 0.6, 0.12, 0.01, K.cloth, GLOW, 0, 1);
+    p.add(BOX, 0, 2.22, 0.472, 0.42, 0.025, 0.005, K.ink);
+    p.pop();
+  }
+  p.add(BOX, 0.3, 1.2, 0.47, 0.03, 0.2, 0.04, K.brass);
+  p.glow(0, 1.5, 0, 1.0, K.warm, 0.3);
+  p.block(0, 0, 0.52, 0.52);
+}
+// A plank picnic table with its benches on A-frames.
+function picnic(p, x, z, yaw) {
+  p.frame(x, ground(x, z), z, yaw, 1, x + z);
+  p.add(BOX, 0, 0.74, 0, 1.8, 0.05, 0.72, K.plank);
+  for (const s of [-1, 1]) p.add(BOX, 0, 0.44, s * 0.62, 1.8, 0.05, 0.26, K.plank);
+  for (const sx of [-0.62, 0.62]) {
+    for (const s of [-1, 1]) p.seg(sx, 0, s * 0.74, sx, 0.74, s * 0.08, 0.06, K.wood);
+    p.add(BOX, sx, 0.4, 0, 0.06, 0.06, 1.5, K.wood);
+  }
+  p.block(0, 0, 0.9, 0.76);
+}
+// A striped deckchair, its sitter facing local +z.
+function deckchair(p, x, z, yaw, col) {
+  p.frame(x, ground(x, z), z, yaw, 1, x);
+  for (const s of [-1, 1]) {
+    p.seg(s * 0.29, 0, 0.42, s * 0.29, 0.92, -0.42, 0.035, K.wood);
+    p.seg(s * 0.31, 0, -0.5, s * 0.31, 0.46, 0.22, 0.035, K.wood);
+  }
+  p.seg(-0.3, 0.92, -0.42, 0.3, 0.92, -0.42, 0.03, K.wood);
+  p.seg(-0.32, 0.44, 0.2, 0.32, 0.44, 0.2, 0.03, K.wood);
+  for (const [y0, z0, y1, z1] of [[0.9, -0.4, 0.3, 0.06], [0.3, 0.06, 0.43, 0.2]]) {
+    const len = Math.hypot(y1 - y0, z1 - z0), P = -Math.atan2(y1 - y0, z1 - z0);
+    for (let k = 0; k < 5; k++) p.add(BOX, -0.22 + k * 0.11, (y0 + y1) / 2, (z0 + z1) / 2, 0.11, 0.015, len, k % 2 ? K.cream : col, MATTE, 0.05, 0, 0, P);
+  }
+  p.block(0, 0, 0.32, 0.45);
+}
+// A slatted seat built round a tree trunk, backs to the bark.
+function treeSeat(p, x, z, r) {
+  p.frame(x, ground(x, z), z, 0, 1, x);
+  const w = 2 * r * Math.tan(PI / 8);
+  for (let k = 0; k < 8; k++) {
+    const a = ((k + 0.5) * TAU) / 8;
+    p.push(Math.sin(a) * r, 0, Math.cos(a) * r, a);
+    for (const lz of [-0.12, 0, 0.12]) p.add(BOX, 0, 0.44, lz, w + 0.12, 0.04, 0.1, K.plank);
+    p.add(BOX, 0, 0.22, 0.12, 0.06, 0.44, 0.06, K.wood);
+    p.add(BOX, 0, 0.7, -0.2, w, 0.22, 0.04, K.plank, MATTE, 0, 0, 0, -0.1);
+    p.pop();
+  }
+  p.solid(0, 0, r + 0.25);
 }
 function narrowboat(p, x, z, yaw) {
   p.frame(x, WATER_Y, z, yaw);
@@ -2124,14 +2383,203 @@ const BUILD = {
     return { door: L.at(0, -0.55), keep: footprint(hx, hz, f, 2.7, 2.7) };
   },
   tearoom(p, st, L, f) {
-    const h = house(p, ...L.house, f, 0.55, { roof: K.thatch, roofMat: WOOL, rise: 2.2, skew: 0.1, door: K.sage, smoke: true, walls: K.cream });
-    p.add(CYL, -3.25, 4.72, 0, 0.36, 6.5, 0.36, shade(K.thatch, 0.9), WOOL, 0, 0, 0, 0, -HALF);
-    bunting(p, -3.0, 3.0, 2.52, h.front + 0.2, 0.22);
-    chalkboard(p, ...L.at(2.2, -0.2), f - 0.3);
-    teaTable(p, ...L.at(-3.6, 3.05), f);
-    { const [x, z] = ahead(L, 2, 0.75); table(p, x, z, facing(L, 2), 1.1, 0.75); dress(p, "org"); }
+    const m = Math.sin(f) > 0 ? 1 : -1, X = x => m * x, oak = C("#4a3526"), soot = C("#1d1714"), rubble = C("#9a948a");
+    const brown = C("#5a2e1e"), duckEgg = C("#9fc3bd"), sponge = C("#e3b96a"), jam = C("#b3283a");
+    const h = thatched(p, ...L.house, f, { dx: X(-0.5), front: [[X(-3.0), 1.2, 0.95, 1.75], [X(2.0), 1.2, 0.95, 1.75]], back: [[X(-0.05), 0.8, 1.2, 1.8]], side: [[0, 1.0, 0.95, 1.75]], dormer: X(2.0) });
+    const [hx, hz] = L.house, H = (x, z) => h.at(m * x, z), I = (ph = 0) => p.frame(hx, h.y, hz, f, 1, ph), Hh = h.H;
+    // The inglenook: a deep stone hearth under an oak bressumer hung with hops, the kettle on its crane.
+    I(1);
+    for (const s of [-1, 1]) p.add(BOX, X(4.04), 1.15, s * 1.25, 0.78, 2.3, 0.5, rubble, STONE);
+    p.add(BOX, X(4.04), (1.69 + Hh) / 2, 0, 0.78, Hh - 1.69, 3.0, K.lime);
+    p.add(BOX, X(4.38), 0.85, 0, 0.1, 1.7, 2.0, soot);
+    p.add(BOX, X(4.04), 0.02, 0, 0.8, 0.04, 2.0, shade(rubble, 0.6), STONE);
+    p.add(BOX, X(3.38), 0.025, 0, 0.56, 0.035, 2.6, shade(rubble, 0.95), STONE);
+    p.add(BOX, X(3.7), 1.57, 0, 0.24, 0.26, 3.1, oak);
+    for (let k = 0; k < 9; k++) {
+      const z = -1.3 + k * 0.325;
+      p.add(LUMP, X(3.56), 1.42 - (k % 2) * 0.05, z, 0.16, 0.13, 0.14, C("#7f9a4e"), LEAF, 0.1);
+      for (let j = 0; j < 3; j++) p.add(BALL, X(3.55), 1.36 - j * 0.07 - (k % 2) * 0.05, z + (j - 1) * 0.06, 0.035, 0.05, 0.035, C("#c5cf8a"), PUFF, 0.1);
+    }
+    [[-1.0, 0.36], [-0.42, 0.28], [0.18, 0.4], [0.78, 0.3]].forEach(([z, d]) => {
+      p.add(CYL, X(3.58), 2.02, z, d, 0.05, d, K.copper, MATTE, 0, 0, 0, 0, -m * HALF);
+      p.seg(X(3.63), 2.02 + d / 2 - 0.02, z, X(3.64), 2.32, z, 0.03, K.copper);
+    });
+    for (const s of [-1, 1]) {
+      p.add(BOX, X(4.05), 0.12, s * 0.3, 0.5, 0.05, 0.05, K.iron);
+      p.add(BOX, X(3.8), 0.2, s * 0.3, 0.05, 0.3, 0.05, K.iron);
+      p.add(BALL, X(3.8), 0.37, s * 0.3, 0.04, 0.04, 0.04, K.brass);
+    }
+    p.seg(X(4.05), 0.2, -0.45, X(4.0), 0.21, 0.45, 0.16, K.trunk);
+    p.seg(X(4.15), 0.31, -0.38, X(4.1), 0.29, 0.36, 0.13, K.trunk);
+    p.add(BALL, X(4.05), 0.2, 0, 0.3, 0.08, 0.55, K.ember, GLOW, 0.4, 1);
+    p.add(BALL, X(4.08), 0.4, 0.05, 0.12, 0.24, 0.16, K.coal, GLOW, 0.6, 1);
+    p.add(BALL, X(4.06), 0.36, -0.18, 0.08, 0.16, 0.1, K.coal, GLOW, 0.7, 1);
+    p.glow(X(3.9), 0.45, 0, 1.3, K.warm, 0.85);
+    p.lamp(X(3.2), 0, 3.6, 0.75);
+    p.seg(X(4.3), 0.15, 0.85, X(4.3), 1.35, 0.85, 0.04, K.iron);
+    p.seg(X(4.3), 1.25, 0.85, X(4.05), 1.25, 0.08, 0.035, K.iron);
+    p.seg(X(4.3), 0.85, 0.85, X(4.12), 1.25, 0.3, 0.025, K.iron);
+    p.seg(X(4.05), 1.25, 0.08, X(4.05), 0.86, 0.08, 0.015, K.iron);
+    p.add(BALL, X(4.05), 0.72, 0.08, 0.15, 0.13, 0.15, K.iron);
+    p.seg(X(3.92), 0.7, 0.08, X(3.8), 0.82, 0.08, 0.035, K.iron);
+    p.add(TORUS, X(4.05), 0.88, 0.08, 0.16, 0.16, 0.2, K.iron, MATTE, 0, 0, HALF);
+    p.add(BOX, X(3.5), 0.48, 1.25, 0.32, 0.08, 0.46, rubble, STONE);
+    p.add(BALL, X(3.5), 0.64, 1.25, 0.12, 0.1, 0.12, brown);
+    p.add(LUMP, X(3.5), 0.66, 1.25, 0.15, 0.13, 0.15, C("#c75b4a"), WOOL);
+    for (const y of [0.62, 0.7]) p.add(CYL, X(3.5), y, 1.25, 0.31, 0.02, 0.31, K.cream, WOOL);
+    p.add(BALL, X(3.5), 0.8, 1.25, 0.05, 0.05, 0.05, K.cream, WOOL);
+    // By the fire: a rag rug, the rocker and the knitting.
+    [[1.6, 1.1, C("#8a3b34")], [1.3, 0.86, C("#d9b46a")], [1.0, 0.64, C("#3f6e9e")], [0.66, 0.42, C("#c98a5a")]].forEach(([w, d, c], k) => p.add(CYL, X(2.85), 0.012 + k * 0.003, 0.85, w, 0.01, d, c, WOOL));
+    rocker(p, ...H(2.55, 1.15), f + m * (HALF + 0.55));
+    I(2);
+    p.add(CYL, X(2.0), 0, 1.65, 0.36, 0.24, 0.36, K.wicker);
+    [[0.06, 0, C("#c75b4a")], [-0.07, 0.04, K.cream], [0, -0.07, C("#3f6e9e")]].forEach(([a, b, c]) => p.add(BALL, X(2.0 + a), 0.26, 1.65 + b, 0.07, 0.07, 0.07, c, WOOL));
+    for (const s of [-1, 1]) p.seg(X(2.0 + s * 0.03), 0.2, 1.62, X(2.0 + s * 0.12), 0.55, 1.55, 0.012, K.steel);
+    // The back wall: the counter with its urn and cakes, cups on hooks, the duck-egg dresser, a geranium in the sill.
+    p.add(BOX, X(-3.4), 0.475, -2.43, 1.8, 0.95, 0.6, K.sage);
+    for (let k = 0; k < 3; k++) p.add(BOX, X(-4.0 + k * 0.6), 0.47, -2.125, 0.46, 0.66, 0.02, shade(K.sage, 1.1));
+    p.add(BOX, X(-3.4), 0.975, -2.42, 1.9, 0.05, 0.66, oak);
+    p.add(CYL, X(-4.0), 1.0, -2.5, 0.34, 0.46, 0.34, K.copper);
+    p.add(BALL, X(-4.0), 1.46, -2.5, 0.17, 0.1, 0.17, K.copper);
+    p.add(BALL, X(-4.0), 1.58, -2.5, 0.05, 0.05, 0.05, K.brass);
+    p.seg(X(-4.0), 1.12, -2.33, X(-4.0), 1.1, -2.22, 0.04, K.brass);
+    p.add(BALL, X(-3.5), 1.11, -2.4, 0.12, 0.1, 0.12, brown);
+    p.seg(X(-3.4), 1.1, -2.4, X(-3.31), 1.18, -2.4, 0.03, brown);
+    p.add(TORUS, X(-3.6), 1.12, -2.4, 0.13, 0.13, 0.2, brown, MATTE, 0, 0, HALF);
+    p.add(CYL, X(-2.98), 1.0, -2.4, 0.07, 0.12, 0.07, K.cloth);
+    p.add(CYL, X(-2.98), 1.12, -2.4, 0.36, 0.012, 0.36, K.cloth);
+    p.add(CYL, X(-2.98), 1.13, -2.4, 0.28, 0.06, 0.28, sponge);
+    p.add(CYL, X(-2.98), 1.19, -2.4, 0.272, 0.018, 0.272, jam);
+    p.add(CYL, X(-2.98), 1.208, -2.4, 0.28, 0.055, 0.28, sponge);
+    p.add(CYL, X(-2.98), 1.263, -2.4, 0.25, 0.006, 0.25, K.white);
+    p.seg(X(-2.62), 1.0, -2.45, X(-2.62), 1.5, -2.45, 0.02, K.brass);
+    [[1.06, 0.3], [1.22, 0.24], [1.38, 0.18]].forEach(([y, d], k) => {
+      p.add(CYL, X(-2.62), y, -2.45, d, 0.01, d, K.cloth);
+      for (let j = 0; j < 3 - k; j++) p.add(LUMP, X(-2.62) + Math.cos(j * 2.1 + k) * d * 0.26, y + 0.03, -2.45 + Math.sin(j * 2.1 + k) * d * 0.26, 0.05, 0.035, 0.05, sponge);
+    });
+    p.add(BOX, X(-3.4), 1.75, -2.62, 1.8, 0.04, 0.22, oak);
+    for (let k = 0; k < 6; k++) {
+      const cx = X(-4.1 + k * 0.28), col = k % 2 ? K.cloth : C("#4b6c9e");
+      p.seg(cx, 1.73, -2.62, cx, 1.66, -2.6, 0.01, K.brass);
+      p.add(CYL, cx, 1.54, -2.6, 0.08, 0.09, 0.08, col);
+      p.add(CYL, cx + (k % 3 - 1) * 0.06, 1.77, -2.64, 0.12, 0.16, 0.12, k % 2 ? C("#c9a36a") : K.cream);
+    }
+    p.add(BOX, X(-1.3), 0.425, -2.49, 1.3, 0.85, 0.48, duckEgg);
+    for (const k of [-0.32, 0.32]) p.add(BOX, X(-1.3 + k), 0.45, -2.245, 0.56, 0.6, 0.02, shade(duckEgg, 1.08));
+    p.add(BOX, X(-1.3), 0.87, -2.49, 1.38, 0.05, 0.52, shade(duckEgg, 0.92));
+    p.add(BOX, X(-1.3), 1.5, -2.66, 1.3, 1.2, 0.12, shade(duckEgg, 0.9));
+    for (const y of [1.15, 1.5, 1.85]) p.add(BOX, X(-1.3), y, -2.6, 1.3, 0.035, 0.2, duckEgg);
+    p.add(BOX, X(-1.3), 2.13, -2.6, 1.42, 0.08, 0.26, duckEgg);
+    for (const s of [-1, 1]) p.add(BOX, X(-1.3 + s * 0.63), 1.5, -2.6, 0.04, 1.2, 0.22, duckEgg);
+    for (const y of [1.15, 1.5]) for (let k = 0; k < 4; k++) {
+      p.add(CYL, X(-1.75 + k * 0.3), y + 0.14, -2.62, 0.26, 0.02, 0.26, K.white, MATTE, 0, 0, 0, HALF - 0.12);
+      p.add(CYL, X(-1.75 + k * 0.3), y + 0.14, -2.605, 0.16, 0.02, 0.16, C("#4b6c9e"), MATTE, 0, 0, 0, HALF - 0.12);
+    }
+    for (let k = 0; k < 4; k++) p.add(BALL, X(-1.72 + k * 0.28), 1.94, -2.6, 0.07, 0.08, 0.07, k % 2 ? K.cloth : C("#4b6c9e"));
+    p.add(CYL, X(-0.05), 1.21, -2.79, 0.18, 0.15, 0.18, K.pot);
+    p.add(LUMP, X(-0.05), 1.4, -2.79, 0.2, 0.13, 0.16, LEAVES[2], LEAF, 0.2);
+    for (let k = 0; k < 5; k++) p.add(BALL, X(-0.05 + (k - 2) * 0.06), 1.5 + (k % 2) * 0.04, -2.76, 0.05, 0.05, 0.05, K.red, PUFF, 0.2);
+    // The org wall: who reports to whom, pinned in cards and red string.
+    p.add(BOX, X(1.7), 1.55, -2.715, 1.2, 0.84, 0.03, oak);
+    p.add(BOX, X(1.7), 1.55, -2.7, 1.1, 0.74, 0.02, C("#b08a5a"));
+    const cards = [[0, 0.24], [-0.3, 0.02], [0.3, 0.02], [-0.42, -0.22], [-0.18, -0.22], [0.18, -0.22], [0.42, -0.22]];
+    [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]].forEach(([i, j]) => p.seg(X(1.7 + cards[i][0]), 1.55 + cards[i][1], -2.685, X(1.7 + cards[j][0]), 1.55 + cards[j][1], -2.685, 0.008, K.red));
+    cards.forEach(([cx, cy], k) => {
+      p.add(BOX, X(1.7 + cx), 1.55 + cy, -2.683, 0.16, 0.11, 0.006, k ? (k < 3 ? C("#f6d55c") : K.cloth) : C("#e9785d"));
+      p.add(BALL, X(1.7 + cx), 1.55 + cy + 0.04, -2.676, 0.018, 0.018, 0.018, K.red);
+    });
+    // Tables: the review by the window, a cake table for two, and the org table under the corkboard.
+    teaTable(p, ...H(-3.0, 1.3), f);
+    table(p, ...H(-1.2, -0.6), f, 0.9, 0.9);
+    p.add(BOX, 0, 0.886, 0, 0.96, 0.012, 0.96, K.check);
+    p.add(CYL, 0, 0.893, 0, 0.08, 0.1, 0.08, K.cloth);
+    p.add(CYL, 0, 0.99, 0, 0.32, 0.012, 0.32, K.cloth);
+    p.add(CYL, 0, 1.0, 0, 0.24, 0.12, 0.24, C("#6b3a2a"));
+    p.add(CYL, 0, 1.12, 0, 0.245, 0.012, 0.245, K.cream);
+    p.add(BALL, 0.06, 1.14, 0.03, 0.03, 0.03, 0.03, K.red);
+    for (const s of [-1, 1]) p.add(CYL, s * 0.28, 0.893, s * 0.12, 0.16, 0.012, 0.16, K.cloth);
+    chair(p, ...H(-1.82, -0.6), f + m * HALF);
+    chair(p, ...H(-0.58, -0.6), f - m * HALF);
+    table(p, ...H(1.7, -1.3), f, 1.6, 0.8, C("#3a2a1e"));
+    dress(p, "org");
+    // Lamplight: oil lamps on long cords over each table.
+    I(3);
+    for (const [x, z] of [[-3.0, 1.3], [1.7, -1.3], [-1.2, -0.6]]) {
+      p.seg(X(x), Hh - 0.05, z, X(x), 2.02, z, 0.012, K.iron);
+      p.add(BALL, X(x), 1.92, z, 0.09, 0.12, 0.09, K.warm, GLOW, 0, 1);
+      p.add(CONE, X(x), 2.0, z, 0.14, 0.06, 0.14, K.brass);
+    }
+    for (const [x, z] of [[-3.0, 1.3], [1.7, -1.3], [-1.2, -0.6]]) {
+      p.glow(X(x), 1.92, z, 0.9, K.warm, 0.6);
+      p.lamp(X(x), z, 2.6, 0.45);
+    }
+    // Cottage-garden planting along the front, hollyhocks at the corners.
+    const fl = (a, b, z, sd) => flowers(p, Math.min(X(a), X(b)), Math.max(X(a), X(b)), z, sd);
+    fl(-4.4, -1.3, h.front + 0.32, 51);
+    fl(0.3, 4.4, h.front + 0.32, 52);
+    [[-4.25, 3.42], [-3.8, 3.6], [3.55, 3.5], [4.2, 3.42]].forEach(([x, z], k) => hollyhock(p, ...H(x, z), 0.13 + k * 0.21));
+    // The green: a great oak with a seat round it, and the 1:1 laid at a table in its shade.
     const tr = (lx, lz, s, v, pink) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }, pink); };
-    tr(-8.0, -5.8, 1.3, 0.42, true); tr(8.4, -6.6, 1.25, 0.77);
+    tr(9.0, 7.4, 1.8, 0.31);
+    treeSeat(p, ...L.at(9.0, 7.4), 1.15);
+    tr(-8.0, -6.8, 1.3, 0.42, true); tr(8.4, -6.6, 1.25, 0.77);
+    {
+      const [x, z] = ahead(L, 1, 0.65), y = facing(L, 1);
+      table(p, x, z, y, 1.0, 0.8);
+      p.add(BOX, 0, 0.886, 0, 1.04, 0.012, 0.84, K.cloth);
+      p.add(CYL, 0.12, 0.893, 0.22, 0.16, 0.012, 0.16, K.cloth);
+      p.add(CYL, 0.12, 0.905, 0.22, 0.09, 0.07, 0.09, K.cloth);
+      p.add(CYL, 0.12, 0.97, 0.22, 0.075, 0.004, 0.075, K.tea);
+      p.add(CYL, 0.3, 0.893, -0.05, 0.26, 0.012, 0.26, C("#4b6c9e"));
+      for (const [sx, sz] of [[0.25, -0.08], [0.34, -0.02], [0.29, 0.04]]) p.add(BOX, sx, 0.91, sz, 0.12, 0.02, 0.05, C("#e8c27a"), MATTE, 0, 0, sx * 4);
+      p.add(BOX, -0.3, 0.9, 0.1, 0.22, 0.012, 0.3, K.paper);
+      chair(p, ...ahead(L, 1, 1.35), y + PI);
+      chair(p, ...ahead(L, 1, 0.65, 0.78), y - HALF);
+      garland(p, L.at(4.9, 0.2), L.at(8.3, 6.7), ground(...L.at(4.9, 0.2)) + 2.0, ground(...L.at(8.3, 6.7)) + 3.0, 0.35);
+    }
+    // The duck pond, with its reeds, lilies and a duck house on a post.
+    place(p, L, -8.5, -2.5, 0, 31);
+    p.add(CYL, 0, -0.01, 0, 5.1, 0.03, 4.6, C("#6b5a42"));
+    p.add(CYL, 0, 0.0, 0, 4.6, 0.03, 4.1, K.water, GLOW, 0, 0.25);
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * TAU, r = 2.45 + (k % 3) * 0.06;
+      p.add(LUMP, Math.cos(a) * r, 0.04, Math.sin(a) * r * 0.9, 0.22 + (k % 4) * 0.04, 0.1, 0.18, shade(K.stone, 0.9 + (k % 3) * 0.06), STONE);
+    }
+    for (let k = 0; k < 16; k++) {
+      const a = 2.3 + k * 0.12, r = 2.0 + (k % 3) * 0.12, lx = Math.cos(a) * r, lz = Math.sin(a) * r * 0.9, ht = 0.8 + (k % 4) * 0.18;
+      p.add(CYL, lx, 0, lz, 0.03, ht, 0.03, K.leafDark, LEAF, 0.8);
+      if (k % 3 === 0) p.add(BALL, lx, ht - 0.1, lz, 0.045, 0.13, 0.045, C("#6b4a2a"), MATTE, 0.8);
+    }
+    for (const [lx, lz, fl2] of [[0.6, 0.9, 1], [-0.5, 0.4, 0], [0.9, -0.3, 0], [-1.1, 1.0, 1], [0.1, 1.4, 0]]) {
+      p.add(CYL, lx, 0.035, lz, 0.42, 0.01, 0.42, LEAVES[0]);
+      if (fl2) p.add(BALL, lx + 0.05, 0.08, lz, 0.07, 0.05, 0.07, C("#f2a7c6"), PUFF);
+    }
+    p.add(CYL, 1.3, 0, -0.9, 0.1, 0.75, 0.1, K.wood);
+    p.add(BOX, 1.3, 0.92, -0.9, 0.55, 0.36, 0.45, K.plank);
+    p.add(ROOF, 1.3, 1.1, -0.9, 0.66, 0.26, 0.56, K.thatch, WOOL);
+    p.add(BOX, 1.3, 0.87, -0.67, 0.18, 0.2, 0.01, K.dark);
+    p.seg(1.3, 0.75, -0.62, 1.1, 0.02, 0.1, 0.12, K.plank);
+    p.solid(0, 0, 2.35);
+    [[-7.7, -2.0, 1.3, 0.2], [-9.2, -2.9, -0.6, 0.7], [-8.4, -1.3, 2.6, 0.35]].forEach(([lx, lz, yw, v]) => {
+      const [x, z] = L.at(lx, lz);
+      duck(p, x, z, L.face + yw, { v, y: ground(x, z) + 0.03 });
+    });
+    // Cricket on the strip: stumps and bails at both ends, a bat against them, deckchairs on the boundary.
+    for (const sx of [-8.5, 3.5]) {
+      place(p, L, sx, 8, 0, sx);
+      for (const k of [-0.11, 0, 0.11]) p.add(CYL, 0, 0, k, 0.035, 0.71, 0.035, K.cream);
+      for (const k of [-0.055, 0.055]) p.add(BOX, 0, 0.72, k, 0.02, 0.02, 0.11, K.cream);
+    }
+    place(p, L, -8.2, 8.3, 0.4, 7);
+    p.add(BOX, 0, 0.3, 0, 0.1, 0.56, 0.03, C("#d8c08a"), MATTE, 0, 0, 0, 0, 0.2);
+    p.seg(0.06, 0.56, 0, 0.12, 0.84, 0, 0.03, K.ink);
+    p.add(BALL, -0.4, 0.04, 0.3, 0.04, 0.04, 0.04, K.oxblood);
+    [[-6.0, C("#3f6e9e")], [-4.9, C("#c8384e")], [-3.8, K.sage]].forEach(([x, c], k) => deckchair(p, ...L.at(x, 5.4), f + (k - 1) * 0.15, c));
+    picnic(p, ...L.at(8.8, -3.0), f + 0.3);
+    picnic(p, ...L.at(-5.2, 3.4), f - 0.2);
+    phoneBox(p, ...L.at(11.0, 3.4), f - HALF);
+    chalkboard(p, ...L.at(1.4, 1.0), f - 0.3);
+    [[12.3, -2.6], [12.2, -3.4], [12.35, -4.3], [12.1, -5.2], [12.3, -6.0], [11.7, 4.3], [10.4, 4.4]].forEach(([x, z], k) => hollyhock(p, ...L.at(x, z), 0.57 + k * 0.11));
     return h;
   },
   painter(p, st, L, f) {
@@ -2635,7 +3083,7 @@ export function pony(p, x, y, z, yaw, o = {}) {
 // Mallards: green-headed drakes and brown hens that bob and sometimes dabble.
 export function duck(p, x, z, yaw, o = {}) {
   const t = o.t ?? 0, v = o.v ?? 0, ph = v * 40, drake = v < 0.5, dab = Math.max(0, Math.sin(t * 0.35 + ph) - 0.9) * 10;
-  p.frame(x, WATER_Y + Math.sin(t * 2.1 + ph) * 0.012, z, yaw, 1, ph);
+  p.frame(x, (o.y ?? WATER_Y) + Math.sin(t * 2.1 + ph) * 0.012, z, yaw, 1, ph);
   p.push(0, 0.04, 0, 0, dab * 1.3 + Math.sin(t * 1.7 + ph) * 0.05);
   const body = drake ? C("#d4cdbd") : C("#8a6a4a"), head = drake ? C("#2f6b3a") : C("#7a5c40");
   p.add(BALL, 0, 0.03, 0, 0.13, 0.1, 0.21, body);
