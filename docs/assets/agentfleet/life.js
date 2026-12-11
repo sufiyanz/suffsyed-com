@@ -164,6 +164,20 @@ function smoke(p, c, t) {
   }
 }
 
+// The lighthouse's two beams turning over the loch after dark, laid as a fan of soft glows that widen and fade.
+const BEAM = C("#fff1c4");
+function sweep(p, b, t, night) {
+  p.frame(b[0], b[1], b[2], 0, 1, 0);
+  for (const a0 of [0, PI]) {
+    const a = t * 0.45 + a0, sx = Math.sin(a), sz = Math.cos(a);
+    for (let i = 1; i < 15; i++) {
+      const d = i * 1.6;
+      p.glow(sx * d, -d * 0.035, sz * d, 0.6 + 0.12 * d, BEAM, 0.5 * night * (1 - i / 15));
+    }
+  }
+  p.glow(0, 0, 0, 2.6, BEAM, 0.7 * night);
+}
+
 // Everything that moves. The world owns the visitor; this owns everyone else, and draws them all.
 export class Life {
   // env: { ground(x, z), at(x, z) -> { h, W, lane, yard }, blocked(x, z, r) }
@@ -186,7 +200,7 @@ export class Life {
       if (a) agents.push(a);
     }
     this.agents.push(...agents);
-    this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, smoke: s.smoke, wheels: s.wheels ? s.wheels.slice() : [] });
+    this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, smoke: s.smoke, wheels: s.wheels ? s.wheels.slice() : [], sweeps: s.sweeps ? s.sweeps.map(b => b.slice()) : [] });
   }
   dropChunk(key) {
     const c = this.chunks.get(key);
@@ -252,6 +266,7 @@ export class Life {
     for (const c of this.chunks.values()) {
       for (const s of c.smoke) if (seen(s[0], s[2])) smoke(p, s, t);
       for (const w of c.wheels) if (seen(w[0], w[2])) millWheel(p, w[0], w[1], w[2], w[3], w[4], w[5], t);
+      if (night > 0.02) for (const b of c.sweeps) if (Math.abs(b[0] - cx) < 110 && Math.abs(b[2] - cz) < 110) sweep(p, b, t, night);
       for (const m of c.movers) if (seen(m.x, m.z)) this.mover(p, m, t);
     }
     for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);

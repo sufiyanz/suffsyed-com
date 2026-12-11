@@ -2,7 +2,7 @@
 import { MESH, MAT, MESHES, PART_FLOATS, GLOW_FLOATS } from "./render.js";
 import { sample, laneDist, outlineRay, chunkContent, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3, outlineDist } from "./land.js";
 
-const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS } = MESH;
+const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS, HEX } = MESH;
 const { MATTE, LEAF, WOOL, STONE, GLOW, PUFF, GLASS } = MAT;
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 
@@ -68,14 +68,14 @@ export class Parts {
     this.arrays = []; this.counts = [];
     for (let m = 0; m < MESHES; m++) { this.arrays.push(new Float32Array(cap * PART_FLOATS)); this.counts.push(0); }
     this.glowData = new Float32Array(8 * GLOW_FLOATS); this.glows = 0;
-    this.lamps = []; this.smoke = []; this.solids = []; this.rooms = []; this.wheels = [];
+    this.lamps = []; this.smoke = []; this.solids = []; this.rooms = []; this.wheels = []; this.sweeps = [];
     this.ox = 0; this.oz = 0; this.tg = 0;
     this.stack = []; this.sp = 0;
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.s = 1; this.A = [0, 0, 0, 0];
   }
   reset(ox = 0, oz = 0) {
     this.counts.fill(0); this.glows = 0;
-    this.lamps.length = 0; this.smoke.length = 0; this.solids.length = 0; this.rooms.length = 0; this.wheels.length = 0;
+    this.lamps.length = 0; this.smoke.length = 0; this.solids.length = 0; this.rooms.length = 0; this.wheels.length = 0; this.sweeps.length = 0;
     this.ox = ox; this.oz = oz;
     return this.frame(ox, 0, oz);
   }
@@ -1140,6 +1140,7 @@ const GLYPHS = {
   F: ["###", "#..", "##.", "#..", "#.."], I: ["###", ".#.", ".#.", ".#.", "###"], L: ["#..", "#..", "#..", "#..", "###"],
   O: ["###", "#.#", "#.#", "#.#", "###"], S: ["###", "#..", "###", "..#", "###"], T: ["###", ".#.", ".#.", ".#.", ".#."],
   Y: ["#.#", "#.#", ".#.", ".#.", ".#."], N: ["#.#", "###", "###", "#.#", "#.#"], K: ["#.#", "#.#", "##.", "#.#", "#.#"],
+  R: ["##.", "#.#", "##.", "#.#", "#.#"], G: ["###", "#..", "#.#", "#.#", "###"],
 };
 function letters(p, text, cx, cy, z, px, col) {
   const w = 4 * text.length - 1;
@@ -1773,25 +1774,127 @@ function tripod(p, x, z, yaw) {
   p.add(BOX, 0.1, 1.47, 0, 0.06, 0.05, 0.06, C("#c9a46a"));
   p.solid(0, 0, 0.4);
 }
-function tower(p, x, z) {
-  const navy = C("#2f3b4c"), y = ground(x, z);
-  p.frame(x, y - 0.15, z, 0, 1, 0);
-  p.add(CYL, 0, -0.3, 0, 2.9, 0.62, 2.9, K.stone, STONE);
-  p.add(CYL, 0, 0.3, 0, 2.4, 3.0, 2.4, K.white);
-  p.add(CYL, 0, 3.3, 0, 2.1, 2.7, 2.1, K.white);
-  p.add(CYL, 0, 5.95, 0, 2.75, 0.18, 2.75, navy);
-  p.add(TORUS, 0, 6.45, 0, 2.6, 2.6, 0.6, navy, MATTE, 0, 0, 0, HALF);
-  for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU; p.add(CYL, Math.sin(a) * 1.3, 6.1, Math.cos(a) * 1.3, 0.05, 0.36, 0.05, navy); }
-  p.add(CYL, 0, 6.12, 0, 1.45, 1.05, 1.45, C("#ffe7a3"), GLOW, 0, 1);
-  for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + 0.26; p.add(BOX, Math.sin(a) * 0.72, 6.65, Math.cos(a) * 0.72, 0.06, 1.05, 0.06, navy, MATTE, 0, 0, a); }
-  p.add(CYL, 0, 7.16, 0, 1.62, 0.12, 1.62, navy);
-  p.add(CONE, 0, 7.26, 0, 1.75, 0.95, 1.75, navy);
-  p.add(BALL, 0, 8.25, 0, 0.11, 0.11, 0.11, navy);
-  p.add(BOX, 0, 1.15, 1.17, 0.72, 1.45, 0.12, navy);
-  for (const [wy, r] of [[2.55, 1.19], [4.6, 1.04]]) p.add(BOX, 0, wy, r, 0.3, 0.42, 0.08, K.pane, GLOW, 0, 1);
-  p.glow(0, 6.65, 0, 6, K.warm, 0.95);
-  p.lamp(0, 0, 16, 1);
-  p.solid(0, 0, 1.4);
+// A Stevenson tower: white harl banded red on a basalt plinth, an ochre corbel under the black gallery, the lantern
+// with its astragals, a red dome and ventilator. The door faces local +z; its beam is handed to the living world.
+function tower(p, x, z, f) {
+  const red = C("#b5443a"), black = C("#26292c"), ochre = C("#d9b45e"), y = ground(x, z);
+  p.frame(x, y, z, f, 1, 0);
+  p.add(HEX, 0, -1.0, 0, 3.9, 1.45, 3.9, C("#3d424a"), STONE, 0, 0, PI / 6);
+  p.add(CYL, 0, 0.42, 0, 3.0, 0.14, 3.0, C("#8d8b85"), STONE);
+  for (let i = 0; i < 7; i++) {
+    const d = 2.8 - 0.075 * i;
+    p.add(CYL, 0, 0.56 + i, 0, d, 1.0, d, i === 2 || i === 5 ? red : K.white);
+  }
+  p.add(CYL, 0, 7.28, 0, 2.62, 0.3, 2.62, ochre, STONE);
+  p.add(CYL, 0, 7.56, 0, 3.3, 0.16, 3.3, black);
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU; p.add(CYL, Math.sin(a) * 1.56, 7.72, Math.cos(a) * 1.56, 0.04, 0.48, 0.04, black); }
+  for (const ry of [7.95, 8.2]) p.add(TORUS, 0, ry, 0, 3.14, 3.14, 0.5, black, MATTE, 0, 0, 0, HALF);
+  p.add(CYL, 0, 7.72, 0, 1.95, 0.5, 1.95, black);
+  p.add(CYL, 0, 8.22, 0, 1.8, 1.1, 1.8, C("#ffe7a3"), GLOW, 0, 1);
+  for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU; p.add(BOX, Math.sin(a) * 0.9, 8.77, Math.cos(a) * 0.9, 0.05, 1.1, 0.05, black, MATTE, 0, 0, a); }
+  p.add(TORUS, 0, 8.77, 0, 1.84, 1.84, 0.4, black, MATTE, 0, 0, 0, HALF);
+  p.add(CYL, 0, 9.32, 0, 2.08, 0.12, 2.08, black);
+  p.add(BALL, 0, 9.44, 0, 1.86, 0.98, 1.86, C("#ad3f35"));
+  p.add(CYL, 0, 9.95, 0, 0.12, 0.3, 0.12, black);
+  p.add(BALL, 0, 10.36, 0, 0.36, 0.34, 0.36, black);
+  p.add(CONE, 0, 10.5, 0, 0.2, 0.18, 0.2, black);
+  p.seg(0, 10.6, 0, 0, 11.4, 0, 0.03, black);
+  p.add(BOX, 0.06, 11.1, 0, 0.5, 0.025, 0.02, black);
+  p.add(BOX, 0.3, 11.1, 0, 0.08, 0.08, 0.02, black, MATTE, 0, 0, 0, 0, PI / 4);
+  p.add(BOX, -0.17, 11.12, 0, 0.14, 0.12, 0.02, black);
+  // The door under its ochre surround, a step, and small deep windows climbing the stair.
+  p.add(BOX, 0, 1.36, 1.33, 0.96, 1.66, 0.12, ochre, STONE);
+  p.add(BOX, 0, 1.28, 1.39, 0.7, 1.42, 0.06, K.navy);
+  p.add(BOX, 0, 0.5, 1.62, 1.1, 0.12, 0.5, C("#8d8b85"), STONE);
+  for (const [wy, a, r] of [[2.4, 0.35, 1.34], [3.9, -0.5, 1.29], [5.3, 0.45, 1.24], [6.6, -0.3, 1.2]]) {
+    p.push(0, 0, 0, a);
+    p.add(BOX, 0, wy, r, 0.36, 0.56, 0.08, ochre, STONE);
+    p.add(BOX, 0, wy, r + 0.03, 0.24, 0.42, 0.04, K.pane, GLOW, 0, 1);
+    p.pop();
+  }
+  p.glow(0, 8.77, 0, 6.5, K.warm, 0.95);
+  p.lamp(0, 0, 18, 1);
+  p.sweeps.push(p.world(0, 8.77, 0));
+  p.solid(0, 0, 1.95);
+}
+// Basalt columns: the cliff under the headland is built of them, and they step down into the loch as a broken
+// causeway. They stand on the same world-aligned hexagonal lattice the ground shader cuts into the rock.
+function causeway(p, st, L, skip) {
+  const D = 0.62, R3 = Math.sqrt(3), [tx, tz] = st.tower, R = rng(hash3(st.x | 0, st.z | 0, 91));
+  const cols = ["#3a3f46", "#454a52", "#33373d", "#4d5158", "#41464c"].map(C), c = Math.cos(L.face), s = Math.sin(L.face);
+  const top = (x, z) => {
+    let m = ground(x, z);
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU, gx = x + Math.cos(a) * 2, gz = z + Math.sin(a) * 2; if (at(gx, gz).W > 0) m = Math.max(m, ground(gx, gz)); }
+    return m;
+  };
+  p.frame(st.x, 0, st.z, 0, 1, 0);
+  const foot = WATER_Y - 0.6;
+  let n = 0;
+  for (const [ox, oz] of [[0.5, 0.5], [1, 1]]) {
+    for (let i = Math.floor((tx - 28) / D); i <= (tx + 28) / D; i++) for (let j = Math.floor((tz - 28) / (R3 * D)); j <= (tz + 28) / (R3 * D); j++) {
+      const x = (i + ox) * D, z = (j + oz) * R3 * D, dx = x - st.x, dz = z - st.z;
+      const lx = c * dx - s * dz, lz = s * dx + c * dz;
+      if (lz > -3.5 || Math.hypot(x - tx, z - tz) > 26 || skip(lx, lz)) continue;
+      const a = at(x, z), W = a.W, r = R();
+      if (W > 1.7 || W < -2.6) continue;
+      const g = ground(x, z), t = top(x, z);
+      if (t < 1.4) continue;
+      let y;
+      if (W >= 0) {
+        if (t - g > 0.3) y = Math.min(t - 0.05 - r * 0.3, g + 0.35 + 1.5 * R());
+        else if (r < 0.1 && W < 0.8) y = g + 0.05 + R() * 0.12;
+        else continue;
+        if (y < g + 0.04) continue;
+      } else {
+        const k = 1 + W / 2.6;
+        if (r < 0.3 + 0.45 * (1 - k)) continue;
+        y = WATER_Y + 0.08 + Math.min(t - WATER_Y, 1.8) * k * (0.25 + 0.5 * R());
+      }
+      n++;
+      p.add(HEX, dx, foot, dz, 0.69, y - foot, 0.69, cols[(r * 97) % cols.length | 0], STONE, 0, 0, PI / 6);
+    }
+  }
+  return n;
+}
+// A low black skerry awash at its edges, weed round it and guano on its crown.
+function basaltSkerry(p, x, z, yaw, v) {
+  p.frame(x, WATER_Y, z, yaw, 1, v * 5);
+  p.add(LUMP, 0, -0.04, 0, 3.3, 0.24, 2.4, C("#4b4a30"));
+  p.add(LUMP, 0, 0.06, 0, 2.7, 0.62, 1.8, C("#3a3e44"), STONE);
+  p.add(LUMP, 0.9, 0.04, 0.4, 1.3, 0.48, 1.0, C("#444950"), STONE);
+  p.add(LUMP, 0.95, 0.24, 0.45, 0.5, 0.08, 0.4, C("#d9d6cc"), STONE);
+}
+// A grey seal hauled out, its head up to watch or laid down.
+function seal(p, x, y, z, yaw, up, v) {
+  const coat = shade(C("#5f5d5a"), 0.85 + 0.3 * v), pale = C("#9d978c"), dark = K.ink;
+  p.frame(x, y, z, yaw, 1.15, v * 9);
+  p.add(LUMP, 0, 0.18, 0, 0.52, 0.38, 1.3, coat);
+  p.add(LUMP, 0, 0.1, 0.06, 0.46, 0.17, 1.05, pale);
+  p.add(LUMP, 0, 0.13, -0.66, 0.26, 0.18, 0.5, coat);
+  for (const sx of [-1, 1]) {
+    p.add(LUMP, sx * 0.1, 0.07, -0.95, 0.16, 0.05, 0.26, coat, MATTE, 0, 0, sx * 0.4);
+    p.add(LUMP, sx * 0.29, 0.07, 0.26, 0.24, 0.06, 0.13, coat, MATTE, 0, 0, sx * 0.5);
+  }
+  const [hy, hz] = up ? [0.62, 0.62] : [0.22, 0.72];
+  if (up) p.add(LUMP, 0, 0.38, 0.5, 0.32, 0.42, 0.34, coat);
+  p.add(BALL, 0, hy, hz, 0.27, 0.25, 0.32, coat);
+  p.add(BALL, 0, hy - 0.03, hz + 0.15, 0.15, 0.12, 0.14, pale);
+  p.add(BALL, 0, hy - 0.01, hz + 0.23, 0.05, 0.04, 0.03, dark);
+  for (const sx of [-1, 1]) p.add(BALL, sx * 0.075, hy + 0.05, hz + 0.1, 0.05, 0.05, 0.04, dark);
+}
+// A puffin on the cliff top: black back, white front and cheeks, the bright beak and orange feet.
+function puffin(p, x, z, yaw) {
+  const orange = C("#e8662a");
+  p.frame(x, ground(x, z), z, yaw, 1.2, x);
+  p.add(BALL, 0, 0.16, -0.01, 0.15, 0.24, 0.15, K.ink);
+  p.add(BALL, 0, 0.15, 0.03, 0.11, 0.18, 0.11, K.white);
+  p.add(BALL, 0, 0.31, 0.01, 0.12, 0.11, 0.12, K.ink);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.045, 0.31, 0.04, 0.035, 0.06, 0.05, C("#e9e6df"));
+    p.add(BOX, sx * 0.03, 0.02, 0.03, 0.04, 0.02, 0.07, orange);
+  }
+  p.seg(0, 0.3, 0.055, 0, 0.29, 0.13, 0.06, orange, MATTE, 0, CONE);
+  p.add(BOX, 0, 0.3, 0.075, 0.03, 0.045, 0.01, C("#3d4f6a"));
 }
 
 // ---- stations -------------------------------------------------------------------
@@ -1805,7 +1908,7 @@ const SPOTS = {
   smithy: { house: [-2.5, -7.5], agents: [[6.0, -1.2, -HALF + 0.35], [-5.1, -6.3, 0], [-6.6, 2.5, -1.0]] },
   tearoom: { house: [0, -3.2], mirror: true, agents: [[-3.0, -2.7, 0, "chair"], [6.4, 4.7, 0], [1.7, -5.25, 0]] },
   press: { house: [0, -3.4], agents: [[3.4, -4.95, 0.15, "wing"], [0.3, -5.15, 0], [3.6, 2.6, -0.4]] },
-  lighthouse: { house: [-3.5, -1.5], agents: [[2.6, 2.78, PI - 0.45], [5.6, -0.4, -0.35, "bench"], [5.2, 3.4, 0]] },
+  lighthouse: { house: [-5.0, -1.2], agents: [[1.6, -10.0, PI + 0.3], [-5.5, -1.75, 0, "chair"], [6.1, 0.9, -2.03]] },
   painter: { house: [0, -3], agents: [[-2.7, -4.85, PI - 0.6], [9.5, 5.5, 1.0], [18.4, 2.0, HALF + 1.2]] },
   estate: { house: [-3.5, -6.0], agents: [[-2.6, -7.25, 0], [6.0, -5.1, 1.55], [5.3, 5.2, 0.88]] },
   garden: { house: [-4.6, -8.0], agents: [[-6.0, -8.3, 0], [5.69, -4.26, 2.356], [-0.6, -3.8, PI - 0.55]] },
@@ -3449,11 +3552,194 @@ const BUILD = {
     tr(-8.6, -8.4, 1.35, 0.55); tr(9.0, -10.0, 1.2, 0.81);
     return h;
   },
+  // The lighthouse on its basalt headland: a white Stevenson tower banded red, the keepers' harled cottage with the
+  // watch room inside, the fog-horn house and the bell at the point, steps down to a landing in the west cove where
+  // the tender lies, seals hauled out on the skerries and puffins along the cliff top.
   lighthouse(p, st, L, f) {
-    const h = house(p, ...L.house, f, 0.45, { len: 5.2, depth: 3.6, wall: 2.4, rise: 1.7, chimneys: [2.3], door: C("#2f3b4c"), windows: [-1.45, 1.45] });
-    tower(p, ...st.tower);
-    { const [x, z] = ahead(L, 2, 0.75); table(p, x, z, facing(L, 2), 1.3, 0.85); dress(p, "chart"); }
-    signalMast(p, ...L.at(-7.5, 3.5), f);
+    const ochre = C("#d9b45e"), red = C("#b5443a"), black = C("#26292c"), navy = K.navy, oak = C("#7a5234");
+    const h = lakeland(p, ...L.house, f, { hw: 3.0, hd: 2.1, dx: 0.9, front: [[-1.6, 1.0, 0.9, 2.0], [2.25, 0.7, 0.9, 2.0]], side: [[0, 0.8, 0.9, 2.0]],
+      walls: K.white, quoin: ochre, margin: ochre, roof: C("#4f575a"), slab: C("#a7aba5"), door: navy, inner: C("#e9e4d2"),
+      harl: true, porch: "hood", ivy: false, northLight: false, floor: "flag", paved: true });
+    const [hx, hz] = L.house, I = (ph = 0) => p.frame(hx, h.y, hz, f, 1, ph);
+    // The watch room. Varnished boarding to the dado on the two walls that stay.
+    I(1);
+    p.add(BOX, 0, 0.5, -1.865, 5.6, 1.0, 0.05, oak);
+    p.add(BOX, -2.765, 0.5, 0, 0.05, 1.0, 3.8, oak);
+    p.add(BOX, 0, 1.02, -1.83, 5.6, 0.05, 0.06, shade(oak, 0.78));
+    p.add(BOX, -2.73, 1.02, 0, 0.06, 0.05, 3.8, shade(oak, 0.78));
+    for (let x = -2.5; x < 2.8; x += 0.3) p.add(BOX, x, 0.5, -1.838, 0.02, 0.92, 0.01, shade(oak, 0.8));
+    for (let z = -1.6; z < 1.8; z += 0.3) p.add(BOX, -2.738, 0.5, z, 0.01, 0.92, 0.02, shade(oak, 0.8));
+    // The wireless desk: the set glowing, the log open in front of it, the ship's clock above.
+    p.add(BOX, 1.4, 0.76, -1.5, 1.6, 0.05, 0.62, oak);
+    for (const sx of [-0.72, 0.72]) p.add(BOX, 1.4 + sx, 0.37, -1.5, 0.06, 0.74, 0.56, shade(oak, 0.86));
+    p.add(BOX, 1.15, 1.02, -1.64, 0.7, 0.46, 0.32, C("#4a3a2c"));
+    p.add(BOX, 1.15, 1.06, -1.475, 0.5, 0.2, 0.01, C("#1f1d1b"));
+    p.add(BOX, 1.15, 1.09, -1.468, 0.36, 0.06, 0.01, C("#f0a640"), GLOW, 0, 1);
+    for (const kx of [0.92, 1.15, 1.38]) p.add(BALL, kx, 0.88, -1.47, 0.06, 0.06, 0.04, K.brass);
+    p.add(TORUS, 1.62, 0.84, -1.58, 0.2, 0.2, 0.14, K.ink, MATTE, 0, 0, 0, HALF);
+    p.add(BOX, 1.65, 0.79, -1.34, 0.42, 0.02, 0.3, K.paper, MATTE, 0, 0, 0.1);
+    for (let k = 0; k < 5; k++) p.add(BOX, 1.65 - 0.06 + k * 0.004, 0.802, -1.43 + k * 0.045, 0.3, 0.003, 0.008, K.ink, MATTE, 0, 0, 0.1);
+    p.add(CYL, 1.4, 1.85, -1.85, 0.38, 0.06, 0.38, K.brass, MATTE, 0, 0, 0, HALF);
+    p.add(CYL, 1.4, 1.85, -1.8, 0.3, 0.02, 0.3, K.white, MATTE, 0, 0, 0, HALF);
+    p.glow(1.15, 1.1, -1.35, 0.7, K.warm, 0.4);
+    p.block(1.4, -1.5, 0.82, 0.34);
+    // The banjo barometer and the coast chart, the passage pencilled in red.
+    p.add(BOX, -0.25, 1.58, -1.85, 0.22, 0.86, 0.04, oak);
+    p.add(CYL, -0.25, 1.4, -1.83, 0.26, 0.02, 0.26, K.white, MATTE, 0, 0, 0, HALF);
+    p.add(TORUS, -0.25, 1.4, -1.815, 0.27, 0.27, 0.1, K.brass);
+    p.add(BOX, -0.25, 1.44, -1.81, 0.012, 0.09, 0.006, K.ink, MATTE, 0, 0, 0, 0, 0.6);
+    p.add(BOX, -1.6, 1.62, -1.855, 1.1, 0.74, 0.02, K.cream);
+    p.add(BOX, -1.6, 1.62, -1.845, 1.0, 0.64, 0.005, C("#bcd3db"));
+    for (const [cx, cy, cw, ch] of [[-1.92, 1.76, 0.36, 0.3], [-1.66, 1.82, 0.24, 0.16], [-1.24, 1.5, 0.34, 0.24], [-1.95, 1.45, 0.2, 0.16]]) p.add(BOX, cx, cy, -1.842, cw, ch, 0.005, C("#d9c99a"));
+    for (const [x0, y0, x1, y1] of [[-2.0, 1.36, -1.6, 1.6], [-1.6, 1.6, -1.35, 1.8]]) p.seg(x0, y0, -1.838, x1, y1, -1.838, 0.012, red);
+    // The stove on the side wall, its flue up through the ceiling and the kettle on.
+    p.add(BOX, -2.42, 0.34, 0.75, 0.5, 0.62, 0.56, K.iron);
+    p.add(BOX, -2.42, 0.67, 0.75, 0.56, 0.04, 0.62, black);
+    p.add(BOX, -2.165, 0.3, 0.75, 0.01, 0.2, 0.28, K.coal, GLOW, 0, 1);
+    p.seg(-2.5, 0.69, 0.75, -2.5, 2.7, 0.75, 0.13, black);
+    p.add(BALL, -2.36, 0.78, 0.66, 0.2, 0.18, 0.2, K.copper);
+    p.seg(-2.26, 0.8, 0.66, -2.16, 0.86, 0.66, 0.035, K.copper);
+    p.glow(-2.05, 0.4, 0.75, 1.3, K.warm, 0.6);
+    p.lamp(-1.9, 0.75, 3.2, 0.6);
+    p.block(-2.42, 0.75, 0.3, 0.32);
+    // Logbooks on open shelves in the corner, a year to a spine.
+    for (const sz of [-1, 1]) p.add(BOX, -2.55, 1.1, -1.2 + sz * 0.5, 0.36, 2.2, 0.04, oak);
+    const RB = rng(hash3(hx | 0, hz | 0, 63)), spines = [navy, C("#6b2f2a"), C("#3f5a44"), C("#8a7a5a"), black];
+    for (const sy of [0.06, 0.6, 1.14, 1.68]) {
+      p.add(BOX, -2.55, sy, -1.2, 0.34, 0.04, 1.0, oak);
+      for (let k = 0, bz = -1.66; k < 12 && bz < -0.78; k++) {
+        const bw = 0.05 + RB() * 0.04, bh = 0.3 + RB() * 0.12;
+        p.add(BOX, -2.58, sy + 0.02 + bh / 2, bz + bw / 2, 0.24, bh, bw - 0.006, spines[(RB() * 5) | 0]);
+        bz += bw;
+      }
+    }
+    p.block(-2.55, -1.2, 0.2, 0.52);
+    // Oilskins and a sou'wester on pegs by the door.
+    for (const [oz, c] of [[1.35, C("#e0b23a")], [1.7, C("#d9a72f")]]) {
+      p.add(BOX, -2.72, 1.62, oz, 0.04, 0.04, 0.04, oak);
+      p.add(LUMP, -2.64, 1.22, oz, 0.16, 0.82, 0.34, c);
+    }
+    p.add(CYL, -2.62, 1.6, 1.35, 0.36, 0.02, 0.36, C("#e0b23a"));
+    p.add(CONE, -2.62, 1.61, 1.35, 0.24, 0.16, 0.24, C("#e0b23a"));
+    // The reading table under the hanging lamp: papers in stacks, one open under the green lamp.
+    p.add(BOX, -0.5, 0.022, 0.15, 1.9, 0.012, 1.3, C("#2f3b4c"), WOOL);
+    p.add(BOX, -0.5, 0.026, 0.15, 1.7, 0.012, 1.1, C("#8f3f33"), WOOL);
+    for (const bx of [-0.82, -0.18]) p.add(BOX, -0.5 + bx + 0.5, 0.03, 0.15, 0.06, 0.012, 0.9, C("#c9a24a"), WOOL);
+    table(p, ...L.at(-5.5, -0.95), f, 1.25, 0.72);
+    const RP = rng(hash3(hx | 0, hz | 0, 64));
+    for (const [sx, sz, n] of [[-0.44, -0.12, 7], [-0.3, 0.16, 4], [0.42, 0.18, 9]]) for (let k = 0; k < n; k++) p.add(BOX, sx + (RP() - 0.5) * 0.02, 0.89 + k * 0.012, sz, 0.21, 0.01, 0.3, k % 3 ? K.paper : K.cream, MATTE, 0, 0, (RP() - 0.5) * 0.12);
+    p.add(BOX, 0.02, 0.885, -0.1, 0.42, 0.006, 0.3, K.paper, MATTE, 0, 0, -0.05);
+    for (let k = 0; k < 6; k++) p.add(BOX, -0.07 + (k % 2) * 0.2, 0.889, -0.2 + ((k / 2) | 0) * 0.07, 0.15, 0.002, 0.008, C("#8a8580"), MATTE, 0, 0, -0.05);
+    p.add(BOX, 0.4, 0.88, -0.18, 0.12, 0.02, 0.12, K.brass);
+    p.seg(0.4, 0.89, -0.18, 0.4, 1.18, -0.2, 0.02, K.brass);
+    p.add(CYL, 0.4, 1.12, -0.2, 0.32, 0.12, 0.18, C("#2f6a4a"), GLASS);
+    p.add(BOX, 0.4, 1.11, -0.2, 0.22, 0.02, 0.1, K.warm, GLOW, 0, 1);
+    p.glow(0.4, 1.0, -0.2, 1.0, K.warm, 0.55);
+    I(2);
+    p.seg(-0.5, 2.7, 0.15, -0.5, 2.1, 0.15, 0.015, black);
+    p.add(CONE, -0.5, 1.95, 0.15, 0.4, 0.16, 0.4, C("#3f5a44"));
+    p.add(BALL, -0.5, 1.93, 0.15, 0.17, 0.17, 0.17, K.warm, GLOW, 0, 1);
+    p.glow(-0.5, 1.9, 0.15, 1.6, K.warm, 0.6);
+    p.lamp(-0.5, 0.15, 3.6, 0.7);
+
+    tower(p, ...st.tower, f);
+    // Hexagonal basalt columns under the headland and stepping out into the loch, clear of the landing.
+    const [sx0, sz0] = [-6.1, -9.6], SA = [-5.0, -6.6], SB = [sx0, sz0 - 1.0], LD = [sx0 - 0.4, sz0 - 1.9], BT = [-8.4, -12.0];
+    const offPath = (lx, lz) => {
+      const ux = SB[0] - SA[0], uz = SB[1] - SA[1], t = Math.max(0, Math.min(1, ((lx - SA[0]) * ux + (lz - SA[1]) * uz) / (ux * ux + uz * uz)));
+      return Math.hypot(lx - SA[0] - ux * t, lz - SA[1] - uz * t);
+    };
+    causeway(p, st, L, (lx, lz) => offPath(lx, lz) < 1.25 || Math.hypot(lx - LD[0], lz - LD[1]) < 1.9 || Math.hypot(lx - BT[0], lz - BT[1]) < 1.9);
+
+    // The fog-horn house on the east shoulder, its two red trumpets turned to the sea.
+    { const [x, z] = L.at(8.8, -6.8);
+      p.frame(x, ground(x, z), z, f, 1, 2);
+      p.add(BOX, 0, 0.12, 0, 2.72, 0.5, 2.32, ochre, STONE);
+      p.add(BOX, 0, 1.1, 0, 2.6, 2.0, 2.2, K.white, STONE);
+      p.add(BOX, 0, 2.15, 0, 2.86, 0.14, 2.46, black);
+      p.add(BOX, 0.4, 0.95, 1.11, 0.74, 1.4, 0.04, ochre);
+      p.add(BOX, 0.4, 0.92, 1.13, 0.58, 1.3, 0.04, navy);
+      p.add(BOX, -0.75, 1.3, 1.11, 0.5, 0.6, 0.05, K.pane, GLOW, 0, 1);
+      // The compressor's air receiver lying along the back wall, its pipe climbing to the horns.
+      const tank = C("#3f4f47");
+      p.seg(1.62, 0.4, 0.55, 1.62, 0.4, -0.55, 0.42, tank);
+      for (const ez of [0.55, -0.55]) p.add(BALL, 1.62, 0.4, ez, 0.42, 0.42, 0.42, tank);
+      for (const cz of [0.35, -0.35]) p.add(BOX, 1.62, 0.12, cz, 0.36, 0.24, 0.08, black);
+      p.seg(1.62, 0.6, -0.2, 1.62, 2.3, -0.2, 0.06, black);
+      p.seg(1.66, 2.3, -0.2, -0.6, 2.3, -0.2, 0.06, black);
+      for (const tx of [-0.6, 0.15]) {
+        p.seg(tx, 2.22, -0.2, tx, 2.62, -0.35, 0.16, black);
+        p.seg(tx, 2.62, -2.05, tx, 2.62, -0.35, 0.86, red, MATTE, 0, CONE);
+        p.seg(tx, 2.62, -2.1, tx, 2.62, -2.03, 0.9, shade(red, 0.8));
+        p.seg(tx, 2.62, -2.11, tx, 2.62, -2.07, 0.7, K.ink);
+        p.seg(tx, 2.62, -0.62, tx, 2.62, -0.3, 0.2, black);
+        p.add(BOX, tx, 2.4, -0.9, 0.08, 0.36, 0.08, black);
+      }
+      p.solid(0, 0, 1.6); }
+    // The fog bell on its gallows at the point.
+    { const [x, z] = L.at(-2.4, -10.4);
+      p.frame(x, ground(x, z), z, f + 0.5, 1, 3);
+      p.add(BOX, 0, 0.1, 0, 1.6, 0.2, 0.6, C("#8d8b85"), STONE);
+      for (const sx of [-0.62, 0.62]) p.add(BOX, sx, 1.15, 0, 0.14, 2.1, 0.14, black);
+      p.add(BOX, 0, 2.22, 0, 1.5, 0.14, 0.16, black);
+      p.seg(0, 2.15, 0, 0, 1.9, 0, 0.05, black);
+      p.add(CONE, 0, 1.3, 0, 0.62, 0.62, 0.62, C("#a9823e"));
+      p.add(BALL, 0, 1.86, 0, 0.32, 0.18, 0.32, C("#a9823e"));
+      p.add(CYL, 0, 1.28, 0, 0.66, 0.06, 0.66, C("#8e6c32"));
+      p.add(BALL, 0, 1.22, 0, 0.09, 0.09, 0.09, black);
+      p.seg(0, 1.2, 0, 0.12, 0.55, 0.05, 0.02, K.rope);
+      p.solid(0, 0, 0.8); }
+    // Stone steps down the cove side to a landing, a bollard on it and the tender lying alongside.
+    { const A = SA, B = SB, n = 9;
+      const yaw = f + Math.atan2(B[0] - A[0], B[1] - A[1]);
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = L.at(A[0] + ((B[0] - A[0]) * k) / n, A[1] + ((B[1] - A[1]) * k) / n), g = Math.max(ground(x, z), WATER_Y);
+        p.frame(x, g, z, yaw, 1, k);
+        p.add(BOX, 0, -0.25, 0, 1.15, 0.5 + 0.16, 0.48, shade(C("#8d8b85"), 0.9 + 0.12 * (k % 3) / 2), STONE);
+      }
+      const [x, z] = L.at(...LD);
+      p.frame(x, WATER_Y, z, yaw, 1, 4);
+      p.add(BOX, 0, -0.3, 0, 1.8, 0.95, 1.8, C("#85837d"), STONE);
+      p.add(BOX, 0, 0.13, 0, 1.9, 0.08, 1.9, C("#9b9890"), STONE);
+      p.add(CYL, -0.6, 0.17, -0.6, 0.18, 0.3, 0.18, black);
+      p.add(BALL, -0.6, 0.47, -0.6, 0.22, 0.1, 0.22, black);
+      p.seg(-0.6, 0.38, -0.6, -1.4, 0.3, -0.9, 0.025, K.rope);
+      boat(p, ...L.at(...BT), f + 2.6, { v: 0.31, cols: BOATS[3] }); }
+    // Skerries off the point, with grey seals hauled out on them.
+    [[-9.6, -15.2, 0.4, 0.2], [5.4, -16.6, 1.6, 0.7], [12.6, -14.6, -0.7, 0.45]].forEach(([lx, lz, yw, v], k) => {
+      const [x, z] = L.at(lx, lz);
+      if (at(x, z).W > -1) return;
+      basaltSkerry(p, x, z, f + yw, v);
+      const [sx, sz] = L.at(lx - 0.3, lz + 0.1);
+      seal(p, sx, WATER_Y + 0.3, sz, f + yw + 0.5, k !== 1, v);
+    });
+    // Puffins along the cliff top either side of the point.
+    for (const [lx, lz, yw] of [[-10.2, -11.4, PI], [-9.7, -11.1, 2.6], [-10.6, -10.9, -2.8], [10.4, -11.6, PI + 0.3], [10.9, -11.2, 2.4], [3.4, -9.8, -2.2]]) {
+      const [x, z] = L.at(lx, lz);
+      if (at(x, z).W > 0.3) puffin(p, x, z, f + yw);
+    }
+    // The debunker's board: what was real, and what was only fog.
+    { const [x, z] = L.at(4.9, 0.3);
+      p.frame(x, ground(x, z), z, f + 0.5, 1, 5);
+      for (const sx of [-0.82, 0.82]) p.add(BOX, sx, 0.8, 0, 0.09, 1.6, 0.09, K.oak);
+      p.add(BOX, 0, 1.2, 0, 1.7, 0.9, 0.05, C("#2e3b36"));
+      p.add(ROOF, 0, 1.66, 0, 0.32, 0.2, 1.9, K.slate, MATTE, 0, 0, HALF);
+      p.add(BOX, 0, 1.2, 0.03, 0.015, 0.82, 0.01, C("#e9e4d6"));
+      letters(p, "REAL", -0.42, 1.54, 0.035, 0.028, C("#e9e4d6"));
+      letters(p, "FOG", 0.42, 1.54, 0.035, 0.028, C("#9aa4a6"));
+      const RC = rng(hash3(x | 0, z | 0, 66));
+      for (let k = 0; k < 5; k++) {
+        const cx = -0.62 + (k % 3) * 0.2 + RC() * 0.03, cy = 1.32 - ((k / 3) | 0) * 0.26;
+        p.add(BOX, cx, cy, 0.035, 0.16, 0.2, 0.008, K.paper, MATTE, 0, 0, 0, 0, (RC() - 0.5) * 0.12);
+        p.add(BALL, cx, cy + 0.08, 0.045, 0.022, 0.022, 0.022, red);
+      }
+      for (let k = 0; k < 6; k++) {
+        const cx = 0.2 + (k % 3) * 0.2 + RC() * 0.03, cy = 1.32 - ((k / 3) | 0) * 0.26;
+        p.add(BOX, cx, cy, 0.035, 0.16, 0.2, 0.008, C("#c9cccb"), MATTE, 0, 0, 0, 0, (RC() - 0.5) * 0.2);
+        p.seg(cx - 0.06, cy - 0.07, 0.042, cx + 0.06, cy + 0.07, 0.042, 0.012, C("#7d8587"));
+      }
+      p.block(0, 0, 0.9, 0.12); }
+    signalMast(p, ...L.at(-8.6, 5.6), f);
     return h;
   },
   // The smithy in its wooded dell: a long whinstone forge and wheelwright's shop, its machines driven off a

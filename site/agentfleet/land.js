@@ -194,7 +194,8 @@ for (const [id, i, j] of STATION_DEFS) {
     FORCED_LOCHS.push(lk);
     const dx = lk.x - x, dz = lk.z - z, len = Math.hypot(dx, dz), along = len - lk.r + 2;
     st.tower = [x + (dx / len) * along, z + (dz / len) * along];
-    headland = { x: st.tower[0], z: st.tower[1], r: 3.4 };
+    // A blunt promontory runs from the compound out to the tower, so the light stands on solid rock.
+    headland = { x: st.tower[0], z: st.tower[1], bx: x, bz: z, r: 4.9 };
   }
   // The manor library looks over a small loch; the painter's cottage sits above a larger, misty one.
   if (id === "manor" || id === "painter") {
@@ -218,6 +219,8 @@ for (const [id, i, j] of STATION_DEFS) {
   }
 }
 for (const st of STATIONS) st.h = Math.max(landHeight(st.x, st.z) + coastLift(st.x, st.z, seaDist(st.x, st.z, laneDist(st.x, st.z))), 0.5);
+// The keepers' compound stands up on a shelf of basalt above the loch.
+for (const st of STATIONS) if (st.id === "lighthouse") st.h += 1.5;
 // Each yard has its own outline, in its house's frame (x along the front, z out of the door): [x0, x1, z0, z1, corner].
 // Where it meets the crossroads it stands back from the lanes, running alongside them.
 const OUTLINE = {
@@ -342,7 +345,13 @@ function water(x, z, F, gx, gz, L, lx, lz, sv, sh) {
   }
   for (const cn of CANALS) wl = Math.min(wl, Math.max(canalDist(cn, x, z), LANE_HALF + 4 - lane));
   wl = Math.min(wl, Math.max(pondDist(x, z), LANE_HALF + 4 - lane));
-  if (headland) wl = Math.max(wl, headland.r - Math.hypot(x - headland.x, z - headland.z));
+  if (headland) {
+    const ax = headland.bx - headland.x, az = headland.bz - headland.z;
+    const u = clamp(((x - headland.x) * ax + (z - headland.z) * az) / (ax * ax + az * az), 0, 1);
+    const reach = headland.r - Math.hypot(x - headland.x - ax * u, z - headland.z - az * u);
+    // A soft union, so the promontory flows out of the shore without a seam.
+    wl = reach > wl ? reach + Math.max(0, 1.2 - (reach - wl)) * 0.4 : wl + Math.max(0, 1.2 - (wl - reach)) * 0.4;
+  }
   const W = Math.min(Math.abs(rs) - rw, wl);
   return { rs, rw, wl, W, fx, fz, lane, S };
 }
@@ -352,7 +361,10 @@ function heightAt(x, z, W, S) {
   const [st, d] = nearestStation(x, z);
   if (d < 30) h = lerp(st.h, h, smoothstep(13, 26, d));
   h += dell(x, z)[0];
-  h = lerp(WATER_Y + 0.22 * smoothstep(-0.6, 0.6, W), h, smoothstep(0, 12, W));
+  let shore = smoothstep(0, 12, W);
+  // Round the lighthouse the shelf drops sheer into the loch instead of shelving down to a beach.
+  if (st.id === "lighthouse" && d < 42) shore = lerp(shore, smoothstep(0.1, 1.7 + (vnoise(x / 1.4, z / 1.4, 98) - 0.5) * 0.6, W), 1 - smoothstep(26, 42, d));
+  h = lerp(WATER_Y + 0.22 * smoothstep(-0.6, 0.6, W), h, shore);
   if (S >= 0) return h;
   if (S <= -CLIFF) return SEA_Y;
   // A shelf of fallen rock at the foot, then the face, rounding over at the turf.

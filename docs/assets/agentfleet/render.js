@@ -1,8 +1,8 @@
 // The painted window: a small WebGL2 renderer for the endless glen.
 import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF, STATIONS } from "./land.js";
 
-export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6 };
-export const MESHES = 7;
+export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6, HEX: 7 };
+export const MESHES = 8;
 export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5, GLASS: 6 };
 export const PART_FLOATS = 20;
 export const GLOW_FLOATS = 8;
@@ -110,7 +110,24 @@ function torus(R = 0.5, r = 0.08, seg = 18, side = 6) {
   }
   return pack(pos, nrm, faces);
 }
-export const meshData = () => [ball(), lump(), box(), cyl(), cone(), roof(), torus()];
+// A six-sided prism with flat faces, a unit across its corners and a unit tall: a basalt column.
+function hexPrism() {
+  const pos = [], nrm = [], faces = [];
+  const c = k => { const a = (k / 6) * Math.PI * 2; return [Math.cos(a) * 0.5, Math.sin(a) * 0.5]; };
+  for (let k = 0; k < 6; k++) {
+    const [x0, z0] = c(k), [x1, z1] = c(k + 1), n = norm([x0 + x1, 0, z0 + z1]), i = pos.length;
+    pos.push([x0, 0, z0], [x1, 0, z1], [x1, 1, z1], [x0, 1, z0]); nrm.push(n, n, n, n);
+    faces.push([i, i + 1, i + 3], [i + 3, i + 1, i + 2]);
+  }
+  for (const y of [0, 1]) {
+    const i = pos.length, n = [0, y ? 1 : -1, 0];
+    pos.push([0, y, 0]); nrm.push(n);
+    for (let k = 0; k < 6; k++) { const [x, z] = c(k); pos.push([x, y, z]); nrm.push(n); }
+    for (let k = 0; k < 6; k++) faces.push(y ? [i + 1 + k, i + 1 + (k + 1) % 6, i] : [i + 1 + k, i, i + 1 + (k + 1) % 6]);
+  }
+  return pack(pos, nrm, faces);
+}
+export const meshData = () => [ball(), lump(), box(), cyl(), cone(), roof(), torus(), hexPrism()];
 
 // ---- shaders ------------------------------------------------------------------
 const hex = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3));
@@ -229,6 +246,14 @@ void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
 uniform vec4 uArea[10];  // each yard: centre x, z, which yard, the house's facing
 float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 float dot2(vec2 p, vec2 c, float r, float px) { return 1. - smoothstep(r - px, r + px, distance(p, c)); }
+// Hexagonal cells in unit spacing, flat sides to +-x: the offset from the cell's centre, and which cell it is.
+vec4 hexCell(vec2 p) {
+  const vec2 s = vec2(1, 1.7320508);
+  vec4 c = floor(vec4(p, p - vec2(.5, .8660254)) / s.xyxy) + .5;
+  vec4 h = vec4(p - c.xy * s, p - (c.zw + .5) * s);
+  return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + .5);
+}
+float hexEdge(vec2 h) { h = abs(h); return .5 - max(dot(h, vec2(.5, .8660254)), h.x); }
 // A running bond of sz-sized units: the distance to the nearest joint, and which unit this is.
 float bond(vec2 l, vec2 sz, out vec2 cell) {
   float row = floor(l.y / sz.y);
@@ -300,20 +325,34 @@ vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
     g = mix(g, grav, 1. - smoothstep(-px, px, court));
     g = mix(g, vec3(.72, .7, .64), (1. - smoothstep(.07, .07 + px, abs(court))) * .7);
   } else if (k == 2) {
-    // The keepers' compound: sea turf over the bedrock, grey slabs breaking through, thrift in the cracks.
-    g = mix(lawn, vec3(.6, .7, .43) * (.92 + .14 * n1), .7);
-    float rk = vnoise(w * .3, 70u) + .3 * vnoise(w * 1.4, 71u);
-    float rock = smoothstep(.86, .9, rk);
-    vec3 stone = vec3(.62, .62, .6) * (.86 + .2 * vnoise(w * 2.2, 72u));
-    stone = mix(stone, vec3(.84, .8, .5), smoothstep(.72, .8, vnoise(w * 3.1, 73u)) * .5);
-    stone *= 1. - .3 * smoothstep(.85, .93, vnoise(w * vec2(3.2, .7), 74u));
-    g = mix(g, stone, rock);
-    vec2 tc = floor(w / .5);
-    if (hashf(tc, 75u) < .2) {
-      vec2 to = (tc + .25 + .5 * vec2(hashf(tc, 76u), hashf(tc, 77u))) * .5;
-      g = mix(g, vec3(.94, .6, .73), dot2(w, to, .075, px) * (1. - rock * .5));
+    // The keepers' ground: blue-green salt turf cropped by the wind, cushions of thrift, a crushed-shell path
+    // wandering from the gate to the tower door with a branch to the cottage, and basalt setts round the tower foot.
+    g = mix(lawn, vec3(.5, .63, .48) * (.92 + .12 * n1) * (.95 + .08 * n2), .85);
+    vec2 tc = floor(w / .55);
+    if (hashf(tc, 173u) < .02 + .3 * smoothstep(.5, .78, vnoise(w * .28, 192u))) {
+      vec2 to = (tc + .25 + .5 * vec2(hashf(tc, 174u), hashf(tc, 175u))) * .55;
+      float r = .09 + .07 * hashf(tc, 176u);
+      g = mix(g, vec3(.36, .5, .34), dot2(w, to, r + .03, px) * .7);
+      g = mix(g, vec3(.92, .6, .74) * (.92 + .12 * vnoise(w * 14., 177u)), dot2(w, to, r, px) * .9);
     }
-  } else if (k == 3) {
+    float wav = .35 * sin(l.y * .33) + .15 * sin(l.y * .9 + 1.3);
+    float pa = l.y < -6.2 ? 9. : abs(l.x - wav * smoothstep(-6.2, -3., l.y)) - .6 - .08 * (n1 - .5);
+    vec2 ca = vec2(.2, 2.6), cb = vec2(-4.1, 1.25), ab = cb - ca;
+    float tt = clamp(dot(l - ca, ab) / dot(ab, ab), 0., 1.);
+    pa = min(pa, length(l - ca - ab * tt) - .48 - .06 * (n1 - .5));
+    pa = l.y > 12.8 ? 9. : pa;
+    vec3 shell = vec3(.88, .86, .8) * (.93 + .08 * hashf(floor(w * 16.), 178u)) * (.96 + .05 * n2);
+    shell = mix(shell, vec3(.98, .95, .9), step(.93, hashf(floor(w * 22.), 179u)) * .6);
+    g = mix(g, shell, 1. - smoothstep(-px, px, pa));
+    g = mix(g, vec3(.42, .52, .38), (1. - smoothstep(.02, .14 + px, abs(pa))) * .45 * step(0., pa));
+    float tr = length(l - vec2(0, -8.11));
+    if (tr < 3.4) {
+      vec4 hc = hexCell(w / .3);
+      vec3 sett = vec3(.36, .38, .4) * (.82 + .3 * hashf(hc.zw * 2., 180u));
+      sett = mix(sett, vec3(.22, .23, .24), joint(hexEdge(hc.xy) * .3, .012, px) * .85);
+      g = mix(g, sett, 1. - smoothstep(3.0 - px, 3.0 + px + .2 * n1, tr));
+    }
+  } else if (k == 3) {  } else if (k == 3) {
     // The smithy yard in its dell: dark whinstone setts with moss in the joints and creeping in from the edges,
     // black with soot round the forge, sawdust by the wheelwright's corner and the log pile, the iron tyring plate,
     // and the wheel pit churning white into the tail race that runs out under the wall.
@@ -620,6 +659,24 @@ void main() {
   g = mix(g, sand, onLane);
   float Wn = W + (vnoise(w * .7, 40u) - .5) * .25;
   g = mix(g, vec3(.88, .81, .58) * (.96 + .06 * vnoise(w * 3., 41u)), 1. - smoothstep(.45 - px, .45 + px, Wn));
+  // Under the lighthouse the shore is basalt: columns jointed in hexagons on the tops, fluted down the faces,
+  // pale with lichen where the spray doesn't reach and black at the waterline.
+  float lh = 1. - smoothstep(28., 40., length(w - uArea[2].xy));
+  if (lh > 0.) {
+    float steep = 1. - smoothstep(.55, .8, N.y);
+    float cl = lh * max(1. - smoothstep(.9, 1.7, Wn + (vnoise(w * .8, 181u) - .5) * .6), steep * (1. - smoothstep(2.5, 4., Wn)));
+    if (cl > 0.) {
+      vec4 hc = hexCell(w / .62);
+      float id = hashf(hc.zw * 2., 182u), e = hexEdge(hc.xy) * .62;
+      vec3 bas = vec3(.25, .27, .3) * (.8 + .4 * id);
+      float top = smoothstep(.75, .92, N.y);
+      bas = mix(bas, vec3(.43, .44, .43) * (.9 + .2 * id), top * .6);
+      bas = mix(bas, vec3(.8, .68, .32), top * smoothstep(.62, .8, vnoise(w * 3.3, 183u)) * .55);
+      bas = mix(bas, vec3(.12, .13, .14), joint(e, .025, px) * .8);
+      bas = mix(bas, vec3(.13, .14, .13), (1. - smoothstep(.0, .35, Wn)) * .8);
+      g = mix(g, bas, cl);
+    }
+  }
   float wet = 1. - smoothstep(-px, px, Wn);
   if (wet > 0.) {
     float depth = clamp(-Wn, 0., 8.), burn = step(wr, vB.y);
@@ -637,6 +694,21 @@ void main() {
       vec2 q = vec2(ca * pd.x - sa * pd.y, sa * pd.x + ca * pd.y);
       float mist = smoothstep(.35, .75, vnoise(vec2(q.x * .1 - uTime * .04, q.y * .3), 96u) + .25 * vnoise(q * .6 + uTime * .03, 97u) - .1);
       wc = mix(wc, vec3(.9, .92, .92), mist * .62 * still * (1. - .6 * uNight));
+    }
+    // The lighthouse loch is open water: steel grey, a swell running in, foam on the basalt and haar on the move.
+    float lh2 = (1. - smoothstep(30., 46., length(w - uArea[2].xy))) * (1. - burn);
+    if (lh2 > 0.) {
+      vec3 lc = mix(vec3(.47, .56, .6), vec3(.22, .3, .37), smoothstep(.3, 5., depth));
+      lc *= .96 + .07 * vnoise(w * .35 + uTime * vec2(.03, .05), 184u);
+      float crest = sin(depth * 1.3 - uTime * 1.2 + vnoise(w * .07, 185u) * 5.);
+      lc = mix(lc, vec3(.74, .8, .82), smoothstep(.93, .995, crest) * smoothstep(.35, .7, vnoise(w * vec2(.2, .35) - uTime * .05, 186u)) * .45);
+      float surge = .5 + .5 * sin(uTime * 1.3 + vnoise(w * .25, 187u) * 6.);
+      float lace = smoothstep(.45, .75, vnoise(w * 1.8 + vec2(uTime * .15, -uTime * .1), 188u) * .6 + vnoise(w * vec2(4.1, 2.3) - uTime * .2, 189u) * .4);
+      float foam = (1. - smoothstep(.04, .3, depth)) * .85 + (1. - smoothstep(.2, .7 + 1.1 * surge, depth)) * lace * .6;
+      lc = mix(lc, vec3(.95, .96, .95), clamp(foam, 0., 1.) * .85 * (1. - .5 * uNight));
+      float haar = smoothstep(.3, 1.05, vnoise(w * vec2(.08, .13) + uTime * vec2(.05, .02), 190u) + .3 * vnoise(w * .4 - uTime * .04, 191u) - .1);
+      lc = mix(lc, vec3(.84, .87, .88), haar * .38 * (1. - .6 * uNight));
+      wc = mix(wc, lc, lh2);
     }
     g = mix(g, wc, wet); N = normalize(mix(N, vec3(0, 1, 0), wet));
   }
