@@ -218,6 +218,34 @@ for (const [id, i, j] of STATION_DEFS) {
   }
 }
 for (const st of STATIONS) st.h = Math.max(landHeight(st.x, st.z) + coastLift(st.x, st.z, seaDist(st.x, st.z, laneDist(st.x, st.z))), 0.5);
+// Each yard has its own outline, in its house's frame (x along the front, z out of the door): [x0, x1, z0, z1, corner].
+// Where it meets the crossroads it stands back from the lanes, running alongside them.
+const OUTLINE = {
+  garden: [-11, 11, -12, 10.5, 0], manor: [-13, 10.5, -12.5, 12.5, 3], lighthouse: [-11, 11, -13, 12, 4], smithy: [-12, 12, -13, 12, 1],
+  press: [-11, 11, -13.6, 12, 0], estate: [-13, 13, -13, 13, 0], tearoom: [-13, 13, -12, 12, 7], painter: [-12, 10, -11, 11, 5], curio: [-13, 13, -10, 11, 1],
+};
+for (const st of STATIONS) {
+  st.face = Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)));
+  if (OUTLINE[st.id]) st.outline = OUTLINE[st.id];
+}
+export const toLocal = (st, x, z) => {
+  const c = Math.cos(st.face), s = Math.sin(st.face), dx = x - st.x, dz = z - st.z;
+  return [c * dx - s * dz, s * dx + c * dz];
+};
+// Signed distance to a yard's edge in its own frame, negative inside.
+export function outlineDist(st, lx, lz) {
+  const [x0, x1, z0, z1, r] = st.outline;
+  const qx = Math.abs(lx - (x0 + x1) / 2) - (x1 - x0) / 2 + r, qz = Math.abs(lz - (z0 + z1) / 2) - (z1 - z0) / 2 + r;
+  const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
+  const c = Math.cos(st.face), s = Math.sin(st.face);
+  return Math.max(d, LANE_HALF + 2.4 - laneDist(st.x + c * lx + s * lz, st.z - s * lx + c * lz));
+}
+// How far from the house the edge lies in a local direction.
+export function outlineRay(st, dx, dz) {
+  let a = 0, b = 40;
+  for (let k = 0; k < 28; k++) { const m = (a + b) / 2; if (outlineDist(st, dx * m, dz * m) < 0) a = m; else b = m; }
+  return a;
+}
 export const stationById = id => STATIONS.find(s => s.id === id);
 function nearestStation(x, z) {
   let best = null, bd = Infinity;
@@ -322,7 +350,9 @@ function yardAt(x, z) {
   const [st, d] = nearestStation(x, z);
   // Out on the headland the worn ground has no neat edge.
   if (st.id === "observatory") return 1 - smoothstep(8.8, 12.2, d + (vnoise(x / 4.5, z / 4.5, 97) - 0.5) * 5);
-  return 1 - smoothstep(10.6, 12.6, d);
+  if (d > 26) return 0;
+  const [lx, lz] = toLocal(st, x, z);
+  return 1 - smoothstep(-0.9, 0.9, outlineDist(st, lx, lz));
 }
 
 // One point, from scratch. Chunks repeat this arithmetic on a grid.

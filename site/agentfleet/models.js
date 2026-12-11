@@ -1,6 +1,6 @@
 // Everything that stands on the glen, built from seven instanced shapes.
 import { MESH, MAT, MESHES, PART_FLOATS, GLOW_FLOATS } from "./render.js";
-import { sample, laneDist, chunkContent, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3 } from "./land.js";
+import { sample, laneDist, outlineRay, chunkContent, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3 } from "./land.js";
 
 const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS } = MESH;
 const { MATTE, LEAF, WOOL, STONE, GLOW, PUFF } = MAT;
@@ -396,6 +396,198 @@ function gateLeaf(p, x, z, yaw, open, len = 1.6) {
   p.seg(0.1, 0.3, 0, len - 0.1, 1.0, 0, 0.07, c);
 }
 
+// ---- yard edges -----------------------------------------------------------------
+// The yard's edge as runs of evenly spaced points [x, z, lx, lz, h], leaving `gap` either side of the gate
+// and breaking off at water or wherever `skip(lx, lz)` says.
+function edgeRuns(st, L, ds, gap, skip = null) {
+  if (!st.edgeLoop) {
+    const ga = L.gateA - L.face, N = 540, loop = [];
+    for (let k = 0; k <= N; k++) { const a = ga + (k / N) * TAU, dx = Math.sin(a), dz = Math.cos(a), r = outlineRay(st, dx, dz); loop.push([dx * r, dz * r]); }
+    let total = 0;
+    for (let i = 0; i < N; i++) total += Math.hypot(loop[i + 1][0] - loop[i][0], loop[i + 1][1] - loop[i][1]);
+    st.edgeLoop = { loop, total };
+  }
+  const { loop, total } = st.edgeLoop, runs = [];
+  let run = [], s = 0, next = gap;
+  for (let i = 0; i + 1 < loop.length; i++) {
+    const [ax, az] = loop[i], [bx, bz] = loop[i + 1], len = Math.hypot(bx - ax, bz - az);
+    for (; next <= s + len && next <= total - gap + 1e-6; next += ds) {
+      const t = (next - s) / len, lx = ax + (bx - ax) * t, lz = az + (bz - az) * t, [x, z] = L.at(lx, lz), g = at(x, z);
+      if (g.W < 1.5 || g.lane < LANE_HALF + 0.8 || (skip && skip(lx, lz))) { if (run.length > 1) runs.push(run); run = []; }
+      else run.push([x, z, lx, lz, g.h]);
+    }
+    s += len;
+  }
+  if (run.length > 1) runs.push(run);
+  return runs;
+}
+// Each stretch between neighbours: its middle, the lower ground under it, its heading and its length.
+function stretches(run, step, fn) {
+  for (let i = 0; i + step < run.length; i += step) {
+    const a = run[i], b = run[i + step];
+    fn((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.min(a[4], b[4]), Math.atan2(b[0] - a[0], b[1] - a[1]), Math.hypot(b[0] - a[0], b[1] - a[1]), i);
+  }
+}
+// The two points either side of the gate, and the way out through it.
+const gateEnds = runs => runs.length ? [runs[0][0], runs[runs.length - 1][runs[runs.length - 1].length - 1]] : [];
+function pier(p, x, z, yaw, w, h, col, top = null) {
+  p.frame(x, ground(x, z) - 0.1, z, yaw, 1, x);
+  p.add(BOX, 0, h / 2, 0, w, h, w, col, STONE);
+  p.add(BOX, 0, h + 0.05, 0, w + 0.1, 0.1, w + 0.1, shade(col, 1.06), STONE);
+  if (top) p.add(BALL, 0, h + 0.27, 0, 0.36 * w / 0.5, 0.36 * w / 0.5, 0.36 * w / 0.5, top, STONE);
+  p.solid(0, 0, w * 0.6);
+}
+const EDGE = {
+  // The kitchen garden's tall brick wall, coped in stone, with an arched door left ajar.
+  garden(p, st, L, seed) {
+    const brick = C("#b0614a"), runs = edgeRuns(st, L, 0.6, 0.85);
+    for (const run of runs) stretches(run, 1, (x, z, y, yaw, len, i) => {
+      p.frame(x, y - 0.12, z, yaw, 1, i);
+      p.add(BOX, 0, 1.08, 0, 0.36, 2.16, len + 0.03, shade(brick, 0.93 + ((hash3(i, seed, 41) & 255) / 255) * 0.12), STONE);
+      p.add(BOX, 0, 2.2, 0, 0.48, 0.1, len + 0.03, K.flag, STONE);
+      p.block(0, 0, 0.2, len / 2 + 0.02);
+    });
+    for (const e of gateEnds(runs)) pier(p, e[0], e[1], L.face, 0.56, 2.35, shade(brick, 0.92), K.flag);
+    if (runs.length) {
+      const [a] = gateEnds(runs);
+      p.frame(a[0], ground(a[0], a[1]), a[1], L.gateA + HALF + 1.2, 1, 3);
+      p.add(BOX, 0.8, 0.95, 0, 1.45, 1.9, 0.07, C("#4c6b5a"));
+      for (const y of [0.4, 1.5]) p.add(BOX, 0.8, y, 0.05, 1.3, 0.1, 0.03, shade(C("#4c6b5a"), 0.8));
+    }
+  },
+  // Clipped yew all round, opening onto the loch as a ha-ha; stone piers with urns at the gate.
+  manor(p, st, L, seed) {
+    const yew = C("#3e5f36"), runs = edgeRuns(st, L, 0.7, 1.4, (lx) => lx > 6.5);
+    for (const run of runs) stretches(run, 1, (x, z, y, yaw, len, i) => {
+      p.frame(x, y - 0.1, z, yaw, 1, i);
+      p.add(BOX, 0, 0.82, 0, 1.0, 1.64, len + 0.05, shade(yew, 0.95 + ((hash3(i, seed, 43) & 255) / 255) * 0.08), LEAF);
+      p.block(0, 0, 0.5, len / 2);
+    });
+    for (const e of gateEnds(runs)) {
+      pier(p, e[0], e[1], L.face, 0.62, 1.9, C("#c9bfa8"));
+      p.add(CYL, 0, 2.06, 0, 0.36, 0.18, 0.36, C("#b8ae98"), STONE);
+      p.add(BALL, 0, 2.3, 0, 0.42, 0.34, 0.42, C("#b8ae98"), STONE);
+      p.add(BALL, 0, 2.5, 0, 0.5, 0.32, 0.5, C("#4f7a3a"), LEAF, 0.1);
+    }
+  },
+  // The keepers' compound: a whitewashed wall with an ochre cope, as the lighthouse board paints them.
+  lighthouse(p, st, L, seed) {
+    const runs = edgeRuns(st, L, 0.6, 0.9);
+    for (const run of runs) stretches(run, 1, (x, z, y, yaw, len, i) => {
+      p.frame(x, y - 0.1, z, yaw, 1, i);
+      p.add(BOX, 0, 0.62, 0, 0.42, 1.24, len + 0.03, K.white);
+      p.add(BOX, 0, 1.28, 0, 0.5, 0.12, len + 0.03, C("#d9b45e"));
+      p.block(0, 0, 0.22, len / 2 + 0.02);
+    });
+    for (const e of gateEnds(runs)) pier(p, e[0], e[1], L.face, 0.55, 1.5, K.white, C("#d9b45e"));
+  },
+  // Weathered post-and-rail round the yard.
+  smithy(p, st, L, seed) {
+    const wood = C("#8c765c"), runs = edgeRuns(st, L, 0.8, 1.1);
+    for (const run of runs) {
+      stretches(run, 3, (x, z, y, yaw, len) => {
+        p.frame(x, y - 0.05, z, yaw, 1, x);
+        for (const ry of [0.45, 0.88]) p.add(BOX, 0, ry, 0, 0.07, 0.12, len + 0.12, shade(wood, ry > 0.6 ? 1.04 : 0.96));
+      });
+      for (let i = 0; i < run.length; i += 3) {
+        const [x, z, , , h] = run[i];
+        p.frame(x, h - 0.1, z, (i * 0.7) % 1, 1, x);
+        p.add(BOX, 0, 0.55, 0, 0.15, 1.15, 0.15, shade(wood, 0.9));
+        p.solid(0, 0, 0.12);
+      }
+      stretches(run, 1, (x, z, y, yaw, len) => { p.frame(x, y, z, yaw, 1, x); p.block(0, 0, 0.1, len / 2 + 0.02); });
+    }
+  },
+  // Black iron railings along the café's terrace, open at the back onto the wharf.
+  press(p, st, L, seed) {
+    const iron = C("#27302c"), runs = edgeRuns(st, L, 0.5, 1.0, (lx, lz) => lz < -11);
+    for (const run of runs) stretches(run, 1, (x, z, y, yaw, len, i) => {
+      p.frame(x, y - 0.05, z, yaw, 1, i);
+      for (const ry of [0.16, 0.98]) p.add(BOX, 0, ry, 0, 0.05, 0.05, len + 0.02, iron);
+      for (const k of [-0.25, 0, 0.25]) {
+        p.add(CYL, 0, 0.55, k * len, 0.035, 1.0, 0.035, iron);
+        p.add(CONE, 0, 1.06, k * len, 0.07, 0.12, 0.07, iron);
+      }
+      p.block(0, 0, 0.06, len / 2 + 0.02);
+    });
+    for (const e of gateEnds(runs)) {
+      pier(p, e[0], e[1], L.face, 0.5, 1.6, C("#9c5440"));
+      p.add(BOX, 0, 1.86, 0, 0.22, 0.3, 0.22, K.warm, GLOW, 0, 1);
+      p.add(CONE, 0, 2.05, 0, 0.3, 0.14, 0.3, iron);
+      p.glow(0, 1.86, 0, 0.9, K.warm, 0.7);
+    }
+  },
+  // Long straight dry-stone dykes, coped with stones on edge.
+  estate(p, st, L, seed) {
+    const R = rng(seed), runs = edgeRuns(st, L, 0.78, 1.2);
+    for (const run of runs) for (let i = 0; i < run.length; i++) {
+      const [x, z, , , h] = run[i], b = run[Math.min(i + 1, run.length - 1)], a = run[Math.max(i - 1, 0)], yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      p.frame(x, h - 0.06, z, yaw, 1, x);
+      for (let c = 0; c < 2; c++) {
+        const j = R(), j2 = R();
+        p.add(LUMP, 0, 0.21 + c * 0.36, c * 0.39 - 0.2, 0.62 + j * 0.08, 0.25 - c * 0.02, 0.46 + j2 * 0.06, shade(K.dyke, 0.9 + j2 * 0.18), STONE, 0, 0, HALF);
+      }
+      for (const k of [-0.26, 0, 0.26]) p.add(BOX, 0, 0.92, k, 0.42, 0.3 + R() * 0.08, 0.16, shade(K.dyke, 0.86 + R() * 0.16), STONE, 0, 0, (R() - 0.5) * 0.3);
+      p.block(0, 0, 0.32, 0.42);
+    }
+    const ends = gateEnds(runs);
+    for (const e of ends) gatePost(p, e[0], e[1], L.face);
+    if (ends.length) gateLeaf(p, ends[0][0], ends[0][1], Math.atan2(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]) - HALF, 0.9, 2.2);
+  },
+  // A white picket fence round the village green.
+  tearoom(p, st, L, seed) {
+    const runs = edgeRuns(st, L, 0.24, 1.0);
+    for (const run of runs) {
+      for (let i = 0; i < run.length; i++) {
+        const [x, z, , , h] = run[i], b = run[Math.min(i + 1, run.length - 1)], a = run[Math.max(i - 1, 0)];
+        p.frame(x, h - 0.05, z, Math.atan2(b[0] - a[0], b[1] - a[1]), 1, x);
+        const post = i % 8 === 0;
+        p.add(BOX, 0, post ? 0.5 : 0.45, 0, post ? 0.11 : 0.07, post ? 1.0 : 0.9, post ? 0.11 : 0.05, K.white);
+        p.add(CONE, 0, post ? 1.05 : 0.94, 0, post ? 0.16 : 0.1, 0.12, post ? 0.16 : 0.07, K.white);
+      }
+      stretches(run, 4, (x, z, y, yaw, len) => {
+        p.frame(x, y - 0.05, z, yaw, 1, x);
+        for (const ry of [0.28, 0.7]) p.add(BOX, -0.04, ry, 0, 0.03, 0.07, len + 0.02, K.lime);
+        p.block(0, 0, 0.06, len / 2 + 0.02);
+      });
+    }
+  },
+  // Upright slabs of Lakeland slate, wired together.
+  painter(p, st, L, seed) {
+    const R = rng(seed), slate = C("#6f7782"), runs = edgeRuns(st, L, 0.42, 1.0);
+    for (const run of runs) {
+      for (let i = 0; i < run.length; i++) {
+        const [x, z, , , h] = run[i], b = run[Math.min(i + 1, run.length - 1)], a = run[Math.max(i - 1, 0)];
+        p.frame(x, h - 0.1, z, Math.atan2(b[0] - a[0], b[1] - a[1]), 1, x);
+        const tall = 0.9 + R() * 0.32;
+        p.add(BOX, 0, tall / 2, 0, 0.07, tall, 0.38, shade(slate, 0.86 + R() * 0.24), STONE, 0, 0, 0, (R() - 0.5) * 0.12);
+      }
+      stretches(run, 1, (x, z, y, yaw, len) => {
+        p.frame(x, y, z, yaw, 1, x);
+        p.add(BOX, 0, 0.72, 0, 0.012, 0.012, len, K.iron);
+        p.block(0, 0, 0.06, len / 2 + 0.02);
+      });
+    }
+  },
+  // A low honey-stone wall with lavender along its inside.
+  curio(p, st, L, seed) {
+    const R = rng(seed), runs = edgeRuns(st, L, 0.6, 1.1);
+    for (const run of runs) stretches(run, 1, (x, z, y, yaw, len, i) => {
+      p.frame(x, y - 0.1, z, yaw, 1, i);
+      p.add(BOX, 0, 0.42, 0, 0.44, 0.84, len + 0.03, shade(K.honey, 0.92 + R() * 0.1), STONE);
+      p.add(BOX, 0, 0.88, 0, 0.52, 0.09, len + 0.03, shade(K.honey, 1.06), STONE);
+      p.block(0, 0, 0.24, len / 2 + 0.02);
+    });
+    for (const run of runs) for (let i = 1; i < run.length - 1; i++) {
+      const [lx, lz] = [run[i][2], run[i][3]], r = Math.hypot(lx, lz), [x, z] = L.at(lx * (1 - 0.75 / r), lz * (1 - 0.75 / r));
+      p.frame(x, ground(x, z), z, R() * TAU, 0.85 + R() * 0.3, x);
+      p.add(LUMP, 0, 0.22, 0, 0.62, 0.42, 0.62, C("#8d9c7c"), LEAF, 0.1);
+      p.add(BALL, 0, 0.44, 0, 0.56, 0.26, 0.56, pick([C("#9b86c4"), C("#8c78b8"), C("#a592cc")], R()), WOOL, 0.15);
+    }
+    for (const e of gateEnds(runs)) pier(p, e[0], e[1], L.face, 0.5, 1.15, K.honey, K.honey);
+  },
+};
+
 // ---- the bridge -----------------------------------------------------------------
 function bridgeEnds(b) {
   if (b.h0 === undefined) {
@@ -511,7 +703,7 @@ function tower(p, x, z) {
 }
 
 // ---- stations -------------------------------------------------------------------
-const RING = 11.3, GAP = 1.35, POST = 1.05;
+const RING = 11.3;
 // Houses turn their faces to the glen's eye (+z); the gate always opens towards the crossroads.
 const faceOf = st => Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)));
 // Where each of a house's three agents works: [lx, lz, turn, seat?], in the order the house lists them.
@@ -533,7 +725,8 @@ export function stationLayout(st) {
   if (st.layout) return st.layout;
   const f = faceOf(st), S = SPOTS[st.id], c = Math.cos(f), s = Math.sin(f);
   const at = (lx, lz) => [st.x + c * lx + s * lz, st.z - s * lx + c * lz];
-  const L = { face: f, at, house: at(...S.house), gateA: st.yaw, gate: [st.x + Math.sin(st.yaw) * RING, st.z + Math.cos(st.yaw) * RING], seats: [], agents: [] };
+  const gr = st.outline ? outlineRay(st, Math.sin(st.yaw - f), Math.cos(st.yaw - f)) : RING;
+  const L = { face: f, at, house: at(...S.house), gateA: st.yaw, gateR: gr, gate: [st.x + Math.sin(st.yaw) * gr, st.z + Math.cos(st.yaw) * gr], seats: [], agents: [] };
   const sit = (x, z, yaw) => L.agents.push([x - Math.cos(yaw) * 0.32, z + Math.sin(yaw) * 0.32, yaw, true]);
   for (const a of S.agents) {
     if (a === "loch") {
@@ -992,8 +1185,8 @@ const BUILD = {
     p.add(BOX, 0, 0.03, pf + 0.35, 1.5, 0.2, 0.6, K.stone, STONE);
     p.add(BOX, 0, 2.34, pf + 0.1, 0.16, 0.24, 0.16, K.warm, GLOW, 0, 1);
     p.glow(0, 2.34, pf + 0.35, 1.1, K.warm, 0.6);
-    const a = st.yaw + POST / RING + 0.12;
-    lampPost(p, st.x + Math.sin(a) * (RING - 0.8), st.z + Math.cos(a) * (RING - 0.8));
+    const a = st.yaw + 1.9 / L.gateR;
+    lampPost(p, st.x + Math.sin(a) * (L.gateR - 0.8), st.z + Math.cos(a) * (L.gateR - 0.8));
     const tr = (lx, lz, s, v) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }); };
     tr(-6.6, -7.4, 1.35, 0.55); tr(6.9, -7.6, 1.2, 0.81);
     { const [x, z] = ahead(L, 0, 0.75); table(p, x, z, facing(L, 0), 1.7, 0.9, K.oak); dress(p, "story"); }
@@ -1194,13 +1387,8 @@ const BUILD = {
 
 function station(p, it) {
   const st = it.st, L = stationLayout(st), f = L.face, seed = hash3(st.x | 0, st.z | 0, 21);
-  // The observatory's headland is open to the wind; every other yard keeps its dyke and gate.
-  if (!st.sea) {
-    ringDyke(p, st.x, st.z, RING, [[st.yaw, GAP]], seed);
-    const g = POST / RING;
-    for (const s of [-1, 1]) { const a = st.yaw + s * g; gatePost(p, st.x + Math.sin(a) * RING, st.z + Math.cos(a) * RING, a); }
-    { const a = st.yaw - g; gateLeaf(p, st.x + Math.sin(a) * RING, st.z + Math.cos(a) * RING, st.yaw, 1.75, 2.0); }
-  }
+  // The observatory's headland is open to the wind; every other yard has an edge of its own.
+  if (EDGE[st.id]) EDGE[st.id](p, st, L, seed);
   const [jx, jz] = st.junction, out = [];
   let [x, z] = L.gate;
   const dd = Math.hypot(jx - x, jz - z), ux = (jx - x) / dd, uz = (jz - z) / dd;
@@ -1208,7 +1396,7 @@ function station(p, it) {
   if (out.length > 1) flags(p, out, seed & 1023);
   const b = BUILD[st.id](p, st, L, f);
   for (const [k, sx, sz, sy] of L.seats) (k === "bench" ? bench : chair)(p, sx, sz, sy);
-  const gx = st.x + Math.sin(st.yaw) * (RING - 0.6), gz = st.z + Math.cos(st.yaw) * (RING - 0.6);
+  const gx = st.x + Math.sin(st.yaw) * (L.gateR - 0.6), gz = st.z + Math.cos(st.yaw) * (L.gateR - 0.6);
   const [dx, dz] = b.door, cx = dx + Math.sin(f) * 3.5, cz = dz + Math.cos(f) * 3.5, pts = [];
   for (let k = 0; k <= 24; k++) {
     const t = k / 24, a = (1 - t) * (1 - t), m = 2 * t * (1 - t), c = t * t;

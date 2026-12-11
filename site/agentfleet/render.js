@@ -1,11 +1,12 @@
 // The painted window: a small WebGL2 renderer for the endless glen.
-import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF } from "./land.js";
+import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF, STATIONS } from "./land.js";
 
 export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6 };
 export const MESHES = 7;
 export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5 };
 export const PART_FLOATS = 20;
 export const GLOW_FLOATS = 8;
+const AREAS = new Float32Array(STATIONS.flatMap((st, i) => [st.x, st.z, i, Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)))]));
 const FOV = (30 * Math.PI) / 180, PITCH = (48 * Math.PI) / 180, TAN = Math.tan(FOV / 2);
 
 // ---- small vector helpers -------------------------------------------------
@@ -225,6 +226,136 @@ void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
   type = u < .68 ? 1 : u < .9 ? 2 : 0;
   border *= 22.;
 }
+uniform vec4 uArea[10];  // each yard: centre x, z, which yard, the house's facing
+float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+float dot2(vec2 p, vec2 c, float r, float px) { return 1. - smoothstep(r - px, r + px, distance(p, c)); }
+// A running bond of sz-sized units: the distance to the nearest joint, and which unit this is.
+float bond(vec2 l, vec2 sz, out vec2 cell) {
+  float row = floor(l.y / sz.y);
+  vec2 q = vec2(l.x / sz.x + .5 * mod(row, 2.), l.y / sz.y);
+  cell = floor(q) + vec2(0, 0);
+  vec2 e = (.5 - abs(fract(q) - .5)) * sz;
+  return min(e.x, e.y);
+}
+// Joints fade out as they shrink below a pixel.
+float joint(float j, float jw, float px) { return (1. - smoothstep(jw, jw + px * 1.2, j)) * (1. - smoothstep(.025, .07, px)); }
+// Each yard's own ground, in its house's frame: x along the front, z out of the door.
+vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
+  float n1 = vnoise(w * 1.6, 60u), n2 = vnoise(w * .45, 61u);
+  vec3 g = lawn;
+  vec2 cell;
+  if (k == 0) {
+    // The kitchen garden: dark beds of crops in rows, between brick paths.
+    vec3 brick = vec3(.71, .45, .36) * (.92 + .1 * n1);
+    float j = bond(l * vec2(1, 1), vec2(.24, .12), cell);
+    brick *= .95 + .1 * hashf(cell, 62u);
+    g = mix(brick, vec3(.56, .5, .44), joint(j, .012, px) * .8);
+    vec2 cs = vec2(4.6, 3.6), q = l - vec2(.6, -.2), c = floor(q / cs), f = q - (c + .5) * cs;
+    float bed = max(rbox(f, cs * .5 - vec2(.5, .48), .12), 1.2 - rbox(l - vec2(0, -3.2), vec2(4.2, 3.), .4));
+    bed = max(bed, .5 - abs(l.x - 11.));
+    float kind = hashf(c, 63u);
+    vec3 soil = vec3(.42, .31, .22) * (.88 + .18 * n1) * (.94 + .1 * vnoise(w * 5., 64u));
+    float row = abs(fract(f.y / .48) - .5) * .48, wob = vnoise(l * vec2(2.6, .8) + c * 13., 65u);
+    vec3 crop = kind < .3 ? vec3(.52, .74, .3) : kind < .55 ? vec3(.42, .6, .52) : kind < .8 ? vec3(.38, .6, .24) : vec3(.86, .74, .46);
+    float leafy = kind < .8 ? smoothstep(.17, .1, row + (wob - .5) * .12) * smoothstep(.25, .5, vnoise(l * 3.4 + c * 7., 66u) + .25) : smoothstep(.6, .8, vnoise(vec2(f.x * 9., f.y * 1.2), 67u));
+    vec3 bedc = mix(soil, crop * (.85 + .3 * vnoise(l * 4. + c, 68u)), leafy * (kind < .8 ? 1. : .7));
+    g = mix(g, bedc, 1. - smoothstep(-px, px, bed));
+    g = mix(g, vec3(.62, .48, .34), (1. - smoothstep(.05, .05 + px, abs(bed))) * .8);
+  } else if (k == 1) {
+    // The manor: a striped lawn, a cream gravel forecourt round a lawn, and the drive out to the gate.
+    g = lawn * vec3(.97, 1.05, .98) * (.95 + .08 * step(.5, fract(l.x / 2.6)));
+    vec2 fc = l - vec2(0, 2.7);
+    float court = min(rbox(fc, vec2(6.8, 2.5), 2.2), rbox(l - vec2(-9.5, 1.1), vec2(4.4, 1.35), .2));
+    court = max(court, 1.45 - length(fc));
+    vec3 grav = vec3(.88, .84, .74) * (.95 + .06 * n1) * (.95 + .07 * hashf(floor(w * 14.), 69u));
+    g = mix(g, grav, 1. - smoothstep(-px, px, court));
+    g = mix(g, vec3(.72, .7, .64), (1. - smoothstep(.07, .07 + px, abs(court))) * .7);
+  } else if (k == 2) {
+    // The keepers' compound: sea turf over the bedrock, grey slabs breaking through, thrift in the cracks.
+    g = mix(lawn, vec3(.6, .7, .43) * (.92 + .14 * n1), .7);
+    float rk = vnoise(w * .3, 70u) + .3 * vnoise(w * 1.4, 71u);
+    float rock = smoothstep(.86, .9, rk);
+    vec3 stone = vec3(.62, .62, .6) * (.86 + .2 * vnoise(w * 2.2, 72u));
+    stone = mix(stone, vec3(.84, .8, .5), smoothstep(.72, .8, vnoise(w * 3.1, 73u)) * .5);
+    stone *= 1. - .3 * smoothstep(.85, .93, vnoise(w * vec2(3.2, .7), 74u));
+    g = mix(g, stone, rock);
+    vec2 tc = floor(w / .5);
+    if (hashf(tc, 75u) < .2) {
+      vec2 to = (tc + .25 + .5 * vec2(hashf(tc, 76u), hashf(tc, 77u))) * .5;
+      g = mix(g, vec3(.94, .6, .73), dot2(w, to, .075, px) * (1. - rock * .5));
+    }
+  } else if (k == 3) {
+    // The smithy yard: rounded setts, black with soot by the forge, sawdust under the benches.
+    float j = bond(l, vec2(.36, .3), cell);
+    vec3 sett = mix(vec3(.56, .53, .5), vec3(.68, .61, .52), hashf(cell, 78u)) * (.88 + .14 * hashf(cell, 79u));
+    sett *= .92 + .1 * smoothstep(0., .1, j);
+    g = mix(sett, vec3(.38, .36, .32), joint(j, .025, px));
+    g = mix(g, vec3(.6, .57, .52) * (.92 + .1 * n1), smoothstep(.025, .07, px) * .5);
+    vec2 F = l - vec2(-5.6, 1.4);
+    g *= 1. - .5 * exp(-dot(F, F) / 7.) * (.7 + .3 * n1);
+    float dust = exp(-dot(l - vec2(4.6, -.6), l - vec2(4.6, -.6)) / 6.) + exp(-dot(l - vec2(2.8, 4.4), l - vec2(2.8, 4.4)) / 4.);
+    g = mix(g, vec3(.88, .74, .5) * (.94 + .1 * vnoise(w * 6., 80u)), smoothstep(.35, .7, dust * (.6 + .6 * vnoise(w * 2.3, 81u))));
+  } else if (k == 4) {
+    // The coffee house terrace: red brick laid in basketweave, a stone coping along the wharf.
+    vec2 q = l / .5, c = floor(q), f = fract(q);
+    bool across = mod(c.x + c.y, 2.) < .5;
+    float a = across ? f.y : f.x, b = fract(a * 2.);
+    vec2 bid = c * 2. + (across ? vec2(0, floor(a * 2.)) : vec2(floor(a * 2.), 0));
+    float j = min(min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)) * .5, min(b, 1. - b) * .25);
+    vec3 brick = mix(vec3(.66, .36, .28), vec3(.74, .47, .35), hashf(bid, 82u)) * (.92 + .08 * n1);
+    g = mix(brick, vec3(.6, .55, .48), joint(j, .012, px));
+    float cope = 1. - smoothstep(-12.6 - px, -12.6 + px, l.y);
+    float cj = bond(vec2(l.x, l.y + 12.6), vec2(.9, 1.2), cell);
+    g = mix(g, mix(vec3(.82, .79, .72) * (.93 + .08 * hashf(cell, 83u)), vec3(.55, .52, .47), joint(cj, .02, px)), cope);
+  } else if (k == 5) {
+    // The estate: a farmyard of trodden earth and straw by the house, a patchwork of fields beyond.
+    vec3 earth = vec3(.62, .52, .38) * (.88 + .16 * n1);
+    earth = mix(earth, lawn * .96, smoothstep(.55, .75, vnoise(w * .6, 84u)) * .7);
+    float straw = smoothstep(.72, .86, vnoise(vec2(dot(l, vec2(.9, .4)) * 5., dot(l, vec2(-.4, .9)) * .7), 85u));
+    earth = mix(earth, vec3(.9, .78, .48), straw * .8);
+    float rut = abs(abs(l.y - .3 * sin(l.x * .4)) - .62);
+    earth *= 1. - .16 * (1. - smoothstep(.1, .18, rut)) * step(l.x, -2.);
+    float yard = rbox(l - vec2(-4.5, -1.5), vec2(8.5, 6.), 2.5) + (n2 - .5) * 1.4;
+    vec3 field;
+    if (l.x > 0. && l.y < -1.) field = mix(vec3(.5, .37, .26), vec3(.62, .48, .34), smoothstep(.3, .7, abs(fract(l.x / .55) - .5) * 2.)) * (.92 + .1 * n1);
+    else if (l.x > 0.) field = mix(vec3(.86, .76, .45), vec3(.78, .68, .4), step(.5, fract(l.y / 1.1))) * (.94 + .08 * n1);
+    else field = lawn * vec3(.92, 1.02, .9);
+    float edge = min(abs(l.x), l.x > 0. ? abs(l.y + 1.) : 9.);
+    field = mix(field, vec3(.47, .58, .3), (1. - smoothstep(.25, .25 + px, edge)) * .8);
+    g = mix(earth, field, smoothstep(-.3, .3, yard));
+  } else if (k == 7) {
+    // The village green: bright turf thick with daisies, and a cricket strip with its creases.
+    g = lawn * vec3(.96, 1.07, .92) * (.97 + .05 * vnoise(w * .9, 86u));
+    vec2 tc = floor(w / .32);
+    if (hashf(tc, 87u) < .3) {
+      vec2 to = (tc + .25 + .5 * vec2(hashf(tc, 88u), hashf(tc, 89u))) * .32;
+      g = mix(g, vec3(.99, .98, .94), dot2(w, to, .045, px));
+      g = mix(g, vec3(.98, .82, .3), dot2(w, to, .017, px));
+    }
+    vec2 cp = l - vec2(-2.5, 8.);
+    float strip = rbox(cp, vec2(6.2, 1.15), .05);
+    g = mix(g, vec3(.8, .8, .52) * (.95 + .06 * n1), 1. - smoothstep(-px, px, strip));
+    float crease = min(abs(abs(cp.x) - 5.2), abs(abs(cp.x) - 6.)) ;
+    g = mix(g, vec3(.98, .98, .95), (1. - smoothstep(.025, .025 + px, crease)) * step(abs(cp.y), 1.1 + step(abs(abs(cp.x) - 5.2), .1) * .6));
+  } else if (k == 8) {
+    // The painter's fellside: moss and rust bracken, a path of slate slabs.
+    vec3 moss = vec3(.5, .62, .32) * (.9 + .16 * n1);
+    float br = smoothstep(.5, .62, vnoise(w * .3, 90u) + .2 * vnoise(w * 1.6, 91u));
+    vec3 bracken = mix(vec3(.72, .44, .24), vec3(.84, .6, .33), vnoise(w * 2.1, 92u));
+    bracken *= .9 + .14 * smoothstep(.4, .6, vnoise(vec2(dot(w, vec2(.7, .7)) * 7., dot(w, vec2(-.7, .7)) * 1.5), 93u));
+    g = mix(moss, bracken, br * .92);
+  } else if (k == 9) {
+    // The curiosity square: honey-coloured flags, and a cycle lane winding through it.
+    float j = bond(l, vec2(.9, .6), cell);
+    vec3 flag = mix(vec3(.86, .74, .53), vec3(.92, .82, .62), hashf(cell, 94u)) * (.93 + .07 * n1);
+    g = mix(flag, vec3(.66, .56, .42), joint(j, .018, px));
+    float lane = abs(l.y - (3.6 + 1.6 * sin(l.x * .34 + .8)));
+    vec3 tar = vec3(.66, .5, .46) * (.94 + .08 * vnoise(w * 7., 95u));
+    g = mix(g, tar, 1. - smoothstep(.75 - px, .75 + px, lane));
+    g = mix(g, vec3(.97, .95, .88), (1. - smoothstep(.03, .03 + px, lane)) * step(.5, fract(l.x / .9)));
+  }
+  return g;
+}
 void main() {
   vec2 sp = gl_FragCoord.xy / uView.z;
   float vis = veil(sp);
@@ -274,6 +405,15 @@ void main() {
   vec3 lawn = vec3(.7, .78, .38) * (.96 + .05 * vnoise(w * 1.3, 32u)) * (.985 + .03 * step(.5, fract(w.x / 2.2)) * (1. - coast));
   lawn = mix(lawn, turf * vec3(1.04, 1.02, .96), coast);
   g = mix(g, lawn, yd);
+  if (yd > 0.) {
+    int near = -1; float nd = 900.;
+    for (int i = 0; i < 10; i++) { vec2 d = w - uArea[i].xy; float dd = dot(d, d); if (dd < nd) { nd = dd; near = i; } }
+    vec4 A = uArea[near];
+    if (A.z != 6. && nd < 900.) {
+      vec2 d = w - A.xy; float c = cos(A.w), s = sin(A.w);
+      g = mix(g, yardGround(int(A.z + .5), vec2(c * d.x - s * d.y, s * d.x + c * d.y), w, px, lawn), yd);
+    }
+  }
   // Hedges and dry-stone walls along field borders, with gaps for lanes and burns.
   float allow = smoothstep(lw + .2, lw + .8, lane) * smoothstep(.3, .9, W) * (1. - yd) * (1. - smoothstep(.45, .62, high));
   float ht = type == 1 ? .9 : type == 2 ? .5 : 0.;
@@ -818,7 +958,7 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     const tp = this.prog.terrain;
     gl.useProgram(tp.p);
-    this.uni(tp, { ...common, ...light, uOrigin: this.origin });
+    this.uni(tp, { ...common, ...light, uOrigin: this.origin, uArea: AREAS });
     for (const c of this.chunks.values()) {
       gl.uniform2f(tp.u.uChunk, c.ox - this.origin[0], c.oz - this.origin[1]);
       gl.bindVertexArray(c.vao);
