@@ -294,7 +294,12 @@ environment, so it never weighs on the home page or the reader.
   and footer only; the home doorway says "Suff’s agents" (`doorwayTitle`). Beside the window sit paper tools: full screen (F;
   the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
   the API is missing, with Escape to leave) and zoom (− and +, `aria-disabled` at
-  the limits). Under the heading, ten "Drop in on" slips, one per house (a row to
+  the limits). Full screen is all glen: the window becomes the whole screen and
+  `setWindow(…, bleed)` draws its painted edge 35% past it, so no corner or fade
+  shows, and the page's margin (heading, slips, keys) is hidden; only the tools,
+  the E slip, name tags and cards float over it. The window's focus ring appears
+  only after Tab (`.is-keyed`), never after a click into the glen or back from a
+  slip. Under the heading, ten "Drop in on" slips, one per house (a row to
   swipe along at 700 px and below), travel to a house from anywhere in the glen:
   `visit()` walks over when the house is close and the way is clear, and otherwise
   lands the visitor a few steps from its first agent (a house far away is not

@@ -782,6 +782,9 @@ export class World {
       this.toggleFull();
     });
     on(document, "keydown", e => { if (e.key === "Escape" && this.full === "css" && !e.defaultPrevented) this.setFull(null); });
+    // The window's ring marks focus only for someone who arrived by Tab; a click in, or a click back from a slip, shows none.
+    on(document, "keydown", e => { if (e.key === "Tab") this.root.classList.add("is-keyed"); }, true);
+    on(document, "pointerdown", () => this.root.classList.remove("is-keyed"), true);
     on(document, "fullscreenchange", () => this.syncFull());
     on(document, "webkitfullscreenchange", () => this.syncFull());
     on(c, "pointerdown", e => {
@@ -901,7 +904,9 @@ export class World {
     // The window's edge fades into the page as deep as the postcard's mask does (--fleet-feather in fleet.css).
     const soft = parseFloat(getComputedStyle(c).getPropertyValue("--fleet-feather")) || 72;
     this.r.resize(box.width, box.height, devicePixelRatio);
-    if (win && win.width > 1 && win.height > 1) this.r.setWindow(win.left - box.left, win.top - box.top, win.width, win.height, soft);
+    // Full screen is all glen: the window is the whole screen, and its painted edge is drawn well past every side of it.
+    if (this.full) this.r.setWindow(0, 0, box.width, box.height, 0, 0.35);
+    else if (win && win.width > 1 && win.height > 1) this.r.setWindow(win.left - box.left, win.top - box.top, win.width, win.height, soft);
     else {
       const mx = Math.max(box.width * 0.05, 18), my = Math.max(box.height * 0.09, 40);
       this.r.setWindow(mx, my, box.width - 2 * mx, box.height - 2 * my, soft);

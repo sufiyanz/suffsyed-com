@@ -988,7 +988,7 @@ export class Renderer {
     this.origin = [0, 0];
     this.size = { W: 1, H: 1, dpr: 1 };
     this.scale = 1; this.slow = 0; this.fast = 0;
-    this.win = { x: 0, y: 0, w: 1, h: 1, soft: 72 };
+    this.win = { x: 0, y: 0, w: 1, h: 1, soft: 72, bleed: 0 };
     this.zoom = 1;
     // How far above and to the left of the window's middle the camera's target is drawn, in css px.
     this.lift = 0; this.slide = 0;
@@ -1111,7 +1111,9 @@ export class Renderer {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
   }
   // The painted window, in css px from the top left of the canvas.
-  setWindow(x, y, w, h, soft = 72) { this.win = { x, y, w: Math.max(w, 1), h: Math.max(h, 1), soft }; }
+  // The window is what the visitor sees; bleed pushes its painted edge that much further out (as a share of its size),
+  // so full screen is all glen, its corners and fade past the screen's edge.
+  setWindow(x, y, w, h, soft = 72, bleed = 0) { this.win = { x, y, w: Math.max(w, 1), h: Math.max(h, 1), soft, bleed }; }
   setOrigin(x, z) { this.origin = [x, z]; }
   // The room the visitor is inside, in world coordinates, and how far it has opened (0 shut, 1 open).
   setCut(room, k) {
@@ -1228,8 +1230,8 @@ export class Renderer {
     const ext = Math.hypot(this.win.w, this.win.h) / this.ppuNow, S = Math.min(Math.max(ext + 50, 90), 170);
     const shadowP = [T[0] - (sun[0] / sun[1]) * T[1], T[2] - (sun[2] / sun[1]) * T[1], 1 / S];
     const common = {
-      uVP: this.vp, uWin: [this.win.x + this.win.w / 2, H - (this.win.y + this.win.h / 2), this.win.w / 2, this.win.h / 2],
-      uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uFeather: this.win.soft,
+      uVP: this.vp, uWin: [this.win.x + this.win.w / 2, H - (this.win.y + this.win.h / 2), (this.win.w / 2) * (1 + this.win.bleed), (this.win.h / 2) * (1 + this.win.bleed)],
+      uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uFeather: Math.max(this.win.soft, 1),
     };
     const light = { uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uTime: clock, uShadowP: shadowP, uLight: this.lights };
     const motion = { uWind: wind, uSway: sway, uClock: clock, uCut: this.cut };

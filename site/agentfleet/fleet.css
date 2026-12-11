@@ -39,7 +39,8 @@
 .is-live .fleet-poster { opacity: 0; visibility: hidden; }
 .is-leaving .fleet-poster { view-transition-name: none; }
 .fleet-ring { pointer-events: none; border-radius: 22%; }
-.fleet-canvas:focus-visible ~ .fleet-ring { outline: 2px solid var(--site-ink); outline-offset: 10px; }
+/* Only after Tab (world.js sets .is-keyed): a click into the glen, or back from one of its slips, draws no ring. */
+.is-keyed .fleet-canvas:focus-visible ~ .fleet-ring { outline: 2px solid var(--site-ink); outline-offset: 10px; }
 
 /* The bottom margin: where you are, who you can drop in on, and how to get about. */
 .fleet-margin {
@@ -150,16 +151,20 @@
 .fleet-zoom .fleet-tool:last-child { border-radius: 0 3px 3px 0; box-shadow: inset 1px 0 #2927201a; }
 .fleet-tool[aria-disabled="true"] { color: #2927204d; cursor: default; }
 
-/* Full screen: the stage lifts off the page and the glen fills it, the paper margins drawn in close. world.js uses
-   the Fullscreen API where it can and, where it can't (an iPhone), lays the stage over the page with .fleet-immersive. */
+/* Full screen: the stage lifts off the page and the glen fills the screen edge to edge (layout() in world.js draws the
+   painting's edge past it). None of the page comes along: only the window's tools, the slip for E, the name tags and
+   a card float over the glen, held in from the screen's edges. world.js uses the Fullscreen API where it can and,
+   where it can't (an iPhone), lays the stage over the page with .fleet-immersive. */
 .is-immersive .fleet-stage {
   position: fixed; inset: 0; z-index: 30; width: auto; height: auto; min-height: 0;
-  --fleet-top: max(24px, env(safe-area-inset-top, 0px));
-  --page-left: max(24px, env(safe-area-inset-left, 0px));
-  --page-right: max(24px, env(safe-area-inset-right, 0px));
+  --fleet-top: max(20px, env(safe-area-inset-top, 0px));
+  --fleet-foot: calc(22px + max(20px, env(safe-area-inset-bottom, 0px)));
+  --page-left: max(20px, env(safe-area-inset-left, 0px));
+  --page-right: max(20px, env(safe-area-inset-right, 0px));
 }
+.is-immersive .fleet-poster { top: 0; left: 0; width: 100%; height: 100%; }
+.is-immersive :is(.fleet-margin, .fleet-ring) { display: none; }
 .is-immersive .fleet-canvas { touch-action: none; }
-.is-immersive .fleet-down { display: none; }
 html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 @media (hover: none) and (pointer: coarse) {
   .fleet-how__keys, .fleet-hint kbd, .fleet-tool kbd { display: none; }
@@ -376,7 +381,7 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   .fleet-session__cursor, .fleet-tag::after { forced-color-adjust: none; background: CanvasText; }
   .fleet-tool[aria-disabled="true"] { color: GrayText; }
   .fleet-slip.is-here::after { background: CanvasText; }
-  .fleet-canvas:focus-visible ~ .fleet-ring { outline-color: Highlight; }
+  .is-keyed .fleet-canvas:focus-visible ~ .fleet-ring { outline-color: Highlight; }
 }
 @media print {
   .fleet-stage { height: auto; min-height: 0; overflow: visible; }
