@@ -452,7 +452,7 @@ export class Sound {
   }
   listen() {
     const w = this.w, P = w.P, B = this.beds, ctx = this.ctx, now = ctx.currentTime;
-    const g = w.at(P.x, P.z), inside = clamp(w.cutK, 0, 1), open = 1 - inside, h = w.hourNow ?? 12, night = sky(h).night;
+    const g = w.at(P.x, P.z), inside = w.inside ? 1 : clamp(w.cutK, 0, 1), open = 1 - inside, h = w.hourNow ?? 12, night = sky(h).night;
     const room = inside > 0.5 && w.room ? this.home(w.room) : null, R = (room && ROOMS[room]) || {};
     const dist = id => { const s = this.station[id]; return s ? Math.hypot(s.x - P.x, s.z - P.z) : Infinity; };
     this.surface = w.deck(P.x, P.z) != null ? "wood" : g.lane < LANE_HALF + 0.2 ? "gravel" : "grass";

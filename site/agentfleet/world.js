@@ -6,6 +6,7 @@ import { Life, RIDES, WIND, local, slopeAt, strideFor } from "./life.js";
 import { Trail, GlenMap } from "./map.js";
 import { Errands } from "./errands.js";
 import { Sound } from "./sound.js";
+import { buildInterior } from "./indoors.js";
 
 const PI = Math.PI, TAU = PI * 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -15,6 +16,10 @@ const keyOf = (cx, cz) => `${cx},${cz}`;
 const nextFrame = () => new Promise(r => requestAnimationFrame(r));
 const NEAR = 2;
 const ZOOM = [0.8, 1.4];
+// Indoors the window draws in closer, so a room reads as a place to walk about in rather than a box seen from afar.
+const IN_ZOOM = 1.75;
+// How far in from the room's sides and ends the camera's aim stops, at a zoom of 1 (m).
+const IN_EDGE = [14, 9];
 // Top speed (m/s), acceleration, turning (rad/s) and body radius for each way of getting about; on foot, a run too.
 const MODES = {
   walk: { top: 2.4, run: 6, acc: 14, turn: 9, r: 0.35 },
@@ -73,6 +78,10 @@ function gap(s, x, z) {
   const c = Math.cos(s[4]), sn = Math.sin(s[4]), qx = Math.abs(c * dx - sn * dz) - s[2], qz = Math.abs(sn * dx + c * dz) - s[3];
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0);
 }
+const inRoom = (r, x, z, pad = 0) => {
+  const dx = x - r.x, dz = z - r.z, c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+  return Math.abs(c * dx - s * dz) < r.hw + pad && Math.abs(s * dx + c * dz) < r.hd + pad;
+};
 const cell = (i, j) => (i + 32768) * 65536 + (j + 32768);
 // Solids bucketed into 4 m cells.
 class Solids {
@@ -179,6 +188,8 @@ export class World {
     this.dirty = false; this.pending = 0; this.nearDirty = false;
     this.solids = new Solids(); this.bridges = []; this.rooms = []; this.room = null; this.cutK = 0; this.leanK = 0; this.leanAt = null; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
     this.merged = new Merged(); this.dyn = new Parts(1024);
+    // The room behind a house's door, while the visitor is in it; armed once they're clear of every doorway again.
+    this.inside = null; this.armed = false; this.inMerged = new Merged();
     this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
     this.gs = {}; this.bodyList = []; this.pt = {};
     this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r) });
@@ -207,7 +218,7 @@ export class World {
     const g = this.grids.get(keyOf(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
     return (g && g.at(x, z, this.gs)) || sample(x, z);
   }
-  ground(x, z) { return this.at(x, z).h; }
+  ground(x, z) { return this.inside ? this.inside.y : this.at(x, z).h; }
   deck(x, z) {
     for (const b of this.bridges) { const y = bridgeDeck(b, x, z); if (y != null) return y; }
     const r = this.roomAt(x, z);
@@ -215,16 +226,13 @@ export class World {
   }
   // The room whose floor is under this point, if any; pad widens it a little. Indoors skips open floors.
   roomAt(x, z, pad = 0, indoors = false) {
-    for (const r of this.rooms) {
-      if (indoors && r.open) continue;
-      const dx = x - r.x, dz = z - r.z, c = Math.cos(r.yaw), s = Math.sin(r.yaw);
-      if (Math.abs(c * dx - s * dz) < r.hw + pad && Math.abs(s * dx + c * dz) < r.hd + pad) return r;
-    }
+    for (const r of this.rooms) if (!(indoors && r.open) && inRoom(r, x, z, pad)) return r;
     return null;
   }
   // The height at which someone travelling this way could be here, or null if they can't.
   footing(mode, x, z) {
     const deck = this.deck(x, z);
+    if (this.inside) return mode === "boat" ? null : deck;
     if (mode === "boat") {
       const g = this.at(x, z);
       if (deck != null || g.W > -0.9 || g.sea < 1) return null;
@@ -246,6 +254,7 @@ export class World {
   // ---- streaming the land ----
   // Queue what the visitor will need, nearest first, and let go of what they've left behind.
   recentre() {
+    if (this.inside) return false;
     const cx = Math.floor(this.P.x / CHUNK), cz = Math.floor(this.P.z / CHUNK);
     if (cx === this.cx && cz === this.cz) return false;
     this.cx = cx; this.cz = cz;
@@ -342,12 +351,13 @@ export class World {
     // Make for the next corner of the way, and cut it once the one after is in sight.
     const W = T.path;
     if (W && T.k < W.length) {
-      if ((T.look -= dt) <= 0) {
-        T.look = 0.2;
-        const n = W[T.k + 1] ?? [T.x, T.z];
-        if (this.line(P.x, P.z, n[0], n[1])) T.k++;
-      }
-      while (T.k < W.length && Math.hypot(W[T.k][0] - P.x, W[T.k][1] - P.z) < (T.run ? 1 : 0.55)) T.k++;
+      // Whether the corner after this one is in sight from here (with the people in, if the way was found round them).
+      const sees = k => {
+        const n = W[k + 1];
+        return n ? this.line(P.x, P.z, n[0], n[1], 0, T.crowd) : this.line(P.x, P.z, T.x, T.z, Math.max(stop - 0.3, 0), T.crowd);
+      };
+      if ((T.look -= dt) <= 0) { T.look = 0.2; if (sees(T.k)) T.k++; }
+      for (let c; T.k < W.length && ((c = Math.hypot(W[T.k][0] - P.x, W[T.k][1] - P.z)) < 0.15 || (c < (T.run ? 1 : 0.55) && sees(T.k))); ) T.k++;
     }
     const w = W && T.k < W.length ? W[T.k] : null, wx = w ? w[0] : T.x, wz = w ? w[1] : T.z;
     const dw = Math.hypot(wx - P.x, wz - P.z) || 1e-6;
@@ -385,7 +395,7 @@ export class World {
   // to the nearest spot that can be reached, and the target is marked lost. `crowd` counts people and beasts too.
   plan(T, stop, crowd) {
     const P = this.P, r = MODES.walk.r;
-    T.path = []; T.k = 0; T.look = 0; T.tries ??= 0;
+    T.path = []; T.k = 0; T.look = 0; T.tries ??= 0; T.crowd = crowd;
     // Somewhere no one can stand (a roof, a hedge, a wall): the nearest spot beside it that someone could.
     if (!T.agent && !T.ride && !this.stand(T.x, T.z, r, crowd)) {
       const [x, z] = this.free(T.x, T.z);
@@ -599,12 +609,16 @@ export class World {
     const P = this.P, E = this.errands;
     if (E.along) return [`Stop following ${E.along.name}`, () => this.endRide()];
     if (P.mode === "walk") {
+      const I = this.inside;
+      if (I && P.z > I.front - 2.4 && Math.abs(P.x - I.hx) < 2.4) return ["Step back outside", () => this.leaveInside()];
       const m = this.life.rideNear(P.x, P.z);
       if (m) return [MOUNT[m.k], () => this.mount(m)];
       if (this.byStudy()) return [E.waiting().length ? "Read what’s waiting for you" : "Look in at your study", () => this.openStudy()];
       const s = this.spotNear(P.x, P.z, WORK_REACH);
       if (s && this.card !== workCard(s.id)) { const w = this.works.get(s.id); return [`${VERB[w.kind] ?? "Look at"} ${w.title}`, () => this.openWork(s.id)]; }
-      const c = E.hit(P.x, P.z, 2.6);
+      const door = this.doorNear(P.x, P.z);
+      if (door) return [`Step inside ${this.houses.get(door)?.place ?? "the house"}`, () => this.enterInside(door)];
+      const c = !I && E.hit(P.x, P.z, 2.6);
       return c && this.card !== c.id ? [`Ask ${c.name} what’s in the parcel`, () => this.openErrand(c)] : null;
     }
     if (P.mode === "boat") {
@@ -705,6 +719,7 @@ export class World {
   }
   // Mark the ground underfoot as seen, and any house close by as found.
   explore() {
+    if (this.inside) return;
     const found = this.trail.visit(this.P.x, this.P.z);
     if (found?.length) { this.r.setFound(this.trail.found); this.map.sync(true); }
   }
@@ -1199,6 +1214,7 @@ export class World {
   }
   // Walk up to the study's door, or open the tray if already there.
   goStudy(run = false) {
+    if (this.inside) { this.travelStudy(); return; }
     if (this.byStudy()) { this.openStudy(); return; }
     const d = studyLayout(STUDY).stand;
     this.dismissed.delete(STUDY_CARD);
@@ -1269,10 +1285,10 @@ export class World {
       else if (!el.hidden) el.hidden = true;
     }
     // The work in the room the visitor is standing in (or right beside them) gets a tag of its own.
-    const P = this.P, inside = this.cutK > 0.5 ? this.room : null;
+    const P = this.P, inside = this.inside ? this.inside.room : this.cutK > 0.5 ? this.room : null, far = this.inside ? 13 : 9;
     for (const s of this.spots) {
       const key = workCard(s.id), d = Math.hypot(s.x - P.x, s.z - P.z), wk = this.works.get(s.id);
-      if (!(d < 3 || (inside && d < 9 && this.roomAt(s.x, s.z, 0.2) === inside)) || this.card === key || P.mode !== "walk") continue;
+      if (!(d < 3 || (inside && d < far && this.roomAt(s.x, s.z, 0.2) === inside)) || this.card === key || P.mode !== "walk") continue;
       let el = this.tagEls.get(key);
       if (!el) {
         el = make("button", "fleet-tag fleet-tag--work", wk.title);
@@ -1335,7 +1351,7 @@ export class World {
   // Where the visitor is and what time it is for them.
   place() {
     this.hourNow = this.hour();
-    const name = regionName(this.P.x, this.P.z), el = this.el.region;
+    const name = (this.inside && this.houses.get(this.inside.id)?.place) || regionName(this.P.x, this.P.z), el = this.el.region;
     if (name !== this.regionName) {
       // Walking into another part of the glen, its name settles into the heading.
       if (el && this.regionName && !this.reduced.matches) el.animate([{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "0 0" }], { duration: 700, easing: "cubic-bezier(.2, .7, .2, 1)" });
@@ -1449,9 +1465,9 @@ export class World {
       for (const a of this.life.agents) { const d = Math.hypot(a.x - x, a.z - z); if (d < nd) { nd = d; near = a; } }
       if (near) { this.approach(near.id, run); return; }
       // A courier tells you what they're carrying; the study opens its tray.
-      const c = this.errands.hit(x, z, 1.6);
+      const c = !this.inside && this.errands.hit(x, z, 1.6);
       if (c) { this.openErrand(c); return; }
-      if (Math.hypot(x - STUDY.x, z - STUDY.z) < 4.5) { this.goStudy(run); return; }
+      if (!this.inside && Math.hypot(x - STUDY.x, z - STUDY.z) < 4.5) { this.goStudy(run); return; }
       // A piece of work sits up on a table, so it's found where it shows on the screen rather than on the floor under it.
       let work = null, wd = Math.max(26, 0.45 * this.r.ppu);
       for (const s of this.spots) {
@@ -1512,6 +1528,12 @@ export class World {
       tx += (hx - tx) * 0.6 * k; tz += (hz - tz) * 0.6 * k;
     }
     if (this.leanAt) { const k = 0.75 * this.leanK; tx += (this.leanAt.x - tx) * k; tz += (this.leanAt.z - tz) * k; }
+    // Indoors the window keeps to the room: the walls stay at its edges rather than sliding off into the blank page.
+    if (this.inside) {
+      const [x0, x1, z0, z1] = this.inside.bounds, mx = IN_EDGE[0] / this.r.zoom, mz = IN_EDGE[1] / this.r.zoom;
+      tx = clamp(tx, Math.min(x0 + mx, (x0 + x1) / 2), Math.max(x1 - mx, (x0 + x1) / 2));
+      tz = clamp(tz, Math.min(z0 + mz, (z0 + z1) / 2), Math.max(z1 - mz * 0.8, (z0 + z1) / 2));
+    }
     if (snap) { c.x = tx; c.y = P.y; c.z = tz; return; }
     c.x = damp(c.x, tx, 3, dt); c.z = damp(c.z, tz, 3, dt); c.y = damp(c.y, P.y, 3, dt);
   }
@@ -1573,23 +1595,28 @@ export class World {
   // ---- painting ----
   paint(now, dt = 0) {
     const r = this.r, P = this.P, ox = this.ox, oz = this.oz, night = sky(this.hourNow).night;
-    const dyn = this.dyn.reset(ox, oz), own = this.life.draw(dyn, this.t, night, [this.cam.x, this.cam.z], P);
-    const lamps = this.errands.draw(dyn, this.t, night, [this.cam.x, this.cam.z]);
+    const dyn = this.dyn.reset(ox, oz), own = this.life.draw(dyn, this.t, night, [this.cam.x, this.cam.z], P), I = this.inside;
+    // Indoors the couriers are out of sight on the lanes, and the room's own candles and lamps are lit whatever the hour.
+    const lamps = I ? [] : this.errands.draw(dyn, this.t, night, [this.cam.x, this.cam.z]);
     this.markTarget(dyn);
     r.upload("dynamic", dyn);
     r.uploadBlobs(dyn.blobData, dyn.blobs);
     // Lamps and windows in the land only glow after dark; the moving ones carry their own night.
-    const sg = night > 0.01 ? this.merged.glows : 0, dg = dyn.glows, n = (sg + dg) * GLOW_FLOATS;
+    const set = I ? this.inMerged : this.merged, lit = I ? Math.max(night, 0.6) : night;
+    const sg = lit > 0.01 ? set.glows : 0, dg = dyn.glows, n = (sg + dg) * GLOW_FLOATS;
     if (n > this.glowBuf.length) this.glowBuf = new Float32Array(Math.ceil((sg + dg) * 1.5) * GLOW_FLOATS);
     const g = this.glowBuf;
-    g.set(this.merged.glowData.subarray(0, sg * GLOW_FLOATS), 0);
-    for (let k = 7; k < sg * GLOW_FLOATS; k += GLOW_FLOATS) g[k] *= night;
+    g.set(set.glowData.subarray(0, sg * GLOW_FLOATS), 0);
+    for (let k = 7; k < sg * GLOW_FLOATS; k += GLOW_FLOATS) g[k] *= lit;
     g.set(dyn.glowData.subarray(0, dg * GLOW_FLOATS), sg * GLOW_FLOATS);
     r.uploadGlows(g, sg + dg);
     // Pools of lamplight: the visitor's own first, then the lamps nearest the eye.
     const L = this.lights;
     L.length = 0;
-    if (night > 0.01) {
+    if (I) {
+      if (own && night > 0.01) L.push([own[0] - ox, own[1] - oz, own[2], own[3]]);
+      for (const l of I.lamps) if (L.length < 8) L.push([l[0] - ox, l[1] - oz, l[2], l[3]]);
+    } else if (night > 0.01) {
       if (own) L.push([own[0] - ox, own[1] - oz, own[2], own[3]]);
       // The couriers' lamps on the lanes, a few at most, so the houses keep theirs.
       for (const l of lamps) if (L.length < 4) L.push([l[0] - ox, l[1] - oz, l[2], l[3]]);
@@ -1618,24 +1645,27 @@ export class World {
   // ---- the loop ----
   step(dt, now, show = true, wall = dt) {
     this.t += dt;
-    this.recentre();
     let busy = false;
-    if (this.queue.length) {
-      busy = this.buildOne();
-      // While the window is shut there's nothing to look at, so build faster.
-      if (this.winScale < 0.05 && this.queue.length) this.buildOne();
+    // Indoors the glen outside keeps as it was left, until the visitor steps back out into it.
+    if (!this.inside) {
+      this.recentre();
+      if (this.queue.length) {
+        busy = this.buildOne();
+        // While the window is shut there's nothing to look at, so build faster.
+        if (this.winScale < 0.05 && this.queue.length) this.buildOne();
+      }
+      if (this.dirty && (!this.queue.length || this.pending >= 4 || this.nearDirty)) { this.merge(); busy = true; }
     }
-    if (this.dirty && (!this.queue.length || this.pending >= 4 || this.nearDirty)) { this.merge(); busy = true; }
     this.busy = busy;
     // Picking up a piece of work, the window leans in over the visitor's shoulder to look at it too.
     const lean = this.leanAt && this.card === workCard(this.leanAt.id) ? 1 : 0;
     this.leanK = this.reduced.matches ? lean : damp(this.leanK, lean, 2.5, dt);
     if (!lean && this.leanK < 0.002) { this.leanK = 0; this.leanAt = null; }
-    this.r.zoom = damp(this.r.zoom, this.zoomTo * (1 + 0.22 * this.cutK) * (1 + 0.85 * this.leanK), 6, dt);
+    this.r.zoom = damp(this.r.zoom, this.zoomNow(), 6, dt);
     this.r.lift = this.reduced.matches ? this.liftTo : damp(this.r.lift, this.liftTo, 4, dt);
     this.r.slide = this.reduced.matches ? this.slideTo : damp(this.r.slide, this.slideTo, 4, dt);
     this.bodyList = this.life.bodies(this.P.x, this.P.z, 8, this.bodyList);
-    this.errands.bodies(this.P.x, this.P.z, 8, this.bodyList);
+    if (!this.inside) this.errands.bodies(this.P.x, this.P.z, 8, this.bodyList);
     // Riding along, any key or click of the visitor's own takes the handlebars back.
     if (this.errands.along && (this.held.size || this.target)) this.endRide();
     if (this.errands.along && !this.frozen) this.rideOn(dt);
@@ -1647,6 +1677,7 @@ export class World {
     this.explore();
     this.stepFade();
     this.stepRoom(dt);
+    this.stepInside();
     if (!show) return;
     this.paint(now, dt);
     this.hud(dt, wall);
@@ -1658,6 +1689,87 @@ export class World {
     const to = inside ? 1 : 0;
     this.cutK = this.reduced.matches ? to : damp(this.cutK, to, 5, dt);
     if (this.cutK < 0.002 && !inside) { this.cutK = 0; this.room = null; }
+  }
+  zoomNow() { return this.zoomTo * (1 + 0.22 * this.cutK) * (1 + 0.85 * this.leanK) * (this.inside ? IN_ZOOM : 1); }
+
+  // ---- bigger on the inside ----
+  // Through a house's door into the room behind it, and out over the step at its front again.
+  stepInside() {
+    const P = this.P, I = this.inside;
+    if (I) { if (!this.frozen && P.mode === "walk" && P.z > I.front + 0.35) this.leaveInside(); return; }
+    if (this.frozen || P.mode !== "walk" || !this.ready || this.errands.along) return;
+    const r = this.rooms.find(r => r.st && inRoom(r, P.x, P.z, -0.15));
+    if (!r) this.armed = true;
+    else if (this.armed) this.enterInside(r.st);
+  }
+  // The house whose front door the visitor is standing at, if any.
+  doorNear(x, z) {
+    if (this.inside) return null;
+    for (const id of this.houses.keys()) {
+      const d = stationById(id)?.door;
+      if (d && Math.hypot(d[0] - x, d[1] - z) < 1.9) return id;
+    }
+    return null;
+  }
+  async enterInside(id) {
+    const st = stationById(id);
+    if (!st || this.inside || this.frozen || !this.ready || this.P.mode !== "walk") return false;
+    this.frozen = true;
+    // Whoever or whatever they were on their way to is inside too: they carry on to it there.
+    const T = this.target, then = T && (T.work ? ["work", T.work, T.run] : T.agent ? ["agent", T.agent, T.run] : null);
+    this.closeCard(); this.endRide(true);
+    await this.fade(0, 0.35);
+    const [hx, hz] = stationLayout(st).house, y = this.rooms.find(r => r.st === id)?.y ?? this.at(hx, hz).h;
+    const I = buildInterior(st, y, sky(this.hourNow).night);
+    this.inside = I; this.armed = false;
+    this.inMerged.build([I.parts], this.ox, this.oz, 1);
+    this.r.upload("interior", this.inMerged);
+    this.r.indoors = true;
+    this.solids.reset([I.solids]);
+    this.bridges = []; this.rooms = [I.room]; this.room = null; this.cutK = 0; this.lamps = I.lamps; this.nearLamps = [];
+    this.spots = I.spots.filter(s => this.works.has(s.id));
+    this.life.goIn(st, I.seats, I.y);
+    this.teleport(I.entry[0], I.entry[1], PI);
+    this.r.zoom = this.zoomNow();
+    this.cam.bias = 0; this.follow(0, true);
+    this.place();
+    this.frozen = false; this.started = true;
+    if (then?.[0] === "work" && this.spot(then[1])) this.goWork(then[1], then[2]);
+    else if (then?.[0] === "agent" && this.agent(then[1])) this.approach(then[1], then[2]);
+    this.wake();
+    await this.fade(1, 0.6);
+    this.say(`You step inside ${this.houses.get(id)?.place ?? "the house"}.`);
+    return true;
+  }
+  // Put the room away and bring the glen back as it was; the caller puts the visitor somewhere in it.
+  exitInside() {
+    const I = this.inside;
+    if (!I) return null;
+    this.closeCard();
+    this.life.comeOut();
+    this.inside = null; this.r.indoors = false; this.armed = false;
+    this.target = null; this.leanAt = null; this.leanK = 0;
+    this.cx = NaN; this.recentre(); this.merge();
+    return I;
+  }
+  async leaveInside() {
+    const I = this.inside;
+    if (!I || this.frozen) return false;
+    this.frozen = true;
+    await this.fade(0, 0.35);
+    this.exitInside();
+    const st = stationById(I.id), L = stationLayout(st), f = L.face, d = st.door ?? L.gate;
+    const [x, z] = this.free(d[0] + Math.sin(f) * 1.3, d[1] + Math.cos(f) * 1.3);
+    this.teleport(x, z, f);
+    this.r.zoom = this.zoomNow();
+    this.cam.bias = 0; this.follow(0, true);
+    await this.settle();
+    this.place();
+    this.frozen = false;
+    this.wake();
+    await this.fade(1, 0.5);
+    this.say(`You step back out into ${this.regionName}.`);
+    return true;
   }
   tick(now) {
     this.raf = 0;
@@ -1766,6 +1878,7 @@ export class World {
     this.closeCard();
     this.reveal();
     await this.fade(0, 0.45);
+    this.exitInside();
     // Just outside the gate, wherever in the wall it is.
     const L = stationLayout(st), out = L.gateA ?? st.yaw;
     this.teleport(L.gate[0] + Math.sin(out) * 2.2, L.gate[1] + Math.cos(out) * 2.2);
@@ -1799,6 +1912,7 @@ export class World {
     this.endRide(true);
     this.reveal();
     await this.fade(0, 0.45);
+    this.exitInside();
     const L = studyLayout(STUDY), g = L.gate, door = L.path[0] ?? L.wait;
     this.teleport(g[0], g[1]);
     this.paused = true; this.wake();
@@ -1827,6 +1941,7 @@ export class World {
     E.along = null;
     this.reveal();
     await this.fade(0, 0.35);
+    this.exitInside();
     const P = this.P, own = P.mode === "bike" ? P.ride : null, [x, z, yaw] = E.behind(c);
     this.teleport(x, z, yaw);
     this.paused = true; this.wake();
@@ -1875,7 +1990,7 @@ export class World {
       agents: this.life.agents.map(a => [a.id, num(a.near)]), parts: this.merged.counts.reduce((s, n) => s + n, 0),
       dyn: this.dyn.total, glows: r.glows.count, ppu: num(r.ppuNow), scale: num(r.scale), zoom: num(this.zoomTo), full: this.full,
       win: [num(r.win.x), num(r.win.y), num(r.win.w), num(r.win.h)], near: this.near,
-      errands: this.errands.state(), along: this.errands.along?.id ?? null,
+      errands: this.errands.state(), along: this.errands.along?.id ?? null, inside: this.inside?.id ?? null,
     };
   }
   sessionState() {
@@ -1900,6 +2015,7 @@ export class World {
   }
   // Put the visitor on the nearest bicycle, pony or boat.
   borrow(kind) {
+    this.exitInside();
     let best = null, bd = Infinity;
     for (const m of this.life.each()) if (m.k === kind) { const d = Math.hypot(m.x - this.P.x, m.z - this.P.z); if (d < bd) { bd = d; best = m; } }
     if (!best) return false;
@@ -1976,6 +2092,8 @@ if (root) {
       spots: () => w.spots.map(s => ({ ...s })),
       work: id => { w.openWork(id); return w.card; },
       sound: on => { if (on != null) w.sound.toggle(!!on); return w.sound.state(); },
+      enter: async id => { w.paused = false; w.wake(); await w.enterInside(id); return w.state(); },
+      leave: async () => { w.paused = false; w.wake(); await w.leaveInside(); return w.state(); },
       goWork: (id, run) => { w.paused = false; w.wake(); w.goWork(id, run); return w.target && { ...w.target, path: undefined }; },
     };
   }, e => {

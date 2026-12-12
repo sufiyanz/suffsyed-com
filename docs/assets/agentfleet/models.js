@@ -255,6 +255,9 @@ function floorAt(x, z) {
   return null;
 }
 const ground = (x, z) => floorAt(x, z) ?? at(x, z).h;
+// Lets the rooms behind a door (indoors.js) stand their furniture on their own floors.
+export function useRooms(list) { const o = ROOMS; ROOMS = list; return o; }
+export const workOf = h => WORKS.get(h);
 const wetness = (x, z) => at(x, z).W;
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
@@ -4527,6 +4530,8 @@ const BUILD = {
     p.add(LUMP, 0, 6.64, 0.08, 0.06, 0.1, 0.12, K.iron);
     p.lamp(0, 2.6, 10, 0.9);
     p.solid(0, 0, 2.35);
+    // No room to walk into under the dome itself: its doorstep is the way in.
+    p.room(0, 2.75, 0.75, 0.4, 0.2, 0.9);
     noticeBoard(p, ...L.at(-3.6, -0.9), f + 0.3);
     { const [x, z] = ahead(L, 1, 0.75); table(p, x, z, facing(L, 1), 1.2, 0.8); dress(p, "weather"); }
     const dry = (x, z, d = 1.8) => at(x, z).sea > d;
@@ -5208,7 +5213,10 @@ function station(p, it) {
   const dd = Math.hypot(jx - x, jz - z), ux = (jx - x) / dd, uz = (jz - z) / dd;
   for (let k = 0; k < 40 && laneDist(x, z) > LANE_HALF + 0.3; k++) { out.push([x, z]); x += ux * 0.74; z += uz * 0.74; }
   if (out.length > 1) flags(p, out, seed & 1023);
-  const b = BUILD[st.id](p, st, L, f);
+  const n0 = p.rooms.length, b = BUILD[st.id](p, st, L, f);
+  // Each of the house's own rooms is a way in to the much larger one behind its door (indoors.js).
+  for (let k = n0; k < p.rooms.length; k++) if (!p.rooms[k].open) p.rooms[k].st = st.id;
+  st.door = b.door;
   for (const [k, sx, sz, sy] of L.seats) SEATS[k](p, sx, sz, sy);
   if (b.paved) return;
   const gx = st.x + Math.sin(st.yaw) * (L.gateR - 0.6), gz = st.z + Math.cos(st.yaw) * (L.gateR - 0.6);
@@ -6043,3 +6051,10 @@ export function buildStatic(chunk, items = chunkContent(chunk)) {
   }
   return p;
 }
+
+// The furniture of the glen, lent to the rooms behind the doors (indoors.js).
+export {
+  K, shade, pick, wash, picture, SPINES, LEAVES, FLOWERS, ground, bookcase, wingback, bistro, table, laptop, bench, lampPost,
+  chair, dress, noticeBoard, anvil, forge, teaTable, chalkboard, bunting, garland, rocker, deckchair, lectern, salonChair, easel,
+  desk, raisedBed, beanPoles, hen, hive, weekBoard, cafeTable, tripod, cartWheel,
+};

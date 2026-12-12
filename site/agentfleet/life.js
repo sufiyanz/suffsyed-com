@@ -218,6 +218,31 @@ export class Life {
     this.roster = roster; this.env = env;
     this.chunks = new Map(); this.loose = []; this.moved = new Set(); this.agents = [];
     this.hand = [0, 0, 0];
+    this.inside = null;
+  }
+  // Through a door: the glen's folk wait where they are, and this house's own are found at their places inside.
+  // seats[slot] = { x, z, yaw, seated, dog: [x, z, yaw], bike: [x, z, yaw] }.
+  goIn(st, seats, y) {
+    if (!this.inside) this.inside = { keep: this.agents };
+    const list = [];
+    for (const data of this.roster) {
+      if (data.station !== st.id) continue;
+      const a = agentAt(data, st, this.env), s = a && seats[data.slot ?? 0];
+      if (!a || !s) continue;
+      Object.assign(a, { x: s.x, z: s.z, yaw: s.yaw, seated: !!s.seated, y });
+      a.head = a.seated ? 1.55 : 2.05;
+      if (a.dog && s.dog) Object.assign(a.dog, { x: s.dog[0], z: s.dog[1], yaw: s.dog[2], y });
+      else delete a.dog;
+      if (a.bike && s.bike) Object.assign(a.bike, { x: s.bike[0], z: s.bike[1], yaw: s.bike[2], y });
+      else delete a.bike;
+      list.push(a);
+    }
+    this.agents = list;
+  }
+  comeOut() {
+    if (!this.inside) return;
+    this.agents = this.inside.keep;
+    this.inside = null;
   }
   addChunk(s) {
     if (this.chunks.has(s.key)) return;
@@ -232,16 +257,20 @@ export class Life {
       const a = data.station === st.id && agentAt(data, st, this.env);
       if (a) agents.push(a);
     }
-    this.agents.push(...agents);
+    (this.inside ? this.inside.keep : this.agents).push(...agents);
     this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, smoke: s.smoke, wheels: s.wheels ? s.wheels.slice() : [], sweeps: s.sweeps ? s.sweeps.map(b => b.slice()) : [] });
   }
   dropChunk(key) {
     const c = this.chunks.get(key);
     if (!c) return;
-    if (c.agents.length) this.agents = this.agents.filter(a => !c.agents.includes(a));
+    if (c.agents.length) {
+      const out = list => list.filter(a => !c.agents.includes(a));
+      if (this.inside) this.inside.keep = out(this.inside.keep); else this.agents = out(this.agents);
+    }
     this.chunks.delete(key);
   }
   *each() {
+    if (this.inside) return;
     for (const c of this.chunks.values()) yield* c.movers;
     yield* this.loose;
   }
@@ -287,7 +316,7 @@ export class Life {
     return out;
   }
   step(dt, t, P) {
-    if (dt > 0) {
+    if (dt > 0 && !this.inside) {
       for (const c of this.chunks.values()) {
         for (const m of c.movers) if (BEAST[m.k]) roam(m, dt, t, P, this.env); else if (m.k === "duck") swim(m, dt);
         for (const h of c.herds) jostle(h, this.env);
@@ -299,13 +328,13 @@ export class Life {
   // Draw the living world into a dynamic Parts already reset at the render origin. Returns the visitor's own light, if any.
   draw(p, t, night, [cx, cz], P) {
     const seen = (x, z) => Math.abs(x - cx) < 48 && z - cz > -48 && z - cz < 30;
-    for (const c of this.chunks.values()) {
+    if (!this.inside) for (const c of this.chunks.values()) {
       for (const s of c.smoke) if (seen(s[0], s[2])) smoke(p, s, t);
       for (const w of c.wheels) if (seen(w[0], w[2])) millWheel(p, w[0], w[1], w[2], w[3], w[4], w[5], t);
       if (night > 0.02) for (const b of c.sweeps) if (Math.abs(b[0] - cx) < 110 && Math.abs(b[2] - cz) < 110) sweep(p, b, t, night);
       for (const m of c.movers) if (seen(m.x, m.z)) this.mover(p, m, t);
     }
-    for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
+    if (!this.inside) for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
     for (const a of this.agents) {
       if (!seen(a.x, a.z)) continue;
       person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, night, attend: a.attend, attendYaw: a.attendYaw });

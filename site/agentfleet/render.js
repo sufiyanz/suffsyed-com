@@ -6,6 +6,7 @@ export const MESHES = 8;
 export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5, GLASS: 6 };
 export const PART_FLOATS = 20;
 export const GLOW_FLOATS = 8;
+const OUTDOOR_SETS = ["static", "dynamic"], INDOOR_SETS = ["interior", "dynamic"];
 const STUDY_AT = new Float32Array([STUDY.x, STUDY.z, 0, 0, ...STUDY.walk]);
 const AREAS = new Float32Array(STATIONS.flatMap((st, i) => [st.x, st.z, i, Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)))]));
 // How far each house's own ground runs, for the looks that set it apart: from the house towards its landmark (the
@@ -206,7 +207,7 @@ vec4 onPaper(vec2 p, vec3 col, float vis) {
 `;
 const LIGHT = `
 uniform vec3 uSun, uSunCol, uAmb;
-uniform float uNight, uTime;
+uniform float uNight, uTime, uLampK;  // uLampK: how strongly the lamps pool, night outdoors, always a little indoors
 uniform sampler2D uShadow;
 uniform vec3 uShadowP;   // shadow map centre (render space) and 1/size
 uniform vec4 uLight[8];  // lamp pools: x, z, radius, strength
@@ -233,7 +234,7 @@ vec3 lamps(vec3 P) {
     vec4 l = uLight[i];
     k += l.w * pow(max(1. - distance(P.xz, l.xy) / l.z, 0.), 2.);
   }
-  return vec3(1., .72, .38) * k * uNight;
+  return vec3(1., .72, .38) * k * uLampK;
 }
 `;
 const TERRAIN_VS = HEAD + COMMON + `
@@ -844,7 +845,7 @@ void main() {
   float rim = pow(1. - max(dot(N, normalize(uEye - vP)), 0.), 3.) * .16;
   vec3 col = c * (uAmb * ao + uSunCol * (diff + rim)) + c * lamps(vP) * .6;
   col *= 1. - .5 * contact(vP, normalize(vN));
-  if (vMat == 4) col = mix(col, vec3(1., .8, .48) * 1.15, uNight * vC.a);
+  if (vMat == 4) col = mix(col, vec3(1., .8, .48) * 1.15, uLampK * vC.a);
   if (vMat == 5) col = mix(c, col, .45);
   if (vMat == 6) {
     // Glass: clear, but for pairs of diagonal glints that catch the sky, the way glass is drawn in a picture
@@ -1323,7 +1324,9 @@ export class Renderer {
     if (!gl) throw new Error("WebGL2 unavailable");
     this.gl = gl;
     this.chunks = new Map();
-    this.sets = { static: null, dynamic: null };
+    this.sets = { static: null, dynamic: null, interior: null };
+    // Inside a house: its own room is drawn instead of the glen, and the land and sky are left out.
+    this.indoors = false;
     this.glows = { data: new Float32Array(0), count: 0 };
     this.blobs = { count: 0 };
     this.lights = new Float32Array(32); this.cut = new Float32Array(8);
@@ -1368,7 +1371,7 @@ export class Renderer {
       const vbo = gl.createBuffer(), ibo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.STATIC_DRAW);
       const out = { count: m.index.length, sets: {} };
-      for (const kind of ["static", "dynamic"]) {
+      for (const kind of ["static", "dynamic", "interior"]) {
         const vao = gl.createVertexArray(), inst = gl.createBuffer();
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -1413,7 +1416,7 @@ export class Renderer {
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     for (const c of this.chunks.values()) this.uploadChunk(c);
-    for (const kind of ["static", "dynamic"]) if (this.sets[kind]) this.upload(kind, this.sets[kind]);
+    for (const kind of ["static", "dynamic", "interior"]) if (this.sets[kind]) this.upload(kind, this.sets[kind]);
   }
 
   uploadChunk(c) {
@@ -1447,7 +1450,7 @@ export class Renderer {
       const s = m.sets[kind];
       s.count = set.counts[i];
       gl.bindBuffer(gl.ARRAY_BUFFER, s.inst);
-      gl.bufferData(gl.ARRAY_BUFFER, set.arrays[i].subarray(0, Math.max(s.count, 1) * PART_FLOATS), kind === "static" ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, set.arrays[i].subarray(0, Math.max(s.count, 1) * PART_FLOATS), kind === "dynamic" ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
     });
   }
   uploadGlows(data, count) {
@@ -1613,7 +1616,7 @@ export class Renderer {
     const sure = book ? this.bloom() : 0;
     this.uni(pr, {
       ...common, uInv: this.inv, uOrigin: this.origin, uNF: this.nf, uArea: AREAS, uStudy: STUDY_AT, uReach: book ? this.reachK : REACH, uTone: TONE,
-      uFocus: [target[0], target[2], this.look === 1 ? 8 : book ? 18 : 12, this.D], uGrow: this.grow,
+      uFocus: [target[0], target[2], this.indoors ? 60 : this.look === 1 ? 8 : book ? 18 : 12, this.D], uGrow: this.grow,
       uSun: L.sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uLook: this.look,
       uSeenBox: T ? [T.x0, T.z0, 1 / (T.w * T.cell), 1 / (T.h * T.cell)] : [0, 0, 1, 1], uSeenK: [seen ? 1 : 0, sure],
     });
@@ -1749,7 +1752,8 @@ export class Renderer {
   }
   drawParts(pr) {
     const gl = this.gl;
-    for (const m of this.meshes) for (const kind of ["static", "dynamic"]) {
+    const kinds = this.indoors ? INDOOR_SETS : OUTDOOR_SETS;
+    for (const m of this.meshes) for (const kind of kinds) {
       const s = m.sets[kind];
       if (!s.count) continue;
       gl.bindVertexArray(s.vao);
@@ -1771,7 +1775,12 @@ export class Renderer {
       uVP: this.vp, uWin: [this.win.x + this.win.w / 2, H - (this.win.y + this.win.h / 2), (this.win.w / 2) * (1 + this.win.bleed), (this.win.h / 2) * (1 + this.win.bleed)],
       uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uFeather: Math.max(this.win.soft, 1),
     };
-    const light = { uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uTime: clock, uShadowP: shadowP, uLight: this.lights, uContactP: contactP };
+    // Indoors after dark the rooms are lamplit, warm and close, rather than blue with the moon through the windows.
+    const warm = (c, to, k) => c.map((v, i) => v + (to[i] - v) * k), inK = this.indoors ? L.night : 0;
+    const light = {
+      uSun: sun, uSunCol: warm(L.sunCol, [0.32, 0.25, 0.18], 0.7 * inK), uAmb: warm(L.amb, [0.46, 0.38, 0.3], 0.75 * inK), uNight: L.night,
+      uLampK: this.indoors ? Math.max(L.night, 0.45) : L.night, uTime: clock, uShadowP: shadowP, uLight: this.lights, uContactP: contactP,
+    };
     const motion = { uWind: wind, uSway: sway, uClock: clock, uCut: this.cut };
     this.light = L;
 
@@ -1823,7 +1832,7 @@ export class Renderer {
     const tp = this.prog.terrain;
     gl.useProgram(tp.p);
     this.uni(tp, { ...common, ...light, uOrigin: this.origin, uArea: AREAS, uStudy: STUDY_AT });
-    for (const c of this.chunks.values()) {
+    if (!this.indoors) for (const c of this.chunks.values()) {
       gl.uniform2f(tp.u.uChunk, c.ox - this.origin[0], c.oz - this.origin[1]);
       gl.bindVertexArray(c.vao);
       gl.drawElements(gl.TRIANGLES, CHUNK * CHUNK * 6, gl.UNSIGNED_SHORT, 0);
@@ -1849,7 +1858,7 @@ export class Renderer {
   // their shadows slide across the fields below them. They come and go at the frame's edges, and form and thin away
   // in open sky.
   drawClouds(common, L, t, winScale, wind) {
-    const sky = this.clouds, k = ss(0.85, 1, winScale) * (1 - this.cut[3]);
+    const sky = this.clouds, k = this.indoors ? 0 : ss(0.85, 1, winScale) * (1 - this.cut[3]);
     if (!sky || k <= 0 || !this.T) return;
     const gl = this.gl, pr = this.prog.cloud, { W, H } = this.size, w = this.win, P = this.puffs, sun = L.sun, o = this.origin;
     const A = this.cloudA, B = this.cloudB, C = SKY.cell, D = this.D, ground = this.groundAt ?? (() => this.T[1]);
