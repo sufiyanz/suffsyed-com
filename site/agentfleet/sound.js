@@ -4,9 +4,11 @@
 // Beds of filtered noise follow the land under the visitor: wind on the tops, the burn, lapping at a loch, surf on the
 // shore, a mill wheel, a café's murmur, the forge, crickets at night. One-off calls come from whatever makes them:
 // a sheep, the smith's anvil, the foghorn, a bird. Footsteps follow the feet, and the story has its own small sounds:
-// a courier's bell going by, the letterbox, and a chime for the say-so.
+// a courier's bell going by, the letterbox, and a chime for the say-so. Over it all, quietly, the haven's own music
+// (score.js): made up as it goes, never the same twice, and softer indoors.
 import { sky } from "./render.js";
 import { STATIONS, STUDY, LANE_HALF } from "./land.js";
+import { Score } from "./score.js";
 
 const KEY = "fleet:sound";
 const VOL = 1.8;
@@ -154,6 +156,8 @@ export class Sound {
     this.homes = new WeakMap();
     this.places = [...STATIONS, STUDY];
     this.station = Object.fromEntries(this.places.map(s => [s.id, s]));
+    // The music goes straight to the master, so a room doesn't muffle it, only quietens it a little.
+    this.score = new Score(ctx, this.master);
   }
   // A loop of noise through its filters, at nothing until it's wanted.
   bed(kind, bus, ...filters) {
@@ -513,6 +517,8 @@ export class Sound {
     this.set(B.forge, (0.03 * near(dist("smithy"), 6) * open + (R.forge ?? 0) * inside * 0.07) * rand(0.7, 1), 0, 0.12);
     // Crickets in the grass after dark.
     this.set(B.crickets, 0.02 * night * open * (1 - near(g.sea, 15)), 0, 0.8);
+    // The music: slower and in the minor after dark, the chimes ringing when the wind gets up, softer indoors.
+    this.score.plan(now, { night, wind: clamp(exposure * gust * 1.6, 0, 1), level: 1 - 0.4 * inside });
 
     // Coming in: some doors have a bell.
     if (room !== this.roomWas) {
@@ -598,7 +604,7 @@ export class Sound {
   }
   state() {
     const beds = this.ctx && Object.fromEntries(Object.entries(this.beds).map(([k, b]) => [k, Array.isArray(b) ? b.map(v => +v.g.gain.value.toFixed(3)) : +b.g.gain.value.toFixed(3)]));
-    return { on: this.on, armed: !!this.armed, ctx: this.ctx?.state ?? null, level: this.k, surface: this.surface, room: this.roomWas, beds };
+    return { on: this.on, armed: !!this.armed, ctx: this.ctx?.state ?? null, level: this.k, surface: this.surface, room: this.roomWas, beds, music: this.score && { played: this.score.played, level: +this.score.bus.gain.value.toFixed(3) } };
   }
   dispose() {
     clearTimeout(this.sleep);

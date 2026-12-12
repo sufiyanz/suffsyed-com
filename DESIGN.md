@@ -525,8 +525,25 @@ environment, so it never weighs on the home page or the reader.
     grass elsewhere, hooves on the pony, and oars in the boat.
   - The story's sounds: the letterbox when a piece reaches your tray or a
     house, a rising chime for the say-so, and a falling one for sending it back.
+  - **Music** (`score.js`, `Score`): a quiet score made up as it goes, so no two
+    visits hear the same piece and there is always more silence than sound.
+    - A shakuhachi breathes phrases of three to six notes, mostly stepping to a
+      neighbour and coming to rest, held, on the root or fifth. Notes slide up
+      into pitch (further when bent), with breath noise under them and a
+      vibrato that only arrives as the note is held.
+    - A koto answers with a rolled three-string chord or a slowing fall, or
+      sometimes plays softly under a held flute note.
+    - Wind chimes ring more when the wind's up. A temple bell sounds from
+      somewhere far off every two or three minutes. A low D and A drone holds
+      it all, barely there.
+    - Everything is in D: the bright yo scale by day, the minor in scale
+      (miyako-bushi) after dark, with longer silences.
+    - It has its own long hall reverb and goes straight to the master, so a
+      room quietens it (by 40%) but doesn't muffle it. It sits a few dB under
+      the wind (phrases peak near −29 dB RMS by day).
   - `?debug` adds `__fleet.sound(on)`, which returns the context's state, the
-    level, the surface, the room and each bed's gain.
+    level, the surface, the room, each bed's gain and the music (`played`,
+    `level`).
 - **The glen keeps hours** (`rhythm()`, `rounds()` and `reach()` in `errands.js`).
   The work follows the visitor's clock, so the glen at breakfast isn't the glen
   at bedtime.
