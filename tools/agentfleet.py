@@ -26,8 +26,8 @@ MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
           " @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }</style>")
-# What an agent's session shows for each step: done, running now, or still to come.
-STEP_KINDS = ("done", "run", "next")
+# The gentle notes on an agent's card: what it does now, what it once did for Suff, a memory it keeps, and what it dreams of.
+NOTES = ("now", "once", "memory", "dream")
 # Line glyphs for the window's own controls, drawn in the ink's stroke (see .fleet-tool svg).
 ICON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">{}</svg>'
 FULL_ICON = ICON.format('<path class="fleet-tool__enter" d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4"/>'
@@ -54,14 +54,13 @@ def load_fleet(root):
             raise ValueError(f'agent(fleet) house {house["id"]} needs three agents to stand at its three places')
         if not house.get("phrase"):
             raise ValueError(f'agent(fleet) house {house["id"]} needs a phrase for its window on the home page')
-        if not house["lately"]:
-            raise ValueError(f'agent(fleet) house {house["id"]} needs something it did lately')
     for agent in agents:
-        kinds = [kind for kind, _ in agent["session"]["steps"]]
-        if not set(kinds) <= set(STEP_KINDS) or kinds.count("run") != 1:
-            raise ValueError(f'agent(fleet) {agent["id"]} needs one step running and the rest done or next')
-        if kinds != sorted(kinds, key=STEP_KINDS.index):
-            raise ValueError(f'agent(fleet) {agent["id"]} lists its steps out of order')
+        missing = [note for note in NOTES if not str(agent.get(note) or "").strip()]
+        if missing:
+            raise ValueError(f'agent(fleet) {agent["id"]} needs its notes: {", ".join(missing)}')
+    arrival = data.get("arrival") or {}
+    if not (arrival.get("title") and arrival.get("line")):
+        raise ValueError("agent(fleet) needs an arrival title and line for the visitor's first moment in the glen")
     check_errands(data.get("errands"), {agent["id"]: house["id"] for house in houses for agent in house["agents"]})
     check_works(data.get("works"), houses, data.get("errands"))
     return data
@@ -320,7 +319,7 @@ def mini_map(data):
 
 def island(data):
     """Everything the world needs to set the agents about their work, as JSON for world.js to read."""
-    keep = ("id", "name", "short", "count", "place", "paper", "link", "lately")
+    keep = ("id", "name", "short", "count", "place", "paper", "link")
     houses = [{**{k: house[k] for k in keep if k in house}, "agents": house["agents"]} for house in data["houses"]]
     blocks = [("houses", houses)] + [(name, data[name]) for name in ("errands", "works") if data.get(name)]
     return "".join(f'<script type="application/json" data-fleet-{name}>'
@@ -346,10 +345,11 @@ def render_agentfleet(data, size, house_size, out):
     window = poster(size, SIZES, f'class="fleet-poster" data-fleet-window alt="{escape(data["posterAlt"])}" loading="lazy" fetchpriority="high" decoding="async"')
     write_arrival(out, data, house_size)
     window += f'<script src="{ARRIVAL}"></script>'
-    # The page never names itself: the heading is wherever the visitor is standing, "The glen" until the world knows.
+    # The page never names itself: the heading is wherever the visitor is standing, the haven's own name until the world knows.
+    haven = escape(data["arrival"]["title"])
     return f'''<div class="fleet" data-fleet>
 <section class="fleet-stage" data-fleet-stage aria-labelledby="fleet-title">
-<canvas class="fleet-canvas" data-fleet-canvas tabindex="0" aria-label="The glen. A painting to walk about in." aria-describedby="fleet-how"></canvas>
+<canvas class="fleet-canvas" data-fleet-canvas tabindex="0" aria-label="{haven}, where Suff’s agents live on. A painting to walk about in." aria-describedby="fleet-how"></canvas>
 {window}<span class="fleet-ring" id="fleet-ring" aria-hidden="true"></span>
 <div class="fleet-tags" data-fleet-tags></div>
 <div class="fleet-tools" data-fleet-tools>
@@ -363,13 +363,14 @@ def render_agentfleet(data, size, house_size, out):
 {mini_map(data)}
 </div>
 <div class="fleet-margin">
-<div class="fleet-heading"><h1 id="fleet-title" data-fleet-region>The glen</h1><p class="fleet-whereabouts"><span>The glen</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
+<div class="fleet-heading"><h1 id="fleet-title" data-fleet-region>{haven}</h1><p class="fleet-whereabouts"><span>{haven}</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
 <div class="fleet-controls">
 <p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go; hold Shift or double-click to run. Press E to ride, row or say hello, M for the map, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> or click to walk</span><span><kbd>Shift</kbd> or double-click to run</span><span><kbd>E</kbd> to ride, row or say hello</span><span><kbd>M</kbd> for the map</span><span><kbd>F</kbd> for full screen</span></span></span><span class="fleet-how__touch">Tap where you’d like to go, tap twice to run, tap a name to say hello, or open the map to travel.</span></p>
 </div>
 <p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead.</p>
 <noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead.</p></noscript>
 </div>
+<div class="fleet-arrival" data-fleet-arrival aria-hidden="true"><p class="fleet-arrival__title">{escape(data["arrival"]["title"])}</p><p class="fleet-arrival__line">{escape(data["arrival"]["line"])}</p></div>
 <button class="fleet-hint" type="button" data-fleet-hint hidden></button>
 <aside class="fleet-card" data-fleet-card aria-label="Who you’ve met" hidden></aside>
 <p class="sr-only" data-fleet-status role="status"></p>
@@ -402,13 +403,13 @@ def render_doorway(data, house_size):
     count = {10: "Ten", 1000: "a thousand"}
     # "The Cotswold Curiosity Shop and Cycling Lanes" reads as "the Cotswold Curiosity Shop" mid-sentence.
     first, last = (re.sub(r"^The ", "the ", place.split(" and ")[0]) for place in (houses[0]["place"], houses[-1]["place"]))
-    names = (f'{count.get(len(houses), len(houses))} houses and {count.get(total, f"{total:,}")} agents are at work today, '
+    names = (f'{count.get(len(houses), len(houses))} houses and {count.get(total, f"{total:,}")} agents have made a home here, '
              f"from {first} to {last}.")
     windows = "".join(house_window(house, house_size) for house in houses)
     return f'''<section class="doorway" aria-labelledby="doorway-title">
 <ol class="doorway-houses">{windows}</ol>
 <div class="doorway-margin">
-<div class="doorway-heading"><p class="section-context">Elsewhere, at work</p><h2 id="doorway-title">{escape(data["doorwayTitle"])}</h2></div>
+<div class="doorway-heading"><p class="section-context">Elsewhere, at peace</p><h2 id="doorway-title">{escape(data["doorwayTitle"])}</h2></div>
 <div class="doorway-copy"><p class="doorway-deck">{escape(data["description"])}</p><p class="doorway-names">{escape(names)}</p></div>
 <a class="text-link reading-action" href="{PATH}">Step into the glen <span aria-hidden="true">↗</span></a>
 </div>

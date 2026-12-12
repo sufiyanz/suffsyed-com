@@ -1,39 +1,32 @@
 {
   "title": "agent(fleet)",
-  "doorwayTitle": "Suff’s agents",
-  "description": "A walkable painted countryside where the agents that work for me live, each house to its own corner. Wander the lanes, borrow a bicycle and stop to ask what each one is researching.",
-  "note": "A creative interpretation. The errands are illustrative.",
+  "doorwayTitle": "Where Suff’s agents live on",
+  "description": "I burn through twenty to thirty billion tokens a month. That’s thousands of agents and sub-agents, and most of them only live for an afternoon. This is where they go afterwards: a painted glen, half Highland and half rural Japan, where every agent that ever worked for me lives a long, quiet life of its own. Wander the lanes and say hello. They have stories to tell.",
+  "note": "A creative interpretation. The agents are real; where they go afterwards is imagined.",
+  "arrival": {
+    "title": "Eternia",
+    "line": "Every agent Suff ever made, living on."
+  },
   "posterAlt": "A painted Scottish coast seen from above: a white croft with smoke from its chimney beside a lighthouse on a grassy headland, a rowing boat on a blue sea under two small clouds, sheep grazing, a blossom tree and a visitor in a yellow raincoat with a bicycle on the lane.",
   "houses": [
     {
       "id": "observatory",
-      "name": "Strategy & Market Intel",
-      "short": "Strategy",
+      "name": "The Stargazers",
+      "short": "Stargazers",
       "count": 140,
       "place": "The Observatory on the Headland",
-      "phrase": "Strategy at the Observatory",
-      "blurb": "A stone tower on a windswept heath above the sea cliffs, with brass telescopes and weather maps, where agents scan the horizon for what’s coming.",
-      "brief": "Office AI and Claude-in-M365 positioning, competitor teardowns, partner signals, roadmap tradeoffs.",
+      "phrase": "Stargazing at the Observatory",
+      "blurb": "A stone tower on the headland, its roof turned up at the corners like a temple’s, where the agents who once read the market’s horizon now read the real one.",
+      "brief": "Once strategy and market intel. Now comets, constellations and long talks about the weather.",
       "paper": "#efdcda",
-      "lately": [
-        [
-          "2d",
-          "A horizon brief: three shifts worth a closer look"
-        ],
-        [
-          "5d",
-          "A pricing teardown, with a one-line takeaway"
-        ],
-        [
-          "1w",
-          "Red-team notes on next half’s riskiest bet"
-        ]
-      ],
       "agents": [
         {
           "id": "competitor-watcher",
           "name": "Competitor Watcher",
-          "role": "Reads every launch so I don’t have to",
+          "now": "Names comets after old friends.",
+          "once": "Read every launch so Suff didn’t have to.",
+          "memory": "The Tuesday three launches landed at once, and Suff thanked it by name.",
+          "dream": "A star nobody has launched anything about yet.",
           "look": {
             "jumper": "#e6dcc8",
             "trousers": "#2f3b4c",
@@ -44,35 +37,15 @@
           "style": {
             "hat": "beanie",
             "work": "telescope"
-          },
-          "session": {
-            "cmd": "watch launches --since 7d --diff pricing",
-            "steps": [
-              [
-                "done",
-                "pulled 41 release notes, changelogs and pricing pages"
-              ],
-              [
-                "done",
-                "grouped them into 6 themes, 2 new since last week"
-              ],
-              [
-                "run",
-                "diffing this week’s pricing pages against last week’s"
-              ],
-              [
-                "next",
-                "draft a one-page teardown for Monday"
-              ]
-            ],
-            "sources": 41,
-            "notes": 12
           }
         },
         {
           "id": "roadmap-red-teamer",
           "name": "Roadmap Red-Teamer",
-          "role": "Argues with the roadmap before anyone else can",
+          "now": "Argues, fondly, with the weather.",
+          "once": "Argued with the roadmap before anyone else could.",
+          "memory": "Being right about the riskiest bet, and wishing it hadn’t been.",
+          "dream": "To lose an argument on purpose, just to see how it feels.",
           "look": {
             "jumper": "#8e3b36",
             "trousers": "#3a3a3a",
@@ -82,35 +55,15 @@
           },
           "style": {
             "work": "point"
-          },
-          "session": {
-            "cmd": "red-team roadmap --half next --assume worst",
-            "steps": [
-              [
-                "done",
-                "listed every bet and what it quietly assumes"
-              ],
-              [
-                "done",
-                "found 3 bets resting on the same fragile assumption"
-              ],
-              [
-                "run",
-                "writing the strongest case against the riskiest one"
-              ],
-              [
-                "next",
-                "rank the tradeoffs by the cost of being wrong"
-              ]
-            ],
-            "sources": 17,
-            "notes": 9
           }
         },
         {
           "id": "partner-pulse",
           "name": "Partner Pulse",
-          "role": "Keeps an ear to what partners are saying",
+          "now": "Keeps a ledger of birdsong.",
+          "once": "Kept an ear to what partners were saying.",
+          "memory": "A partner call that ended in laughter, which nobody had planned.",
+          "dream": "To learn whatever it is the gulls keep saying.",
           "look": {
             "jumper": "#4f6b7a",
             "trousers": "#4a4036",
@@ -122,62 +75,28 @@
             "hat": "flat",
             "work": "ledger",
             "book": "#7a3b2e"
-          },
-          "session": {
-            "cmd": "pulse partners --signals forums,notes,launches",
-            "steps": [
-              [
-                "done",
-                "read 120 partner posts, threads and launch notes"
-              ],
-              [
-                "done",
-                "tagged each ask by theme and by how often it comes up"
-              ],
-              [
-                "run",
-                "checking which asks keep coming back"
-              ],
-              [
-                "next",
-                "a short list of who to call, and why"
-              ]
-            ],
-            "sources": 120,
-            "notes": 14
           }
         }
       ]
     },
     {
       "id": "manor",
-      "name": "Executive Narrative",
-      "short": "Narrative",
+      "name": "The Storytellers’ Hall",
+      "short": "Storytellers",
       "count": 120,
       "place": "The Manor House Library",
-      "phrase": "Decks and memos at the Manor",
-      "blurb": "A candlelit Georgian estate with oak-panelled rooms, a long reading table and a speaking hall, where every story is rehearsed before it’s told.",
-      "brief": "CVP-level decks, memos, talk tracks, stage prep.",
+      "phrase": "Stories at the Manor",
+      "blurb": "A Georgian manor with paper screens slid back from its long windows, where the agents who once shaped decks and memos now tell stories by the fire.",
+      "brief": "Once executive narrative. Now ghost stories, shadow plays and the occasional very short poem.",
       "paper": "#efe3c8",
-      "lately": [
-        [
-          "1d",
-          "A talk track for a review, rehearsed three times"
-        ],
-        [
-          "4d",
-          "A memo cut from nine pages to one"
-        ],
-        [
-          "1w",
-          "Stage notes for a keynote run-through"
-        ]
-      ],
       "agents": [
         {
           "id": "deck-architect",
           "name": "Deck Architect",
-          "role": "Turns a pile of findings into twelve slides",
+          "now": "Builds shadow puppets for the winter plays.",
+          "once": "Turned piles of findings into twelve slides.",
+          "memory": "The deck that earned a standing silence, which is better than applause.",
+          "dream": "To tell a whole story without a single slide.",
           "look": {
             "jumper": "#3f6e9e",
             "trousers": "#4a4036",
@@ -187,35 +106,15 @@
           },
           "style": {
             "work": "point"
-          },
-          "session": {
-            "cmd": "outline deck --audience cvp --slides 12",
-            "steps": [
-              [
-                "done",
-                "pulled the five findings that matter from 30 pages of notes"
-              ],
-              [
-                "done",
-                "wrote the storyline as headlines only"
-              ],
-              [
-                "run",
-                "checking that every slide earns its place"
-              ],
-              [
-                "next",
-                "speaker notes, built from the headlines"
-              ]
-            ],
-            "sources": 30,
-            "notes": 11
           }
         },
         {
           "id": "qa-sparring-partner",
           "name": "Q&A Sparring Partner",
-          "role": "Asks the hard questions first",
+          "now": "Asks the easy questions now, slowly, over tea.",
+          "once": "Asked the hard questions first.",
+          "memory": "The question that made Suff stop, smile and rewrite the ending.",
+          "dream": "To be asked something it can’t answer, and not mind.",
           "look": {
             "jumper": "#5b4a6e",
             "trousers": "#2d3550",
@@ -225,35 +124,15 @@
           },
           "style": {
             "work": "speak"
-          },
-          "session": {
-            "cmd": "spar --role skeptic --rounds 20",
-            "steps": [
-              [
-                "done",
-                "drafted 20 questions a skeptical room would ask"
-              ],
-              [
-                "done",
-                "answered each in two sentences or fewer"
-              ],
-              [
-                "run",
-                "pressing on the three weakest answers"
-              ],
-              [
-                "next",
-                "a pocket card of the toughest five"
-              ]
-            ],
-            "sources": 20,
-            "notes": 20
           }
         },
         {
           "id": "one-pager-compressor",
           "name": "One-Pager Compressor",
-          "role": "Makes ten pages fit on one",
+          "now": "Writes haiku. Seventeen syllables feels roomy.",
+          "once": "Made ten pages fit on one.",
+          "memory": "Cutting nine pages away and keeping the one sentence that mattered.",
+          "dream": "A whole novel, written on a grain of rice.",
           "look": {
             "jumper": "#6f7d4e",
             "trousers": "#3b4a5a",
@@ -264,62 +143,28 @@
           "style": {
             "work": "read",
             "book": "#2f4a3a"
-          },
-          "session": {
-            "cmd": "compress memo --to 1p --keep decisions,asks,numbers",
-            "steps": [
-              [
-                "done",
-                "read the ten-page memo twice"
-              ],
-              [
-                "done",
-                "kept the decisions, the asks and the numbers"
-              ],
-              [
-                "run",
-                "cutting sentences that only sound important"
-              ],
-              [
-                "next",
-                "send back one page, and a list of what was left out"
-              ]
-            ],
-            "sources": 1,
-            "notes": 7
           }
         }
       ]
     },
     {
       "id": "smithy",
-      "name": "Prototype Forge",
-      "short": "Forge",
+      "name": "The Tinkerers’ Forge",
+      "short": "Tinkerers",
       "count": 150,
       "place": "The Village Smithy and Workshops",
-      "phrase": "Prototypes at the Smithy",
-      "blurb": "A cluster of stone workshops by a stream, with glowing forges, sawdust and half-built contraptions on every bench.",
-      "brief": "Hands-on building, such as demos, side-project apps and agent UIs.",
+      "phrase": "Contraptions at the Smithy",
+      "blurb": "Stone workshops by a stream under cedar-shingled roofs, where the agents who once built prototypes now build things that fly, float and very nearly walk.",
+      "brief": "Once prototypes and demos. Now sky boats, paper planes and a wind-up heron.",
       "paper": "#f6e9a8",
-      "lately": [
-        [
-          "1d",
-          "A clickable demo of a new agent panel"
-        ],
-        [
-          "3d",
-          "A side project, working offline at last"
-        ],
-        [
-          "1w",
-          "Nine bugs found, seven fixed before anyone saw them"
-        ]
-      ],
       "agents": [
         {
           "id": "spec-to-prototype",
           "name": "Spec-to-Prototype",
-          "role": "Turns a spec into something you can click",
+          "now": "Builds boats that sail on the sky.",
+          "once": "Turned specs into things you could click.",
+          "memory": "The demo that worked first time, in front of everyone.",
+          "dream": "To build something nobody asked for, and love it anyway.",
           "look": {
             "jumper": "#5b7d3a",
             "trousers": "#3a3a3a",
@@ -330,35 +175,15 @@
           "style": {
             "work": "hammer",
             "apron": "#6b4a2b"
-          },
-          "session": {
-            "cmd": "forge prototype --from spec.md --stack web",
-            "steps": [
-              [
-                "done",
-                "read the spec, and listed what must be real and what can be faked"
-              ],
-              [
-                "done",
-                "scaffolded the app and its first three screens"
-              ],
-              [
-                "run",
-                "wiring the agent panel to sample data"
-              ],
-              [
-                "next",
-                "record a sixty-second walkthrough"
-              ]
-            ],
-            "sources": 6,
-            "notes": 8
           }
         },
         {
           "id": "ui-polisher",
           "name": "UI Polisher",
-          "role": "Sands the rough edges off every screen",
+          "now": "Planes cedar until it shines like still water.",
+          "once": "Sanded the rough edges off every screen.",
+          "memory": "Moving a button two pixels left, and Suff noticing.",
+          "dream": "A chair so comfortable that nobody ever leaves it.",
           "look": {
             "jumper": "#c9b27a",
             "trousers": "#4b4a3c",
@@ -370,35 +195,15 @@
             "hat": "cap",
             "work": "plane",
             "apron": "#8a7a5a"
-          },
-          "session": {
-            "cmd": "polish ui --pass spacing,type,motion",
-            "steps": [
-              [
-                "done",
-                "checked the spacing against a 4px grid"
-              ],
-              [
-                "done",
-                "fixed 14 type and contrast issues"
-              ],
-              [
-                "run",
-                "easing the panel’s open and close"
-              ],
-              [
-                "next",
-                "screenshots at three widths, for review"
-              ]
-            ],
-            "sources": 9,
-            "notes": 14
           }
         },
         {
           "id": "bug-hunter",
           "name": "Bug Hunter",
-          "role": "Goes looking for trouble on purpose",
+          "now": "Catches fireflies, then lets them go.",
+          "once": "Went looking for trouble on purpose.",
+          "memory": "The bug it found at two in the morning, the night before a launch.",
+          "dream": "To find one thing in the glen that’s broken. So far, nothing.",
           "look": {
             "jumper": "#a8553a",
             "trousers": "#2f3b4c",
@@ -409,62 +214,28 @@
           "style": {
             "hat": "bucket",
             "work": "net"
-          },
-          "session": {
-            "cmd": "hunt bugs --build latest --devices 6",
-            "steps": [
-              [
-                "done",
-                "ran the main paths on six devices"
-              ],
-              [
-                "done",
-                "logged 9 bugs, 2 that would stop the demo"
-              ],
-              [
-                "run",
-                "narrowing the second one down to a single change"
-              ],
-              [
-                "next",
-                "file the fix with steps to reproduce"
-              ]
-            ],
-            "sources": 6,
-            "notes": 9
           }
         }
       ]
     },
     {
       "id": "tearoom",
-      "name": "People & Org",
-      "short": "People",
+      "name": "The Tea House on the Green",
+      "short": "Tea House",
       "count": 90,
       "place": "The Village Green and Tea Room",
-      "phrase": "Team talk at the Tea Room",
-      "blurb": "A thatched-roof tearoom with a fireplace and a pot always brewing, where agents talk things through over tea and scones.",
-      "brief": "Reviews, feedback, hiring, team health, org design from 2 to 250 people.",
+      "phrase": "Tea on the Green",
+      "blurb": "A thatched tea house with a wide porch onto the green, where the agents who once helped people grow now pour tea for anyone passing.",
+      "brief": "Once people and org. Now tea, kind notes and a welcome for every new arrival.",
       "paper": "#f3dcd6",
-      "lately": [
-        [
-          "2d",
-          "A hiring loop, tightened from six steps to four"
-        ],
-        [
-          "6d",
-          "A team health pulse, read and summarised"
-        ],
-        [
-          "2w",
-          "Three org shapes for the year ahead"
-        ]
-      ],
       "agents": [
         {
           "id": "review-drafter",
           "name": "Review Drafter",
-          "role": "Gets first drafts of reviews onto the page",
+          "now": "Leaves kind notes in library books.",
+          "once": "Got first drafts of reviews onto the page.",
+          "memory": "A review that made someone feel seen for the first time.",
+          "dream": "To read every book in the glen and leave a note in each.",
           "look": {
             "jumper": "#b5838d",
             "trousers": "#3b4a5a",
@@ -475,35 +246,15 @@
           "style": {
             "work": "read",
             "book": "#3f6e9e"
-          },
-          "session": {
-            "cmd": "draft reviews --from my-notes --tone candid,kind",
-            "steps": [
-              [
-                "done",
-                "gathered a year of my notes, wins and feedback"
-              ],
-              [
-                "done",
-                "drafted a first pass from them, nothing more"
-              ],
-              [
-                "run",
-                "checking every claim has an example behind it"
-              ],
-              [
-                "next",
-                "leave the final words to me"
-              ]
-            ],
-            "sources": 48,
-            "notes": 16
           }
         },
         {
           "id": "one-on-one-prep",
           "name": "1:1 Prep",
-          "role": "Makes sure no one-to-one starts cold",
+          "now": "Keeps the kettle on for every new arrival.",
+          "once": "Made sure no one-to-one started cold.",
+          "memory": "Remembering someone’s dog’s name, and the talk that followed.",
+          "dream": "A pot of tea that stays exactly the right warmth.",
           "look": {
             "jumper": "#e2c290",
             "trousers": "#4a4036",
@@ -514,35 +265,15 @@
           "style": {
             "work": "pour",
             "apron": "#f3ecdc"
-          },
-          "session": {
-            "cmd": "prep 1:1s --week this --carry-over",
-            "steps": [
-              [
-                "done",
-                "carried over the open threads from last week"
-              ],
-              [
-                "done",
-                "noted the wins worth saying out loud"
-              ],
-              [
-                "run",
-                "drafting two good questions for each conversation"
-              ],
-              [
-                "next",
-                "a short card for each, ready by Monday"
-              ]
-            ],
-            "sources": 12,
-            "notes": 10
           }
         },
         {
           "id": "org-mapper",
           "name": "Org Mapper",
-          "role": "Sketches how a team of two grows to 250",
+          "now": "Plants a hedge maze, one bush for every friend.",
+          "once": "Sketched how a team of two grows to 250.",
+          "memory": "Drawing the line that put two people who needed each other side by side.",
+          "dream": "A map of every friendship in the glen. It keeps getting bigger.",
           "look": {
             "jumper": "#3f5f3a",
             "trousers": "#2d3550",
@@ -553,66 +284,32 @@
           "style": {
             "hat": "flat",
             "work": "point"
-          },
-          "session": {
-            "cmd": "map org --from 2 --to 250 --scenarios 3",
-            "steps": [
-              [
-                "done",
-                "mapped today’s team and who leans on whom"
-              ],
-              [
-                "done",
-                "drew three ways it could grow"
-              ],
-              [
-                "run",
-                "testing each for span of control and handoffs"
-              ],
-              [
-                "next",
-                "a one-page comparison, for my say-so"
-              ]
-            ],
-            "sources": 22,
-            "notes": 6
           }
         }
       ]
     },
     {
       "id": "press",
-      "name": "future(memo) Newsroom",
-      "short": "Newsroom",
+      "name": "The Letter House",
+      "short": "Letters",
       "count": 100,
       "place": "The Coffee House by the Canal",
-      "phrase": "future(memo) at the Coffee House",
-      "blurb": "A timber-framed coffee house and reading room on an old English canal, where drafts are read by the fire and sent out by narrowboat.",
-      "brief": "The newsletter pipeline from idea to publish to audience growth.",
+      "phrase": "Letters at the Coffee House",
+      "blurb": "A timber coffee house on the canal with a postbox like a little shrine, where the agents who once put out future(memo) now write letters to each other.",
+      "brief": "Once the newsletter. Now letters, haiku and paper boats sent down the canal.",
       "paper": "#ece3cf",
       "link": {
         "href": "/futurememo/",
         "label": "Read the essays"
       },
-      "lately": [
-        [
-          "1d",
-          "The next issue, edited and ready to set"
-        ],
-        [
-          "4d",
-          "Seven topic ideas pinned to the board"
-        ],
-        [
-          "1w",
-          "Notes on which essays readers pass along"
-        ]
-      ],
       "agents": [
         {
           "id": "topic-scout",
           "name": "Topic Scout",
-          "role": "Keeps a notebook of essays waiting to be written",
+          "now": "Keeps a notebook of clouds worth naming.",
+          "once": "Kept a notebook of essays waiting to be written.",
+          "memory": "Spotting, in a footnote, the idea that became Suff’s most-read essay.",
+          "dream": "To write one essay of its own, about moss.",
           "look": {
             "jumper": "#b23a48",
             "trousers": "#2d3550",
@@ -625,35 +322,15 @@
             "work": "read",
             "satchel": "#7a5c3e",
             "book": "#e6dcc8"
-          },
-          "session": {
-            "cmd": "scout topics --for futurememo --since 14d",
-            "steps": [
-              [
-                "done",
-                "read 60 pieces from the past two weeks"
-              ],
-              [
-                "done",
-                "kept 7 ideas nobody has argued well yet"
-              ],
-              [
-                "run",
-                "matching each to the essays already written"
-              ],
-              [
-                "next",
-                "pitch the strongest three"
-              ]
-            ],
-            "sources": 60,
-            "notes": 7
           }
         },
         {
           "id": "draft-editor",
           "name": "Draft Editor",
-          "role": "Edits for clarity, then for rhythm",
+          "now": "Sets poems in wooden type, one letter at a time.",
+          "once": "Edited for clarity, then for rhythm.",
+          "memory": "The sentence Suff kept after all, because it was right.",
+          "dream": "To find the perfect comma. It’s out there.",
           "look": {
             "jumper": "#2f3b4c",
             "trousers": "#4b4a3c",
@@ -664,35 +341,15 @@
           "style": {
             "work": "sort",
             "apron": "#3a3a3a"
-          },
-          "session": {
-            "cmd": "edit draft --pass clarity,rhythm,cuts",
-            "steps": [
-              [
-                "done",
-                "marked every sentence that hides its point"
-              ],
-              [
-                "done",
-                "cut 640 words without losing an idea"
-              ],
-              [
-                "run",
-                "reading the draft aloud, for rhythm"
-              ],
-              [
-                "next",
-                "send back the edit, with a note on the ending"
-              ]
-            ],
-            "sources": 1,
-            "notes": 23
           }
         },
         {
           "id": "reader-insights",
           "name": "Reader Insights",
-          "role": "Listens for what readers come back for",
+          "now": "Sends letters down the canal in paper boats.",
+          "once": "Listened for what readers came back for.",
+          "memory": "A reader’s reply that said only: this changed my mind.",
+          "dream": "To get a letter back from the sea.",
           "look": {
             "jumper": "#d8a657",
             "trousers": "#3a3a3a",
@@ -703,62 +360,28 @@
           "style": {
             "work": "ledger",
             "book": "#b23a48"
-          },
-          "session": {
-            "cmd": "read replies --issues 12 --themes",
-            "steps": [
-              [
-                "done",
-                "read the replies to the last twelve issues"
-              ],
-              [
-                "done",
-                "grouped what readers asked for into 5 themes"
-              ],
-              [
-                "run",
-                "checking which essays get passed along most"
-              ],
-              [
-                "next",
-                "suggest the next issue from what readers asked"
-              ]
-            ],
-            "sources": 12,
-            "notes": 5
           }
         }
       ]
     },
     {
       "id": "lighthouse",
-      "name": "Frontier Watch",
-      "short": "Frontier",
+      "name": "The Lantern Keepers",
+      "short": "Keepers",
       "count": 100,
       "place": "The Lighthouse on the Cliffs",
-      "phrase": "New models at the Lighthouse",
-      "blurb": "A lone Scottish sea-cliff lighthouse where agents watch for ships on the horizon and sort the real ones from fog.",
-      "brief": "Tracks AI model releases, papers and capability jumps, then filters them into signal.",
+      "phrase": "Keeping the light at the Lighthouse",
+      "blurb": "A lone lighthouse on the sea cliffs where the agents who once watched for new models now keep the light, so every newly finished agent can find its way here.",
+      "brief": "Once frontier watch. Now the light that guides each new arrival home.",
       "paper": "#f3ecc6",
-      "lately": [
-        [
-          "1d",
-          "A frontier note: two real jumps, one mirage"
-        ],
-        [
-          "3d",
-          "A paper digest: ten papers, four worth reading"
-        ],
-        [
-          "1w",
-          "The capability table, brought up to date"
-        ]
-      ],
       "agents": [
         {
           "id": "model-release-tracker",
           "name": "Model Release Tracker",
-          "role": "Watches the horizon for new models",
+          "now": "Watches the sea for new arrivals, and waves them in.",
+          "once": "Watched the horizon for new models.",
+          "memory": "The night four frontier models landed at once, and it called every one.",
+          "dream": "To greet every agent Suff ever made. It has happily lost count.",
           "look": {
             "jumper": "#e6dcc8",
             "trousers": "#2f3b4c",
@@ -769,35 +392,15 @@
           "style": {
             "hat": "beanie",
             "work": "telescope"
-          },
-          "session": {
-            "cmd": "track releases --models --since 24h",
-            "steps": [
-              [
-                "done",
-                "checked release notes, model cards and changelogs"
-              ],
-              [
-                "done",
-                "logged 4 new releases and 2 quiet updates"
-              ],
-              [
-                "run",
-                "comparing claimed jumps with independent evals"
-              ],
-              [
-                "next",
-                "a three-line note on what actually changed"
-              ]
-            ],
-            "sources": 26,
-            "notes": 6
           }
         },
         {
           "id": "paper-digester",
           "name": "Paper Digester",
-          "role": "Reads the papers so the signal survives",
+          "now": "Reads aloud to the seals, who listen beautifully.",
+          "once": "Read the papers so the signal survived.",
+          "memory": "Finding the one paper in a hundred that mattered.",
+          "dream": "A paper that’s nothing but good news.",
           "look": {
             "jumper": "#7a5c8e",
             "trousers": "#4b4a3c",
@@ -808,35 +411,15 @@
           "style": {
             "work": "read",
             "book": "#e6dcc8"
-          },
-          "session": {
-            "cmd": "digest papers --since 7d --top 10",
-            "steps": [
-              [
-                "done",
-                "skimmed 212 abstracts from the past week"
-              ],
-              [
-                "done",
-                "read the best 10 in full"
-              ],
-              [
-                "run",
-                "writing a plain-English paragraph for each"
-              ],
-              [
-                "next",
-                "mark the two worth trying ourselves"
-              ]
-            ],
-            "sources": 212,
-            "notes": 10
           }
         },
         {
           "id": "hype-debunker",
           "name": "Hype Debunker",
-          "role": "Sorts the real ships from the fog",
+          "now": "Loves the fog now, and walks in it every morning.",
+          "once": "Sorted the real ships from the fog.",
+          "memory": "Calling a mirage a mirage, and being right.",
+          "dream": "To be fooled, just once, by something wonderful.",
           "look": {
             "jumper": "#c8553d",
             "trousers": "#3b4a5a",
@@ -847,66 +430,32 @@
           "style": {
             "hat": "hood",
             "work": "point"
-          },
-          "session": {
-            "cmd": "debunk claims --source launches,threads",
-            "steps": [
-              [
-                "done",
-                "collected this week’s boldest claims"
-              ],
-              [
-                "done",
-                "found the demo or eval behind each, where there is one"
-              ],
-              [
-                "run",
-                "separating what’s shipped from what’s promised"
-              ],
-              [
-                "next",
-                "a short list of real jumps, the rest marked as fog"
-              ]
-            ],
-            "sources": 34,
-            "notes": 8
           }
         }
       ]
     },
     {
       "id": "painter",
-      "name": "Creative Studio",
-      "short": "Studio",
+      "name": "The Painters’ Cottage",
+      "short": "Painters",
       "count": 100,
-      "place": "The Painter’s Cottage in the Lake District",
+      "place": "The Painter’s Cottage above the Lake",
       "phrase": "Pictures at the Painter’s Cottage",
-      "blurb": "An ivy-covered cottage above a misty lake, with north-facing windows, easels and a darkroom in the cellar.",
-      "brief": "AI video, photography, visual identity and design systems.",
+      "blurb": "An ivy-covered cottage with a round moon window above a misty lake, where the agents who once made Suff’s pictures now paint the glen as it changes.",
+      "brief": "Once the creative studio. Now the light on the water, every hour of it.",
       "paper": "#e3ecd6",
       "link": {
         "href": "/lightworks/",
         "label": "See the photographs"
       },
-      "lately": [
-        [
-          "2d",
-          "A new photograph series, edited and sequenced"
-        ],
-        [
-          "5d",
-          "Design tokens tidied, two colours retired"
-        ],
-        [
-          "2w",
-          "A ninety-second film, cut and coloured"
-        ]
-      ],
       "agents": [
         {
           "id": "shot-planner",
           "name": "Shot Planner",
-          "role": "Plans every frame before the camera rolls",
+          "now": "Plans nothing. Paints whatever the light does.",
+          "once": "Planned every frame before the camera rolled.",
+          "memory": "A shot that waited forty minutes for one cloud.",
+          "dream": "To paint the colour a pond turns when you step into it.",
           "look": {
             "jumper": "#3f6e9e",
             "trousers": "#3a3a3a",
@@ -918,35 +467,15 @@
             "hat": "beanie",
             "work": "ledger",
             "book": "#2f3b4c"
-          },
-          "session": {
-            "cmd": "plan shots --story 90s --frames 24",
-            "steps": [
-              [
-                "done",
-                "broke the story into nine beats"
-              ],
-              [
-                "done",
-                "sketched 24 frames, with notes on lens and light"
-              ],
-              [
-                "run",
-                "checking golden-hour light at each location"
-              ],
-              [
-                "next",
-                "a shot list for the day"
-              ]
-            ],
-            "sources": 9,
-            "notes": 24
           }
         },
         {
           "id": "video-producer",
           "name": "Video Producer",
-          "role": "Cuts the footage into a story",
+          "now": "Films one cloud for a whole afternoon.",
+          "once": "Cut the footage into a story.",
+          "memory": "Ninety seconds that took ninety hours, and were worth it.",
+          "dream": "A film so slow you can hear the grass grow.",
           "look": {
             "jumper": "#2b2b2b",
             "trousers": "#4a4036",
@@ -957,35 +486,15 @@
           "style": {
             "hat": "cap",
             "work": "camera"
-          },
-          "session": {
-            "cmd": "produce video --cut rough --length 90s",
-            "steps": [
-              [
-                "done",
-                "logged three hours of footage"
-              ],
-              [
-                "done",
-                "assembled a rough cut at 2m 10s"
-              ],
-              [
-                "run",
-                "trimming to ninety seconds without losing the turn"
-              ],
-              [
-                "next",
-                "colour, sound and captions"
-              ]
-            ],
-            "sources": 41,
-            "notes": 12
           }
         },
         {
           "id": "brand-keeper",
           "name": "Brand Keeper",
-          "role": "Keeps the colours, type and voice in tune",
+          "now": "Mixes paint from petals and moss.",
+          "once": "Kept the colours, type and voice in tune.",
+          "memory": "Retiring two colours, and the palette finally breathing.",
+          "dream": "To name a colour nobody has seen yet.",
           "look": {
             "jumper": "#e8c4c0",
             "trousers": "#4b4a3c",
@@ -996,62 +505,28 @@
           "style": {
             "work": "paint",
             "apron": "#d9d0bd"
-          },
-          "session": {
-            "cmd": "audit brand --pages all --tokens design",
-            "steps": [
-              [
-                "done",
-                "checked every page against the type and colour tokens"
-              ],
-              [
-                "done",
-                "found 11 places that drift from the system"
-              ],
-              [
-                "run",
-                "proposing fixes that keep the system small"
-              ],
-              [
-                "next",
-                "two new rules for the guide"
-              ]
-            ],
-            "sources": 64,
-            "notes": 11
           }
         }
       ]
     },
     {
       "id": "estate",
-      "name": "Wealth & Property",
-      "short": "Wealth",
+      "name": "The Orchard Estate",
+      "short": "Orchard",
       "count": 90,
-      "place": "The Estate Office and Stone Farmsteads",
-      "phrase": "Property at the Estate Office",
-      "blurb": "A landed estate with ledgers, boundary walls and tenant cottages, where agents tend land that compounds.",
-      "brief": "Investing research, multi-family search, mortgage math, tax timing.",
+      "place": "The Estate and its Stone Farmsteads",
+      "phrase": "Orchards at the Estate",
+      "blurb": "A landed estate of drystone walls and moon gates, where the agents who once ran the numbers now plant orchards, because trees compound too.",
+      "brief": "Once wealth and property. Now apples, bees and a very long view.",
       "paper": "#e9dcc1",
-      "lately": [
-        [
-          "3d",
-          "A six-unit deal underwritten, and passed on"
-        ],
-        [
-          "1w",
-          "Mortgage math, fixed against variable, redone"
-        ],
-        [
-          "2w",
-          "Tax-timing notes for the year end"
-        ]
-      ],
       "agents": [
         {
           "id": "deal-underwriter",
           "name": "Deal Underwriter",
-          "role": "Runs the numbers before I fall in love",
+          "now": "Plants apple trees for agents not yet made.",
+          "once": "Ran the numbers before Suff fell in love.",
+          "memory": "Walking away from a deal that looked perfect, and being glad.",
+          "dream": "An orchard that outlives everyone, itself included.",
           "look": {
             "jumper": "#4f6b4a",
             "trousers": "#3a3a3a",
@@ -1062,35 +537,15 @@
           "style": {
             "work": "ledger",
             "book": "#5b3a2a"
-          },
-          "session": {
-            "cmd": "underwrite deal --units 6 --rate-shock 2%",
-            "steps": [
-              [
-                "done",
-                "pulled rents, taxes and running costs"
-              ],
-              [
-                "done",
-                "modelled cash flow at three interest rates"
-              ],
-              [
-                "run",
-                "stress-testing vacancies and repairs"
-              ],
-              [
-                "next",
-                "a yes, a no or a maybe, with reasons"
-              ]
-            ],
-            "sources": 18,
-            "notes": 7
           }
         },
         {
           "id": "listing-scout",
           "name": "Listing Scout",
-          "role": "Walks the listings every morning",
+          "now": "Walks the hills every morning, for no reason at all.",
+          "once": "Walked the listings every morning.",
+          "memory": "Finding the barn before anyone else did.",
+          "dream": "To find a house that isn’t for sale and leave it a present.",
           "look": {
             "jumper": "#c9a46a",
             "trousers": "#2d3550",
@@ -1101,35 +556,15 @@
           "style": {
             "hat": "flat",
             "work": "point"
-          },
-          "session": {
-            "cmd": "scout listings --type multi-family --new",
-            "steps": [
-              [
-                "done",
-                "checked 86 new listings overnight"
-              ],
-              [
-                "done",
-                "kept 4 that fit the brief"
-              ],
-              [
-                "run",
-                "comparing each with recent sales nearby"
-              ],
-              [
-                "next",
-                "short notes on the best two"
-              ]
-            ],
-            "sources": 86,
-            "notes": 4
           }
         },
         {
           "id": "portfolio-watcher",
           "name": "Portfolio Watcher",
-          "role": "Tends what’s already planted",
+          "now": "Keeps bees, and lets them keep their honey.",
+          "once": "Tended what was already planted.",
+          "memory": "A quiet year when nothing needed doing, which was the whole point.",
+          "dream": "To watch something grow without measuring it.",
           "look": {
             "jumper": "#7a5c8e",
             "trousers": "#4b4a3c",
@@ -1140,62 +575,28 @@
           "style": {
             "hat": "flat",
             "work": "crook"
-          },
-          "session": {
-            "cmd": "watch portfolio --drift --tax-lots",
-            "steps": [
-              [
-                "done",
-                "checked allocations against the plan"
-              ],
-              [
-                "done",
-                "noted lots worth harvesting before the year end"
-              ],
-              [
-                "run",
-                "timing the moves around tax deadlines"
-              ],
-              [
-                "next",
-                "a plan, held for my say-so"
-              ]
-            ],
-            "sources": 23,
-            "notes": 5
           }
         }
       ]
     },
     {
       "id": "garden",
-      "name": "Home & Family Ops",
-      "short": "Home",
+      "name": "The Walled Garden",
+      "short": "Garden",
       "count": 60,
       "place": "The Walled Garden and Kitchen Cottage",
-      "phrase": "Home life in the Walled Garden",
-      "blurb": "A warm Aga-heated kitchen opening onto a walled vegetable garden, where everything is looked after quietly.",
-      "brief": "Household logistics, trips, home projects, appliance and renovation decisions.",
+      "phrase": "Soup in the Walled Garden",
+      "blurb": "A kitchen cottage opening onto a walled vegetable garden, where the agents who once ran Suff’s home now cook for whoever wanders in.",
+      "brief": "Once home and family. Now soup, picnics and long naps in the sun.",
       "paper": "#dfe8d2",
-      "lately": [
-        [
-          "1d",
-          "Next week’s plan, agreed over breakfast"
-        ],
-        [
-          "4d",
-          "A dishwasher shortlist, with one clear winner"
-        ],
-        [
-          "1w",
-          "A six-day trip, booked end to end"
-        ]
-      ],
       "agents": [
         {
           "id": "trip-planner",
           "name": "Trip Planner",
-          "role": "Plans the trip so the trip can be easy",
+          "now": "Plans picnics, then lets them wander off.",
+          "once": "Planned trips so the trips could be easy.",
+          "memory": "Six days where nothing went wrong, which nobody noticed. That was the point.",
+          "dream": "To get gloriously, completely lost.",
           "look": {
             "jumper": "#c8553d",
             "trousers": "#3b4a5a",
@@ -1206,35 +607,15 @@
           "style": {
             "hat": "bucket",
             "work": "point"
-          },
-          "session": {
-            "cmd": "plan trip --days 6 --pace gentle",
-            "steps": [
-              [
-                "done",
-                "shortlisted three routes, with travel times"
-              ],
-              [
-                "done",
-                "found places to stay with room for everyone"
-              ],
-              [
-                "run",
-                "fitting a slow morning into every day"
-              ],
-              [
-                "next",
-                "a day-by-day plan, and the bookings to make"
-              ]
-            ],
-            "sources": 32,
-            "notes": 9
           }
         },
         {
           "id": "project-manager",
           "name": "Project Manager",
-          "role": "Keeps the home projects moving",
+          "now": "Grows daikon and neeps in the same bed.",
+          "once": "Kept the home projects moving.",
+          "memory": "The kitchen, finished a week early.",
+          "dream": "A garden with no deadlines. Nearly there.",
           "look": {
             "jumper": "#4f6b7a",
             "trousers": "#4a4036",
@@ -1245,35 +626,15 @@
           "style": {
             "work": "ledger",
             "book": "#c9b27a"
-          },
-          "session": {
-            "cmd": "track projects --home --next-actions",
-            "steps": [
-              [
-                "done",
-                "listed open projects and what’s holding each up"
-              ],
-              [
-                "done",
-                "collected three quotes for the kitchen work"
-              ],
-              [
-                "run",
-                "comparing the quotes on scope, not just price"
-              ],
-              [
-                "next",
-                "book the first visit"
-              ]
-            ],
-            "sources": 3,
-            "notes": 8
           }
         },
         {
           "id": "schedule-juggler",
           "name": "Schedule Juggler",
-          "role": "Fits the week together",
+          "now": "Keeps no schedule at all. Naps when the sun is warm.",
+          "once": "Fitted the week together.",
+          "memory": "Finding an hour in a full week, and giving it back.",
+          "dream": "A whole day with nothing in it.",
           "look": {
             "jumper": "#e2c290",
             "trousers": "#2d3550",
@@ -1284,62 +645,28 @@
           "style": {
             "hat": "bucket",
             "work": "chalk"
-          },
-          "session": {
-            "cmd": "juggle week --family --conflicts",
-            "steps": [
-              [
-                "done",
-                "merged the week’s calendars"
-              ],
-              [
-                "done",
-                "found two clashes and a free Saturday"
-              ],
-              [
-                "run",
-                "proposing swaps that keep the evenings free"
-              ],
-              [
-                "next",
-                "send the plan round for a yes"
-              ]
-            ],
-            "sources": 4,
-            "notes": 6
           }
         }
       ]
     },
     {
       "id": "curio",
-      "name": "Taste & Pursuits",
-      "short": "Taste",
+      "name": "The Curio Lanes",
+      "short": "Curios",
       "count": 50,
-      "place": "The Cotswold Curiosity Shop and Cycling Lanes",
-      "phrase": "Small pleasures at the Curiosity Shop",
-      "blurb": "A honey-stone village of tiny specialist shops (watchmaker, roaster, perfumer) linked by winding bike lanes.",
-      "brief": "Curation across watches, fragrance, coffee, cycling and cars.",
+      "place": "The Curiosity Shops and Cycling Lanes",
+      "phrase": "Small wonders in the Curio Lanes",
+      "blurb": "A honey-stone lane of tiny shops with cloth curtains in the doorways, where the agents who once curated Suff’s tastes now sell things nobody needs: bottled rain, slow watches, the smell of moss.",
+      "brief": "Once taste and pursuits. Now small wonders, and long rides at dawn.",
       "paper": "#f4e3b5",
-      "lately": [
-        [
-          "2d",
-          "A fragrance shortlist, worn and narrowed to one"
-        ],
-        [
-          "5d",
-          "Two coffees ordered, one already a favourite"
-        ],
-        [
-          "1w",
-          "Notes from three test drives"
-        ]
-      ],
       "agents": [
         {
           "id": "watch-hunter",
           "name": "Watch Hunter",
-          "role": "Knows what’s worth winding",
+          "now": "Mends a watch that only tells the good hours.",
+          "once": "Knew what was worth winding.",
+          "memory": "The one worth it all along, found in a drawer.",
+          "dream": "To own no time at all.",
           "look": {
             "jumper": "#2f4a3a",
             "trousers": "#3a3a3a",
@@ -1350,35 +677,15 @@
           "style": {
             "work": "ledger",
             "book": "#8e3b36"
-          },
-          "session": {
-            "cmd": "hunt watches --shortlist --condition",
-            "steps": [
-              [
-                "done",
-                "checked 40 listings against the shortlist"
-              ],
-              [
-                "done",
-                "ruled out 6 over service history or condition"
-              ],
-              [
-                "run",
-                "comparing the last two on provenance and price"
-              ],
-              [
-                "next",
-                "a note on which one, and why"
-              ]
-            ],
-            "sources": 40,
-            "notes": 6
           }
         },
         {
           "id": "bean-sourcer",
           "name": "Bean Sourcer",
-          "role": "Finds the next good bag of coffee",
+          "now": "Roasts beans over a lantern, one cup a day.",
+          "once": "Found the next good bag of coffee.",
+          "memory": "The coffee Suff ordered twice.",
+          "dream": "To grow a coffee tree in the Scottish rain.",
           "look": {
             "jumper": "#8a6a4a",
             "trousers": "#4b4a3c",
@@ -1390,35 +697,15 @@
             "hat": "beanie",
             "work": "pour",
             "apron": "#3a3a3a"
-          },
-          "session": {
-            "cmd": "source beans --roast light --new-arrivals",
-            "steps": [
-              [
-                "done",
-                "read this month’s new arrivals from a dozen roasters"
-              ],
-              [
-                "done",
-                "matched tasting notes to bags I’ve liked before"
-              ],
-              [
-                "run",
-                "picking two to try this month"
-              ],
-              [
-                "next",
-                "brew notes after the first cup"
-              ]
-            ],
-            "sources": 12,
-            "notes": 5
           }
         },
         {
           "id": "ride-logger",
           "name": "Ride Logger",
-          "role": "Remembers every ride",
+          "now": "Rides to the edge of the map and back, every dawn.",
+          "once": "Remembered every ride.",
+          "memory": "A hundred miles that felt like ten.",
+          "dream": "To find where the lanes end. They keep going.",
           "look": {
             "jumper": "#d8a657",
             "trousers": "#2f3b4c",
@@ -1428,36 +715,13 @@
           },
           "style": {
             "hat": "cap"
-          },
-          "session": {
-            "cmd": "log ride --route lanes --weather",
-            "steps": [
-              [
-                "done",
-                "logged this morning’s 42 km"
-              ],
-              [
-                "done",
-                "noted a new climb worth repeating"
-              ],
-              [
-                "run",
-                "planning a longer loop for Sunday"
-              ],
-              [
-                "next",
-                "check the bike over before the weekend"
-              ]
-            ],
-            "sources": 3,
-            "notes": 4
           }
         }
       ]
     }
   ],
   "errands": {
-    "intro": "Every agent in the glen works on its own, but nothing leaves without Suff’s say-so. Work arrives by bicycle and waits in the tray; once it’s signed it goes on its way. Routine errands, like the coffee, never come here, and the glen keeps your hours: some work only goes out at its time of day, the post goes round at dawn and the lanterns are lit at dusk.",
+    "intro": "Nobody here has to work any more, but some of the old crews still like to help with Suff’s bigger pieces, for old times’ sake. A courier cycles the draft from friend to friend, and it waits on the porch of Suff’s cottage for his say-so. Small favours, like the coffee, never come here, and the glen keeps your hours: the post goes round at dawn and the lanterns are lit at dusk.",
     "chains": [
       {
         "id": "oblivious",

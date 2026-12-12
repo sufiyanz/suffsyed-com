@@ -197,18 +197,21 @@ unavailable program and asset recovery.
 
 ## agent(fleet): a glen beyond the home page
 
-`/agentfleet/` is a walkable, endless Scottish glen in the clean, grainy painted
-style of the approved concept, where the author's agents go about their work.
-They live in ten houses, one per kind of work, each a place in the British
-countryside: Strategy & Market Intel keeps the Observatory on the Headland, Executive
-Narrative the Manor House Library, Prototype Forge the Village Smithy, People &
-Org the Tea Room on the green, the future(memo) Newsroom the Coffee House by
-the canal, Frontier Watch the Lighthouse, Creative Studio the Painter's Cottage,
-Wealth & Property the Estate Office, Home & Family Ops the Walled Garden and
-Taste & Pursuits the Curiosity Shop. `content/agentfleet.json` holds each house
-(place, brief, how many agents work there, paper colour, what it did lately) and
-the three agents a visitor can meet in it: their look, their working style and
-the session they are running now. It is a page of its own, not an essay
+`/agentfleet/` is **Eternia**, a walkable, endless haven where the agents the
+author has made go on living. He spends 20 to 30 billion tokens a month, and the
+agents and sub-agents that work spawns also end; here they live on, at peace,
+in a land that blends the Scottish countryside with rural Japan, painted in the
+clean, grainy style of the approved concept. Nobody has to work any more: each
+agent keeps a quiet life with a memory of the work it once did and a small, odd
+dream. They live in ten houses, the old crews still together, each a place in the
+land: the Observatory on the Headland, the Manor House Library, the Village
+Smithy, the Tea Room on the green, the Coffee House by the canal, the Lighthouse,
+the Painters' Cottage, the Estate Office, the Walled Garden and the Curiosity
+Shop. `content/agentfleet.json` holds the haven's name and the line that greets a
+visitor (`arrival`), each house (place, brief, how many agents live there, paper
+colour) and the three agents a visitor can meet in it: their look, their way of
+being, and four gentle notes, what they do `now`, what they did `once`, a
+`memory` and a `dream`. It is a page of its own, not an essay
 environment, so it never weighs on the home page or the reader.
 
 - **The land** (`site/agentfleet/land.js`) is a pure function of position, so
@@ -290,8 +293,14 @@ environment, so it never weighs on the home page or the reader.
   reads `--fleet-feather` so the two stay in step. Leave the mask filter's region
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
 - **The stage never names the project.** Its heading is the live place name
-  (`data-fleet-region`), and "agent(fleet)" stays in the tab title, breadcrumbs
-  and footer only; the home doorway says "Suff’s agents" (`doorwayTitle`). In the
+  (`data-fleet-region`), the haven's name ("Eternia") until the world knows where
+  the visitor stands. Place names mix Scots hill-words with Japanese
+  weather-words (`regionName` in `land.js`: "Hoshi Brae", "Gowan Sawa", "Tsuki
+  Burn"). On arrival, the haven's name and its line ("Every agent Suff ever made,
+  living on.") rise softly over the window (`.fleet-arrival`) and drift away once
+  the visitor moves, meets someone or goes in, or after seven seconds.
+  "agent(fleet)" stays in the tab title, breadcrumbs
+  and footer only; the home doorway says "Where Suff’s agents live on" (`doorwayTitle`). In the
   window's bottom-right corner sit its paper tools, in one row: full screen (F;
   the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
   the API is missing, with Escape to leave), zoom (− and +, `aria-disabled` at
@@ -311,19 +320,14 @@ environment, so it never weighs on the home page or the reader.
   to another, so the page's margin stays quiet and the eye stays on the glen.
   `travel()` lands the visitor a few steps from a house's first agent (a house far
   away is not loaded yet) before walking up.
-- **The card** (`openCard` in `world.js`): meeting an agent opens a note in its
-  house's paper colour with the house, the place, who they are and the research
-  session they are running, set out like a terminal's but on light note paper: the
-  `$` command, steps ticked off, the one under way typing itself out at 28
-  characters a second behind a block cursor (screen readers get the whole line
-  once), the rest pencilled in, and a tally of sources and notes. While the card is
-  open a step finishes every four to six seconds of wall-clock time, a source or
-  note may turn up, and the last leaves the agent "ready for review · waiting for
-  my say-so"; progress is kept per agent, so coming back finds them where they
-  were. Under it are the house's other two agents, what it did lately and its
-  `link`, if it has one; the card's foot fades into the paper while there is more
-  below. Reduced motion shows the session as it stands, with no typing or
-  blinking. Up to three agents share a yard, so a name tag that would cover a
+- **The card** (`openCard` in `world.js`): meeting an agent opens a small slip in
+  its house's paper colour (about 320px wide): the house and how many live there,
+  the agent's name, what they do now in italic, and three notes under a dashed
+  rule, "Once", "Remembers" and "Dreams of", which arrive one after another; then
+  the house's `link`, if it has one. Nothing ticks or types: the glen is where
+  they rest. The card's foot fades into the paper while there is more below.
+  Reduced motion shows the notes at once, with no
+  fading in. Up to three agents share a yard, so a name tag that would cover a
   nearer one's rises clear of it on a longer string. On a phone the card is a
   sheet at the foot of the screen, over the names and hints (hidden while it is
   open, and the window's tools with them, leaving their corner to the meeting's

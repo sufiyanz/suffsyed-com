@@ -149,14 +149,10 @@ const make = (tag, cls, text) => { const n = document.createElement(tag); if (cl
 const quiet = n => { n.setAttribute("aria-hidden", "true"); return n; };
 // A dot to the eye, a pause to the ear.
 const dot = () => [quiet(make("span", null, " · ")), make("span", "sr-only", ", ")];
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
 const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
-const AGO = { h: "hour", d: "day", w: "week" };
-const ago = w => { const m = /^(\d+)([hdw])$/.exec(w); return m ? `${plural(+m[1], AGO[m[2]])} ago` : w; };
-// A session types at a steady clip, then works a while: each step takes four to six seconds, however short.
-const TYPE = 28;
-const due = (s, step) => (step ? Math.max(4 + s.R() * 2, step[1].length / TYPE + 1.2) : 0);
+// The gentle notes on an agent's card, each a quiet label and a line, in the order they're read.
+const NOTES = [["once", "Once"], ["memory", "Remembers"], ["dream", "Dreams of"]];
 
 export class World {
   constructor(root, opts = {}) {
@@ -166,6 +162,7 @@ export class World {
       stage: $("[data-fleet-stage]") ?? root, canvas: $("[data-fleet-canvas]"), window: $("[data-fleet-window]"), region: $("[data-fleet-region]"),
       time: $("[data-fleet-time]"), hint: $("[data-fleet-hint]"), tags: $("[data-fleet-tags]"), card: $("[data-fleet-card]"), status: $("[data-fleet-status]"),
       full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"), tools: $("[data-fleet-tools]"), zoom: $("[data-fleet-zoom-group]"), sound: $("[data-fleet-sound]"),
+      arrival: $("[data-fleet-arrival]"),
     };
     this.zooms = [...root.querySelectorAll("[data-fleet-zoom]")];
     // Every house's agents in one list, each knowing their house and their slot in its yard.
@@ -204,7 +201,8 @@ export class World {
     this.useLook(opts.look);
     this.held = new Set(); this.target = null; this.pointer = null; this.started = false; this.frozen = false; this.shift = false;
     this.tap = null; this.mark = null;
-    this.card = null; this.dismissed = new Set(); this.still = 0; this.sessions = new Map(); this.sv = null; this.stamps = new Map();
+    this.card = null; this.dismissed = new Set(); this.still = 0; this.stamps = new Map();
+    this.arrival = this.el.arrival ? { el: this.el.arrival, t: 0 } : null;
     this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
     this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
     this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
@@ -827,52 +825,27 @@ export class World {
     clearTimeout(this.sayTimer);
     this.sayTimer = setTimeout(() => { s.textContent = text; }, 60);
   }
-  // The card you get when you meet someone: their house, who they are, and the research they're in the middle of.
+  // The card you get when you meet someone: a small slip of their house's paper with who they are, what they do now, and
+  // a few gentle notes on the life they had before and the one they're making here.
   openCard(a) {
     const box = this.el.card, d = a.data, h = d.house;
     if (!box || this.card === a.id) return;
     this.card = a.id;
-    const paper = make("div", "fleet-card__paper"), close = make("button", "fleet-card__close", `Leave ${d.name} to it`);
+    const paper = make("div", "fleet-card__paper fleet-card__paper--agent"), close = make("button", "fleet-card__close", `Leave ${d.name} be`);
     close.type = "button";
     close.addEventListener("click", () => { this.closeCard(true); this.el.canvas.focus({ preventScroll: true }); });
     const house = make("p", "fleet-card__house");
-    house.append(make("span", "fleet-card__house-name", h.name), ...dot(), plural(h.count, "agent"));
-    paper.append(close, house, make("p", "fleet-card__where", h.place), make("h2", "fleet-card__name", d.name), make("p", "fleet-card__role", d.role));
-    // The session: the command they were set, then each step as it goes, and what they've gathered so far.
-    const session = make("div", "fleet-session"), cmd = make("p", "fleet-session__cmd");
-    const steps = make("ol", "fleet-session__steps"), foot = make("p", "fleet-session__foot");
-    session.setAttribute("role", "group");
-    session.setAttribute("aria-label", `${d.name}’s session`);
-    cmd.append(quiet(make("span", "fleet-session__prompt", "$")), d.session?.cmd ?? "");
-    session.append(cmd, steps, foot);
-    paper.append(session);
-    this.sv = { steps, foot, run: null, typed: null, shown: -1 };
-    this.drawSession(d);
-    const mates = (h.agents ?? []).filter(o => o.id !== d.id);
-    if (mates.length) {
-      const list = make("ul", "fleet-card__crew");
-      for (const o of mates) {
-        const li = make("li"), go = make("button", "fleet-card__mate", o.name);
-        go.type = "button";
-        // Someone close by turns to talk straight away, and the keys stay on the card; anyone further off is a short walk.
-        go.addEventListener("click", () => {
-          this.approach(o.id);
-          (this.card === o.id ? box.querySelector(".fleet-card__close") : this.el.canvas)?.focus({ preventScroll: true });
-        });
-        li.append(go, make("span", "fleet-card__doing", this.doing(o)));
-        list.append(li);
-      }
-      paper.append(make("p", "fleet-card__label", "Also here"), list);
-    }
-    if (h.lately?.length) {
-      const log = make("ul", "fleet-card__log");
-      for (const [when, text] of h.lately) {
-        const li = make("li");
-        li.append(quiet(make("span", "fleet-card__when", when)), make("span", "sr-only", `${ago(when)}: `), text);
-        log.append(li);
-      }
-      paper.append(make("p", "fleet-card__label", "Lately"), log);
-    }
+    house.append(make("span", "fleet-card__house-name", h.name), ...dot(), `${h.count.toLocaleString()} live here`);
+    paper.append(close, house, make("h2", "fleet-card__name", d.name), make("p", "fleet-card__now", d.now));
+    const notes = make("dl", "fleet-card__notes");
+    NOTES.forEach(([key, label], i) => {
+      if (!d[key]) return;
+      const row = make("div", "fleet-card__note");
+      row.style.setProperty("--i", i);
+      row.append(make("dt", null, label), make("dd", null, d[key]));
+      notes.append(row);
+    });
+    paper.append(notes);
     if (h.link) { const l = make("a", "fleet-card__link", h.link.label); l.href = h.link.href; paper.append(l); }
     box.replaceChildren(paper);
     box.style.setProperty("--paper", h.paper);
@@ -880,53 +853,7 @@ export class World {
     box.hidden = false;
     paper.addEventListener("scroll", () => this.more(), { passive: true });
     this.more();
-    this.say(`${d.name}, ${lower(d.role)}. ${upper(this.doing(d))}.`);
-  }
-  // Where someone's session has got to: kept per agent, so leaving and coming back finds them where they were.
-  session(d) {
-    let s = this.sessions.get(d.id);
-    if (!s) {
-      const steps = d.session?.steps ?? [], at = steps.findIndex(([k]) => k !== "done");
-      s = { at: at < 0 ? steps.length : at, clock: 0, due: 0, sources: d.session?.sources ?? 0, notes: d.session?.notes ?? 0, R: rng(seedOf(d.id)) };
-      s.due = due(s, steps[s.at]);
-      this.sessions.set(d.id, s);
-    }
-    return s;
-  }
-  // What someone is doing right now, as far as their session has got.
-  doing(o) {
-    const steps = o.session?.steps ?? [], s = this.sessions.get(o.id), at = s ? s.at : steps.findIndex(([k]) => k !== "done");
-    return at >= 0 && at < steps.length ? steps[at][1] : "ready for review";
-  }
-  // Lay the session out as it stands: steps ticked off, the one under way typing itself out, what's next, and the tally.
-  drawSession(d, more = null) {
-    const v = this.sv;
-    if (!v) return;
-    const s = this.session(d), steps = d.session?.steps ?? [], still = this.reduced.matches;
-    const cursor = () => quiet(make("span", "fleet-session__cursor"));
-    v.run = v.typed = null; v.shown = -1;
-    const items = steps.map(([, text], i) => {
-      const k = i < s.at ? 0 : i === s.at ? 1 : 2, li = make("li", ["is-done", "is-run", "is-next"][k]);
-      li.append(quiet(make("span", "fleet-session__mark", ["✓", "›", "·"][k])), make("span", "sr-only", ["Done: ", "Now: ", "Next: "][k]));
-      if (k !== 1) li.append(text);
-      else {
-        // Read whole by a screen reader; typed out, a few letters at a time, for the eye.
-        const n = still ? text.length : Math.min(text.length, Math.floor(s.clock * TYPE));
-        v.run = li; v.typed = quiet(make("span", "fleet-session__typed", text.slice(0, n))); v.shown = n;
-        if (n < text.length) li.classList.add("is-typing");
-        li.append(make("span", "sr-only", text), v.typed, cursor());
-      }
-      return li;
-    });
-    if (s.at >= steps.length) {
-      const li = make("li", "is-wait");
-      li.append(quiet(make("span", "fleet-session__mark", "›")), "ready for review", ...dot(), "waiting for my say-so", cursor());
-      items.push(li);
-    }
-    v.steps.replaceChildren(...items);
-    const tally = (n, word, fresh) => { const t = make("span", "fleet-session__n", plural(n, word)); if (fresh) t.classList.add("is-new"); return t; };
-    v.foot.replaceChildren(tally(s.sources, "source", more?.[0]), ...dot(), tally(s.notes, "note", more?.[1]));
-    this.more();
+    this.say(`${d.name}. ${d.now}`);
   }
   // With more on the card than shows, its foot fades into the paper (fleet.css) until it's read to the end.
   more() {
@@ -953,7 +880,7 @@ export class World {
   }
   closeCard(dismiss = false) {
     if (dismiss && this.card) this.dismissed.add(this.card);
-    this.card = null; this.sv = null; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
+    this.card = null; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
     const box = this.el.card;
     if (box && !box.hidden) { box.hidden = true; box.replaceChildren(); box.classList.remove("is-more"); }
   }
@@ -1238,27 +1165,6 @@ export class World {
     if (this.card === STUDY_CARD) this.drawStudy();
     else if (c && this.card === c.id) this.drawErrand();
   }
-  // While a card is open its session runs on: the step under way types itself out and works a while, then it's ticked
-  // off, a source or a note may turn up, and the next begins. With reduced motion it holds still, shown in full.
-  turnCard(dt) {
-    const a = this.card && this.agent(this.card), v = this.sv;
-    if (!a || !v || this.reduced.matches) return;
-    const d = a.data, steps = d.session?.steps ?? [], s = this.session(d);
-    if (s.at >= steps.length) return;
-    const text = steps[s.at][1];
-    s.clock += dt;
-    const n = Math.min(text.length, Math.floor(s.clock * TYPE));
-    if (n !== v.shown && v.typed) {
-      v.shown = n;
-      v.typed.textContent = text.slice(0, n);
-      if (n === text.length) { v.run.classList.remove("is-typing"); this.more(); }
-    }
-    if (s.clock < s.due) return;
-    const more = [Math.floor(s.R() * 3), s.R() < 0.55 ? 1 : 0];
-    s.at++; s.clock = 0; s.sources += more[0]; s.notes += more[1];
-    s.due = due(s, steps[s.at]);
-    this.drawSession(d, more);
-  }
   // Name tags float over the agents in view; each one is a way to go and say hello. Up to three people share a yard, so
   // a tag that would cover a nearer one's rises clear of it on a longer string, and one with nowhere to go waits its turn.
   tags(dt = 0) {
@@ -1271,7 +1177,7 @@ export class World {
         el = make("button", "fleet-tag", a.data.name);
         el.type = "button"; el.hidden = true; el.lift = 0;
         el.style.setProperty("--paper", a.data.house.paper);
-        el.setAttribute("aria-label", `Go over to ${a.data.name}, who ${lower(a.data.role)}`);
+        el.setAttribute("aria-label", `Go over to ${a.data.name}, who ${lower(a.data.now)}`);
         const id = a.id;
         el.addEventListener("click", () => { this.approach(id); this.el.canvas.focus({ preventScroll: true }); });
         box.append(el);
@@ -1438,7 +1344,6 @@ export class World {
     this.map.listen();
     for (const b of this.zooms) on(b, "click", e => { this.zoomBy(Math.sign(+b.dataset.fleetZoom)); if (!this.map.isOpen) back(e); });
     // Asking for less motion part-way through settles an open session where it stands.
-    on(this.reduced, "change", () => { const a = this.card && this.agent(this.card); if (a) this.drawSession(a.data); });
     // Coming back to the tab, measure again: the window may have changed size while nothing was drawn.
     on(document, "visibilitychange", () => { if (document.visibilityState === "visible" && this.ready) this.layout(); this.wake(); });
     this.ro = new ResizeObserver(() => this.layout());
@@ -1635,7 +1540,6 @@ export class World {
   }
   hud(dt, wall = dt) {
     this.tags(dt);
-    this.turnCard(wall);
     if ((this.hintClock -= dt) <= 0) { this.hintClock = 0.2; this.hint(); }
     if ((this.placeClock -= dt) <= 0) { this.placeClock = 1; this.place(); }
     if ((this.miniClock -= dt) <= 0) { this.miniClock = 0.2; this.map.drawMini(); }
@@ -1671,6 +1575,11 @@ export class World {
     if (this.errands.along && !this.frozen) this.rideOn(dt);
     else this.control(dt);
     this.meet(dt);
+    // The glen's name, over the window as the visitor arrives, lets them be once they set off or have stood a while.
+    if (this.arrival && this.ready && ((this.arrival.t += wall) > 7 || this.held.size || this.target || this.card || this.inside)) {
+      this.arrival.el.classList.add("is-gone");
+      this.arrival = null;
+    }
     this.life.step(this.reduced.matches && !this.started ? 0 : dt, this.t, this.P);
     this.errands.step(this.reduced.matches && !this.started ? 0 : dt, this.t);
     this.follow(dt);
@@ -1985,17 +1894,13 @@ export class World {
     return {
       x: num(P.x), y: num(P.y), z: num(P.z), yaw: num(P.yaw), mode: P.mode, speed: num(P.speed), run: num(P.run),
       target: this.target ? { x: num(this.target.x), z: num(this.target.z), run: !!this.target.run, path: this.target.path?.length ?? null, lost: !!this.target.lost } : null,
-      card: this.card, session: this.sessionState(), hint: this.hintText, region: this.regionName, chunks: this.built.size, queued: this.queue.length,
+      card: this.card, hint: this.hintText, region: this.regionName, chunks: this.built.size, queued: this.queue.length,
       winScale: num(this.winScale), tags: [...this.tagEls.values()].filter(e => !e.hidden).map(e => e.textContent),
       agents: this.life.agents.map(a => [a.id, num(a.near)]), parts: this.merged.counts.reduce((s, n) => s + n, 0),
       dyn: this.dyn.total, glows: r.glows.count, ppu: num(r.ppuNow), scale: num(r.scale), zoom: num(this.zoomTo), full: this.full,
       win: [num(r.win.x), num(r.win.y), num(r.win.w), num(r.win.h)], near: this.near,
       errands: this.errands.state(), along: this.errands.along?.id ?? null, inside: this.inside?.id ?? null,
     };
-  }
-  sessionState() {
-    const a = this.card && this.agent(this.card), s = a && this.sessions.get(a.id);
-    return s ? { at: s.at, of: a.data.session?.steps?.length ?? 0, typed: this.sv?.shown ?? null, sources: s.sources, notes: s.notes } : null;
   }
   // Run the world on a fixed clock, as if someone were holding keys or had clicked somewhere.
   sim(secs, { keys = [], target = null, hold = false, run = false } = {}) {

@@ -737,8 +737,9 @@ export function chunkContent(chunk) {
   return out;
 }
 
-const FIRST = ["Whin", "Gowan", "Rowan", "Birk", "Craw", "Hazel", "Lang", "Bonnie", "Mavis", "Tod", "Linn", "Brock", "Heather", "Bramble", "Lintie"];
-const SECOND = ["Brae", "Burn", "Haugh", "Muir", "Moss", "Knowe", "Glen", "Howe", "Rig", "Shaw", "Dykes", "Lea"];
+// The haven's places are named the way its settlers talk: Scots hill-words and Japanese weather-words, either way round.
+const FIRST = ["Whin", "Hoshi", "Gowan", "Komorebi", "Rowan", "Tsuki", "Birk", "Kaze", "Hazel", "Hotaru", "Bonnie", "Kasumi", "Mavis", "Momiji", "Linn", "Nagi", "Heather", "Yuki", "Bramble", "Sora", "Lintie", "Ame"];
+const SECOND = ["Brae", "Burn", "Haugh", "Muir", "Moss", "Knowe", "Glen", "Howe", "Rig", "Shaw", "Lea", "Hara", "Sawa", "Tani"];
 export function regionName(x, z) {
   const h = hash3(Math.round(x / LANE) + OFF, Math.round(z / LANE) + OFF, 77);
   return `${FIRST[h % FIRST.length]} ${SECOND[(h >>> 8) % SECOND.length]}`;

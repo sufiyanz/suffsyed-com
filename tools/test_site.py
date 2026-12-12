@@ -185,8 +185,8 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(sound["aria-pressed"], "false")
         self.assertEqual(sound.select_one(".sr-only").get_text(), "Sound")
         # world.js reads the houses from the page's JSON island. The page has no roster below the window to scroll away to,
-        # and no row of names in the margin: the small map is the way about. Each agent's session is ticked off in order,
-        # with exactly one step under way.
+        # and no row of names in the margin: the small map is the way about. Each agent carries its gentle notes (what it
+        # does now, what it once did, a memory and a dream) and no running session: the glen is where they rest.
         self.assertEqual(len(ids), 10)
         self.assertFalse(world.select('.fleet-roster, #whos-about, [href="#whos-about"], [data-fleet-visit], .fleet-visit'))
         # The map lives inside the stage (full screen inerts everything else) and lists every house to go to, in order. The
@@ -214,7 +214,10 @@ class JournalTests(unittest.TestCase):
         for house in houses:
             self.assertEqual(len(house["agents"]), 3)
             for agent in house["agents"]:
-                self.assertRegex("".join(kind[0] for kind, _ in agent["session"]["steps"]), r"^d*rn*$")
+                self.assertTrue(all(agent.get(note) for note in ("now", "once", "memory", "dream")), agent["id"])
+                self.assertNotIn("session", agent)
+        # The first moment in the glen names it, then fades as the visitor sets off.
+        self.assertTrue(stage.select_one("[data-fleet-arrival] .fleet-arrival__title").get_text())
         # The real work left about the rooms: at most one piece per house, each saying whose it is and linking to the real
         # thing, filled in from the essays and photographs at build time so every picture and link it shows exists.
         works = json.loads(world.select_one("script[data-fleet-works]").string)

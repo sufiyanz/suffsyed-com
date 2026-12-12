@@ -71,6 +71,28 @@
 .is-flat [data-fleet-flat], noscript .fleet-flat { display: block; }
 .is-flat .fleet-controls { display: none; }
 
+/* The first moment in the glen names it, softly, over the middle of the window, then lets it be once the visitor sets
+   off (world.js adds .is-gone) or has stood a while. Only once it's painted, and never in the flat telling. */
+.fleet-arrival {
+  position: absolute; z-index: 3; top: calc(var(--fleet-top) + (100% - var(--fleet-top) - var(--fleet-foot)) * .3); left: 50%;
+  translate: -50% -50%; width: min(36ch, calc(100% - 48px)); margin: 0; text-align: center; pointer-events: none;
+  color: #fbf8f0; text-shadow: 0 1px 18px #2927208c, 0 0 2px #29272059; visibility: hidden;
+}
+.is-live .fleet-arrival { visibility: visible; }
+/* A breath of shade behind the words, so they read over a bright field as well as a dark wood. */
+.fleet-arrival::before {
+  content: ""; position: absolute; inset: -48px -96px; z-index: -1;
+  background: radial-gradient(closest-side, #2927204d, #29272024 55%, #0000); animation: fleet-arrive 2.4s ease .3s both;
+}
+.is-live .fleet-arrival > * { animation: fleet-arrive 2.4s cubic-bezier(.2, .7, .2, 1) .6s both; }
+.is-live .fleet-arrival > * + * { animation-delay: 1.5s; }
+/* Leaving fades the whole of it, over whatever the lines were doing, and lifts it a touch as if on the air. */
+.is-live .fleet-arrival.is-gone { opacity: 0; translate: -50% -58%; visibility: hidden; transition: opacity 1.6s ease, translate 2s ease, visibility 0s linear 2s; }
+.is-flat .fleet-arrival { display: none; }
+@keyframes fleet-arrive { from { opacity: 0; translate: 0 12px; filter: blur(6px); } }
+.fleet-arrival__title { margin: 0; font: 400 clamp(48px, 6vw, 88px)/1 var(--font-editorial); letter-spacing: -.04em; }
+.fleet-arrival__line { margin: 14px 0 0; font: italic 400 clamp(16px, 1.5vw, 20px)/1.4 var(--font-editorial); text-wrap: balance; }
+
 /* How to get about, with the keys drawn as keys. */
 .fleet-how { margin: 0; font: 400 13px/1.45 var(--font-body); color: var(--site-muted); text-align: right; text-wrap: pretty; }
 .fleet-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 22px; }
@@ -324,8 +346,8 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 .fleet-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: calc(7px + var(--lift, 0px)); background: var(--site-ink); opacity: .4; }
 .fleet-tag:is(:hover, :focus-visible)::before { rotate: 0deg; }
 
-/* The card you get when you meet someone: their house, who they are, and the research they're in the middle of,
-   kept like a session at a terminal but written on a lighter slip pinned to their own paper. */
+/* The card you get when you meet someone: a small slip of their house's paper with who they are, what they do now, and a
+   few gentle notes on the life they had before. Work, couriers and the study use the same box, a little wider. */
 .fleet-card {
   position: absolute; z-index: 5; top: calc(var(--fleet-top) + 32px); right: calc(var(--page-right) + 32px);
   width: min(400px, 36vw); rotate: var(--tilt, -1deg); transform-origin: 70% 0;
@@ -359,42 +381,21 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   margin: 0; font: 400 11px/1.4 var(--font-technical); letter-spacing: .06em; color: var(--site-muted);
 }
 :is(.fleet-card__house-name, .fleet-card__label) { text-transform: uppercase; }
-.fleet-card__where { margin: 6px 0 0; font: 400 17px/1.3 var(--font-editorial); color: var(--site-muted); text-wrap: balance; }
 .fleet-card__name { margin: 16px 0 0; font: 400 36px/1 var(--font-editorial); letter-spacing: -.03em; text-wrap: balance; }
 .fleet-card__role { margin: 8px 0 0; font: 400 15px/1.4 var(--font-body); color: var(--site-muted); text-wrap: pretty; }
 .fleet-card__paper > .fleet-card__label { margin-top: 20px; }
+.fleet-card:has(> .fleet-card__paper--agent) { width: min(320px, 32vw); }
+.fleet-card__paper--agent { padding: 10px 22px 20px; }
+.fleet-card__paper--agent .fleet-card__name { margin-top: 10px; font-size: 28px; }
+.fleet-card__now { margin: 8px 0 0; font: italic 400 17px/1.35 var(--font-editorial); text-wrap: pretty; }
+/* The notes arrive one after another, softly, like something remembered. */
+.fleet-card__notes { display: grid; gap: 10px; margin: 16px 0 0; padding: 14px 0 0; border-top: 1px dashed #2927202e; }
+.fleet-card__note { animation: fleet-note-in .9s cubic-bezier(.2, .7, .2, 1) calc(.25s + var(--i, 0) * .35s) both; }
+.fleet-card__note dt { font: 400 10.5px/1.4 var(--font-technical); letter-spacing: .08em; text-transform: uppercase; color: var(--site-muted); }
+.fleet-card__note dd { margin: 2px 0 0; font: 400 14.5px/1.45 var(--font-body); text-wrap: pretty; }
+@keyframes fleet-note-in { from { opacity: 0; translate: 0 4px; } }
 
-/* The session: the command they were set, each step ticked off as it's done, the one under way typing itself out, what's
-   next waiting in pencil, and a tally of what they've gathered. world.js keeps it running while the card is open. */
-.fleet-session {
-  margin: 20px 0 0; padding: 12px 14px 10px; border-radius: 2px;
-  background: #faf8f1c2; box-shadow: inset 0 0 0 1px #29272017, 0 1px 0 #ffffff6b;
-  font: 400 12.5px/1.6 var(--font-technical); color: var(--site-muted); font-variant-ligatures: none;
-}
-.fleet-session__cmd { margin: 0 0 6px; padding-left: 2ch; text-indent: -2ch; color: var(--site-ink); overflow-wrap: anywhere; }
-.fleet-session__prompt { display: inline-block; width: 2ch; text-indent: 0; color: var(--site-muted); }
-.fleet-session__steps { margin: 0; padding: 0; list-style: none; }
-.fleet-session__steps li { position: relative; padding-left: 2ch; overflow-wrap: anywhere; text-wrap: pretty; }
-.fleet-session__steps li + li { margin-top: 2px; }
-.fleet-session__mark { position: absolute; left: 0; }
-.fleet-session .is-done .fleet-session__mark { color: #3f6a43; }
-.fleet-session :is(.is-run, .is-wait) { color: var(--site-ink); }
-.fleet-session .is-next { opacity: .55; }
-.fleet-session .is-wait { margin-top: 6px; }
-/* A block cursor: steady while it types, blinking while it works. */
-.fleet-session__cursor {
-  display: inline-block; width: .6em; height: 1.1em; margin-left: 2px; vertical-align: -.2em;
-  background: currentColor; opacity: .78; animation: fleet-blink 1.06s steps(1, end) infinite;
-}
-.is-typing > .fleet-session__cursor { animation: none; }
-@keyframes fleet-blink { 50% { opacity: 0; } }
-.fleet-session__foot { margin: 10px 0 0; padding-top: 7px; border-top: 1px dashed #2927202e; font-size: 11px; letter-spacing: .04em; }
-.fleet-session__n.is-new { animation: fleet-tally 1.6s ease-out; }
-@keyframes fleet-tally { from { color: var(--site-ink); } }
-
-/* Also here: the others in the house, each a short walk away, with what they're on. */
-.fleet-card__crew { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
-.fleet-card__crew li { display: grid; min-width: 0; }
+/* Who had a hand in a piece of work, each a short walk away. */
 .fleet-card__mate {
   justify-self: start; min-height: 28px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
   font: 400 15px/1.35 var(--font-body); color: var(--site-ink);
@@ -405,11 +406,6 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 .fleet-card__doing { overflow: hidden; font: 400 11.5px/1.5 var(--font-technical); color: var(--site-muted); white-space: nowrap; text-overflow: ellipsis; }
 .fleet-card__doing::before { content: "› "; content: "› " / ""; }
 
-/* Lately: what the house has sent over, newest first, dated the way a note would be. */
-.fleet-card__log { margin: 8px 0 0; padding: 0; list-style: none; font: 400 14px/20px var(--font-body); }
-.fleet-card__log li { display: grid; grid-template-columns: 3.2ch minmax(0, 1fr); gap: 8px; text-wrap: pretty; }
-.fleet-card__log li + li { margin-top: 4px; }
-.fleet-card__when { font: 400 11px/20px var(--font-technical); letter-spacing: .04em; color: var(--site-muted); }
 .fleet-card__link {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
   font: 400 15px/1.35 var(--font-body); color: var(--site-ink);
@@ -555,7 +551,7 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
      the window's tools go too, leaving their corner to the names of the meeting the view rises to (world.js). */
   .fleet-stage:has(> .fleet-card:not([hidden])) :is(.fleet-controls, .fleet-hint, .fleet-tools) { visibility: hidden; }
   .fleet-card__name { margin-top: 12px; font-size: 30px; }
-  .fleet-session { padding: 10px 12px 9px; font-size: 12px; }
+  .fleet-card:has(> .fleet-card__paper--agent) { width: auto; }
   .fleet-map { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 14px 12px 10px; }
   .fleet-map__head { margin-bottom: 10px; }
   .fleet-map__name { min-height: 22px; padding: 2px 6px 1px; font-size: 11.5px; line-height: 18px; }
@@ -570,8 +566,8 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .fleet-poster, .fleet-tag::before, .fleet-card::after, .fleet-map__name, .fleet-mini, .fleet-mini__fold, .fleet-mini__cue, .fleet-map__dusk, .fleet-map__chart, .fleet-zoom__cue { transition: none; }
   .fleet-map__caption.is-lighting .fleet-map__tally,
-  .fleet-card, .fleet-session__cursor, .fleet-session__n.is-new, .fleet-mini.is-new .fleet-mini__count, .fleet-map[open], .fleet-map[open]::backdrop, .fleet-study__ink.is-signing { animation: none; }
-  .fleet-study__sign { transition: none; }
+  .fleet-card, .fleet-card__note, .fleet-arrival > *, .fleet-arrival::before, .fleet-mini.is-new .fleet-mini__count, .fleet-map[open], .fleet-map[open]::backdrop, .fleet-study__ink.is-signing { animation: none; }
+  .fleet-study__sign, .is-live .fleet-arrival.is-gone { transition: none; }
 }
 @media (forced-colors: active) {
   .fleet-card__paper, .fleet-hint, .fleet-tag::before, .fleet-tool, .fleet-mini, .fleet-mini__cue, .fleet-map, .fleet-map__name { border: 1px solid CanvasText; background: Canvas; }
@@ -583,10 +579,8 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   .fleet-map__dusk, .fleet-zoom__cue { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
   .fleet-map__dusk[aria-pressed="true"] { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText; }
   .fleet-map__dusk[aria-pressed="true"] svg { color: HighlightText; }
-  .fleet-session { border: 1px solid CanvasText; }
   .fleet-card::after { background: Canvas; }
-  .fleet-session .is-next { opacity: 1; color: GrayText; }
-  .fleet-session__cursor, .fleet-tag::after { forced-color-adjust: none; background: CanvasText; }
+  .fleet-tag::after { forced-color-adjust: none; background: CanvasText; }
   .fleet-study__chain { border: 1px solid CanvasText; }
   .fleet-study__chain.is-waiting { border-width: 2px; }
   .fleet-study__ink { forced-color-adjust: none; background: CanvasText; }
@@ -597,7 +591,7 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 }
 @media print {
   .fleet-stage { height: auto; min-height: 0; overflow: visible; }
-  .fleet-canvas, .fleet-tags, .fleet-hint, .fleet-card, .fleet-controls, .fleet-tools, .fleet-map { display: none !important; }
+  .fleet-canvas, .fleet-tags, .fleet-hint, .fleet-card, .fleet-controls, .fleet-tools, .fleet-map, .fleet-arrival { display: none !important; }
   .fleet-poster { position: static; width: 100%; height: auto; opacity: 1; visibility: visible; -webkit-mask: none; mask: none; }
   .fleet-margin { position: static; display: block; height: auto; }
 }
