@@ -551,7 +551,7 @@ export class GlenMap {
     return [px, pz];
   }
   // The study, a square of ink with the tray's count on it when something waits; and the couriers on their rounds, small
-  // red dots (the post's colour) for the say-so and grey for the routine.
+  // red dots (the post's colour) for the say-so and grey for the routine errands and the rounds.
   errands(g, W, H, dpr, s) {
     const w = this.world, E = w.errands, TAU = Math.PI * 2;
     const [x, y] = this.at(STUDY.x, STUDY.z, W, H), r = 4.2 * s * dpr, n = E?.waiting().length ?? 0;
@@ -564,7 +564,7 @@ export class GlenMap {
       const [px, pz] = this.at(cx, cz, W, H);
       if (!(px > 0 && px < W && pz > 0 && pz < H)) continue;
       g.beginPath(); g.arc(px, pz, 2.4 * s * dpr, 0, TAU);
-      g.fillStyle = kind === "routine" ? "rgba(92, 92, 102, .85)" : "#b5332e"; g.fill();
+      g.fillStyle = kind !== "sayso" ? "rgba(92, 92, 102, .85)" : "#b5332e"; g.fill();
       g.strokeStyle = "rgba(255, 252, 244, .95)"; g.lineWidth = dpr; g.stroke();
     }
   }

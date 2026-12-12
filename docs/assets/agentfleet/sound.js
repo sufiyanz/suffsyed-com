@@ -588,6 +588,13 @@ export class Sound {
     else if (kind === "back") this.chime(this.here(0.8, 0, 0.35, 4), t, [659, 494], 0.13);
     else if (kind === "waiting") this.place(STUDY.x, STUDY.z, 14, 1, 2, d => this.letterbox(d, t));
     else if (kind === "delivered" && ch?.courier) this.place(ch.courier.x, ch.courier.z, 12, 1, 2, d => this.letterbox(d, t));
+    else if (kind === "mark" && ch?.courier) this.place(ch.courier.x, ch.courier.z, 10, 1, 2, d => (ch.does === "lamps" ? this.match(d, t) : this.paper(d, t)));
+  }
+  // A letter laid on a shelf, and a lantern's wick caught.
+  paper(d, t) { this.hiss(d, t, { dur: 0.12, g: 0.16, filters: [["bandpass", 2600, 0.8]] }); }
+  match(d, t) {
+    this.hiss(d, t, { dur: 0.16, g: 0.22, filters: [["highpass", 1900, 0.7]] });
+    this.hiss(d, t + 0.14, { dur: 0.5, g: 0.1, kind: "brown", filters: [["lowpass", 600, 0.7]] });
   }
   state() {
     const beds = this.ctx && Object.fromEntries(Object.entries(this.beds).map(([k, b]) => [k, Array.isArray(b) ? b.map(v => +v.g.gain.value.toFixed(3)) : +b.g.gain.value.toFixed(3)]));

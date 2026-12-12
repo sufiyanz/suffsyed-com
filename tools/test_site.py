@@ -236,6 +236,23 @@ class JournalTests(unittest.TestCase):
                 if "href" in item:
                     self.assertTrue(built(item["href"]), item["href"])
 
+    def test_agentfleet_glen_keeps_hours(self):
+        from agentfleet import check_errands, within
+        world = self.pages[OUT / "agentfleet" / "index.html"]
+        houses = json.loads(world.select_one("script[data-fleet-houses]").string)
+        errands = json.loads(world.select_one("script[data-fleet-errands]").string)
+        # The day's two rounds call at every house: letters at dawn, lanterns at dusk, each from a house in the glen.
+        rounds = {chain["does"]: chain for chain in errands["chains"] if chain["kind"] == "round"}
+        self.assertEqual(sorted(rounds), ["lamps", "letters"])
+        self.assertTrue({chain["from"] for chain in rounds.values()} <= {house["id"] for house in houses})
+        self.assertTrue(within([23, 2], [19, 6.5]) and within([20, 22], [19, 6.5]) and not within([5, 8], [19, 6.5]))
+        # A round can't be at work while its courier is out of the glen.
+        home = {agent["id"]: house["id"] for house in houses for agent in house["agents"]}
+        late = json.loads(json.dumps(errands))
+        next(c for c in late["chains"] if c["kind"] == "round")["hours"] = [11, 14]
+        with self.assertRaisesRegex(ValueError, "isn't out in the glen"):
+            check_errands(late, home)
+
     def test_motion_routes_and_anchors_are_explicit(self):
         home = self.pages[OUT / "index.html"]
         self.assertFalse(home.select("[data-motion-follower]"))

@@ -1094,13 +1094,17 @@ export class World {
     if (E.intro) paper.append(make("p", "fleet-card__role", E.intro));
     // What's waiting first, then what's on its way here, then what's already gone on. Something just signed keeps
     // its place at the top a while, so the signature is seen going on rather than the card reshuffling under the pen.
-    const order = { waiting: 0, arriving: 1, back: 2, road: 3, working: 3, signed: 4, done: 5 }, now = performance.now();
+    const order = { waiting: 0, arriving: 1, queued: 1, back: 2, road: 3, working: 3, signed: 4, done: 5, later: 6 }, now = performance.now();
     const rank = ch => (now - (this.stamps.get(ch.id) ?? -Infinity) < 8000 ? -1 : order[ch.state] ?? 3);
     for (const ch of chains.slice().sort((a, b) => rank(a) - rank(b))) paper.append(this.chainBox(ch, true));
-    const routine = E.chains.filter(ch => ch.kind === "routine");
+    const routine = E.chains.filter(ch => ch.kind !== "sayso");
     if (routine.length) {
       const list = make("ul", "fleet-study__routine");
-      for (const ch of routine) { const li = make("li"); li.append(make("span", "fleet-study__who", ch.title), ...dot(), ch.status || "on its rounds"); list.append(li); }
+      for (const ch of routine) {
+        const li = make("li", ch.state === "later" ? "is-later" : null);
+        li.append(make("span", "fleet-study__who", ch.title), ...dot(), ch.status || "on its rounds");
+        list.append(li);
+      }
       paper.append(make("p", "fleet-card__label", "Never needs the say-so"), list);
     }
     this.showCard(paper, "#efe6d2", -0.6, fresh);
@@ -1108,7 +1112,7 @@ export class World {
   }
   // One piece of work: where it has been, where it is now and where it goes next. In the study, the say-so itself.
   chainBox(ch, study) {
-    const E = this.errands, c = ch.courier, box = make("section", `fleet-study__chain is-${ch.state}`), routine = ch.kind === "routine";
+    const E = this.errands, c = ch.courier, box = make("section", `fleet-study__chain is-${ch.state}`), routine = ch.kind === "routine", later = ch.state === "later";
     if (study) { box.setAttribute("aria-label", ch.title); box.append(make("h3", "fleet-study__title", ch.title)); }
     const prev = ch.stops[ch.at - 1], signed = ch.parcel.look.signed && ch.study >= 0;
     const status = make("p", "fleet-study__status", ch.status || upper(ch.state));
@@ -1126,7 +1130,7 @@ export class World {
     if (signed && !routine) box.append(this.stamp(ch));
     const steps = make("ol", "fleet-study__stops");
     ch.stops.forEach((s, i) => {
-      const k = routine ? 2 : i < ch.passed ? 0 : i === ch.passed && ch.state !== "done" ? 1 : 2, li = make("li", ["is-done", "is-run", "is-next"][k]);
+      const k = routine || later ? 2 : i < ch.passed ? 0 : i === ch.passed && ch.state !== "done" ? 1 : 2, li = make("li", ["is-done", "is-run", "is-next"][k]);
       li.append(quiet(make("span", "fleet-study__mark", ["✓", "›", "·"][k])), make("span", "sr-only", routine ? "" : ["Done: ", "Now: ", "Next: "][k]));
       li.append(make("span", "fleet-study__who", s.study ? "Your say-so" : s.name));
       if (s.makes) li.append(make("span", "fleet-study__makes", s.makes));
@@ -1187,8 +1191,9 @@ export class World {
     if (!box || !c) return;
     const ch = c.chain, keep = this.focusKey(box), paper = make("div", "fleet-card__paper fleet-study");
     const house = make("p", "fleet-card__house");
-    house.append(make("span", "fleet-card__house-name", "The post"), ...dot(), ch.kind === "routine" ? "a routine errand" : "for the say-so");
-    paper.append(this.closeButton(`Let ${c.name} get on`), house, make("h2", "fleet-card__name", c.name), make("p", "fleet-card__role", `Carrying “${ch.title}” between the houses`), this.chainBox(ch, false));
+    house.append(make("span", "fleet-card__house-name", "The post"), ...dot(), { routine: "a routine errand", round: "on the rounds" }[ch.kind] ?? "for the say-so");
+    const role = ch.kind === "round" ? (ch.does === "lamps" ? "Lighting the lantern on every house’s shelf post" : "Leaving the overnight letter on every house’s shelf") : `Carrying “${ch.title}” between the houses`;
+    paper.append(this.closeButton(`Let ${c.name} get on`), house, make("h2", "fleet-card__name", c.name), make("p", "fleet-card__role", role), this.chainBox(ch, false));
     this.showCard(paper, "#f2e2da", 0.8, fresh);
     this.refocus(box, keep);
   }
@@ -1591,7 +1596,8 @@ export class World {
       if ((this.lampClock -= dt) <= 0) {
         this.lampClock = 0.5;
         const cx = this.cam.x, cz = this.cam.z, d = l => (l[0] - cx) ** 2 + (l[1] - cz) ** 2;
-        this.nearLamps = this.lamps.slice().sort((a, b) => d(a) - d(b)).slice(0, 8);
+        // The shelf-post lanterns join in once the evening round has lit them.
+        this.nearLamps = this.lamps.concat(this.errands.lamps.filter(l => l[3] > 0.01)).sort((a, b) => d(a) - d(b)).slice(0, 8);
       }
       for (const l of this.nearLamps) if (L.length < 8) L.push([l[0] - ox, l[1] - oz, l[2], l[3]]);
     }

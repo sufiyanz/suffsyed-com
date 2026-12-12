@@ -1457,7 +1457,7 @@
     }
   ],
   "errands": {
-    "intro": "Every agent in the glen works on its own, but nothing leaves without Suff’s say-so. Work arrives by bicycle and waits in the tray; once it’s signed it goes on its way. Routine errands, like the coffee, never come here.",
+    "intro": "Every agent in the glen works on its own, but nothing leaves without Suff’s say-so. Work arrives by bicycle and waits in the tray; once it’s signed it goes on its way. Routine errands, like the coffee, never come here, and the glen keeps your hours: some work only goes out at its time of day, the post goes round at dawn and the lanterns are lit at dusk.",
     "chains": [
       {
         "id": "oblivious",
@@ -1545,6 +1545,201 @@
             "makes": "Coffee for Monday’s one-to-ones"
           }
         ]
+      },
+      {
+        "id": "barn",
+        "title": "An offer on the barn",
+        "kind": "sayso",
+        "courier": "Hal",
+        "boot": {
+          "leg": 1,
+          "at": 0.5
+        },
+        "stops": [
+          {
+            "agent": "listing-scout",
+            "makes": "The barn at Lower Farm, found before it was listed"
+          },
+          {
+            "agent": "project-manager",
+            "makes": "What the conversion would really cost, and how long it would take"
+          },
+          {
+            "agent": "deal-underwriter",
+            "makes": "An offer, with the walk-away price written in"
+          },
+          {
+            "study": true
+          },
+          {
+            "agent": "portfolio-watcher",
+            "makes": "Files it alongside everything else we own"
+          }
+        ]
+      },
+      {
+        "id": "board-deck",
+        "title": "The quarterly board deck",
+        "kind": "sayso",
+        "courier": "Kit",
+        "hours": [
+          8,
+          18
+        ],
+        "when": "in working hours",
+        "boot": {
+          "leg": 2,
+          "at": 0.1
+        },
+        "stops": [
+          {
+            "agent": "partner-pulse",
+            "makes": "What the partners are saying, in their own words"
+          },
+          {
+            "agent": "deck-architect",
+            "makes": "The story in twelve slides, built around one decision"
+          },
+          {
+            "agent": "roadmap-red-teamer",
+            "makes": "The three questions the board will ask, answered"
+          },
+          {
+            "study": true
+          },
+          {
+            "agent": "qa-sparring-partner",
+            "makes": "A rehearsal, with the hardest questions first"
+          }
+        ]
+      },
+      {
+        "id": "half-term",
+        "title": "Half term in the Lakes",
+        "kind": "sayso",
+        "courier": "Bea",
+        "hours": [
+          15,
+          22
+        ],
+        "when": "after school",
+        "boot": {
+          "leg": 1,
+          "at": 0.4
+        },
+        "stops": [
+          {
+            "agent": "trip-planner",
+            "makes": "Four days in the Lakes, with a plan for the wet ones"
+          },
+          {
+            "agent": "shot-planner",
+            "makes": "Where the light will be good, and when"
+          },
+          {
+            "agent": "schedule-juggler",
+            "makes": "Fitted round two school calendars and a board meeting"
+          },
+          {
+            "study": true
+          },
+          {
+            "agent": "project-manager",
+            "makes": "Books it, and puts the deposits in the diary"
+          }
+        ]
+      },
+      {
+        "id": "night-shift",
+        "title": "The overnight frontier digest",
+        "kind": "sayso",
+        "courier": "Nell",
+        "hours": [
+          21,
+          6
+        ],
+        "when": "after dark",
+        "boot": {
+          "leg": 1,
+          "at": 0.3
+        },
+        "stops": [
+          {
+            "agent": "model-release-tracker",
+            "makes": "Everything released since this morning, with the changelogs read"
+          },
+          {
+            "agent": "roadmap-red-teamer",
+            "makes": "Which of it changes our roadmap, argued both ways"
+          },
+          {
+            "agent": "paper-digester",
+            "makes": "The two papers worth reading, in a paragraph each"
+          },
+          {
+            "study": true
+          },
+          {
+            "agent": "topic-scout",
+            "makes": "Keeps the best of it for a future memo"
+          }
+        ]
+      },
+      {
+        "id": "ride-film",
+        "title": "Sunday’s ride, cut to a minute",
+        "kind": "routine",
+        "courier": "Ted",
+        "boot": {
+          "leg": 1,
+          "at": 0.5
+        },
+        "stops": [
+          {
+            "agent": "ride-logger",
+            "makes": "Sunday’s ride, logged, with the climbs marked"
+          },
+          {
+            "agent": "video-producer",
+            "makes": "Cut to a minute, keeping the good light"
+          }
+        ]
+      },
+      {
+        "id": "morning-post",
+        "title": "The morning post",
+        "kind": "round",
+        "does": "letters",
+        "courier": "Ned",
+        "from": "lighthouse",
+        "hours": [
+          6,
+          10.5
+        ],
+        "shows": [
+          6,
+          12
+        ],
+        "when": "at dawn",
+        "done": "Every house has its overnight letter"
+      },
+      {
+        "id": "lighting-up",
+        "title": "Lighting-up time",
+        "kind": "round",
+        "does": "lamps",
+        "courier": "Alf",
+        "from": "observatory",
+        "hours": [
+          19,
+          22.5
+        ],
+        "shows": [
+          19,
+          6.5
+        ],
+        "when": "at dusk",
+        "done": "Every lantern in the glen is lit"
       }
     ]
   },

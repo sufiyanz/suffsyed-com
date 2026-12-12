@@ -14,8 +14,15 @@ const wrap = a => a - TAU * Math.round(a / TAU);
 const ease = k => k * k * (3 - 2 * k);
 const lower = s => s.replace(/^The /, "the ");
 const KEY = "fleet-sayso";
+// How many pieces of work the study has room for at once: one courier on the porch and one on the bench.
+const SEATS = 2;
+// Whether an hour of the day falls in a span that may run on past midnight, like [21, 6].
+const open = (h, span) => !span || (span[0] <= span[1] ? h >= span[0] && h < span[1] : h >= span[0] || h < span[1]);
 
 const WARM = C("#ffcf7a"), RED = C("#a8322c"), OAK = C("#6e4c30"), BOARD = C("#8a6340"), SLATE = C("#4f5862"), RIM = C("#f4efe2");
+const CREAM = C("#f1e8d4"), IRON = C("#2f3236"), GLASS = C("#59605a"), BRASS = C("#b8913f");
+// Where a shelf post's lantern hangs, out on its bracket (across, along; the side is the post's own).
+const LANTERN = [0.46, -0.06];
 const FACES = [["#e8b48f", "#4a3426"], ["#8d5a3b", "#1f1813"], ["#f0c8a8", "#b8863b"], ["#c58c64", "#2b211b"]];
 const postie = k => ({
   jumper: C("#b5332e"), trousers: C("#2a3350"), hair: C(FACES[k % 4][1]), skin: C(FACES[k % 4][0]), hatCol: C("#2a3350"), hat: "cap",
@@ -181,50 +188,119 @@ export class Errands {
     this.chains = []; this.couriers = []; this.bursts = []; this.trayIn = []; this.trayOut = [];
     this.t = 0; this.along = null; this.alongRoute = null; this.hold = 0; this.on = null;
     this.scratch = new Parts(1); this.v3 = [0, 0, 0]; this.r3 = [0, 0, 0];
-    this.parkSlots = [null, null]; this.porch = null; this.bench = null;
-    this.posts = STATIONS.map(st => ({ st, shelf: shelfOf(st), col: band(world.houses.get(st.id)?.paper ?? "#e9dcc1") }));
+    this.parkSlots = [null, null]; this.porch = null; this.bench = null; this.seats = new Set(); this.clock = 2;
+    // What the day's rounds leave behind at each house: the morning's letters on the shelves, the evening's lanterns lit.
+    this.marks = { letters: new Map(), lamps: new Map() };
+    // The shelf's hood would hide a letter or a lantern from the eye up above, so each post wears them on the side it
+    // shows the eye: the lantern on a bracket out past the hood, the letter clipped to the board's nearer edge.
+    this.posts = STATIONS.map(st => {
+      const shelf = shelfOf(st), [x, z, yaw] = shelf.post, side = Math.sin(yaw) <= 0 ? 1 : -1, face = Math.cos(yaw) >= 0 ? 1 : -1;
+      const lx = side * LANTERN[0], lz = LANTERN[1];
+      return {
+        st, shelf, side, face, col: band(world.houses.get(st.id)?.paper ?? "#e9dcc1"),
+        lamp: [x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, 4.5, 0],
+      };
+    });
+    this.lamps = this.posts.map(p => p.lamp);
+    this.hourNow = this.hour();
     (data.chains ?? []).forEach((d, k) => this.add(d, k));
   }
+  hour() { try { return this.w.hour(); } catch { return 12; } }
   add(d, k) {
-    const w = this.w, stops = [];
-    for (const s of d.stops ?? []) {
+    const w = this.w, stops = [], kind = d.kind === "routine" || d.kind === "round" ? d.kind : "sayso";
+    if (kind === "round") stops.push(...this.round(d.from));
+    else for (const s of d.stops ?? []) {
       if (s.study) { stops.push({ study: true, st: STUDY, name: "your study", place: "your study" }); continue; }
       const a = w.who(s.agent), st = a && stationById(a.station);
       if (!st) return;
       stops.push({ agent: s.agent, name: a.name, house: a.house, place: a.house.place ?? a.house.name, st, makes: s.makes ?? "", col: band(a.house.paper ?? "#e9dcc1") });
     }
-    const study = stops.findIndex(s => s.study);
+    const study = stops.findIndex(s => s.study), letters = kind === "round" && d.does !== "lamps";
     const ch = {
-      id: d.id, title: d.title ?? "", kind: d.kind === "routine" ? "routine" : "sayso", stops, study, end: d.end ?? null, courierName: d.courier ?? "the post",
+      id: d.id, title: d.title ?? "", kind, stops, study, end: d.end ?? null, courierName: d.courier ?? "the post",
+      does: kind === "round" ? (letters ? "letters" : "lamps") : null, hours: d.hours ?? null, shows: d.shows ?? d.hours ?? null, when: d.when ?? "", done: d.done ?? "",
+      boot: d.boot ?? { leg: 1, at: 0 }, courier: null,
       bands: [], revised: 0, verdict: null, state: "road", status: "", at: 0, passed: 0, work: null, R: rng(9100 + k * 31),
-      parcel: { at: "gone", x: 0, y: 0, z: 0, yaw: 0, from: null, to: null, k: 0, arc: 0, look: { bands: null, signed: false, sack: d.kind === "routine" } },
+      parcel: { at: "gone", x: 0, y: 0, z: 0, yaw: 0, from: null, to: null, k: 0, arc: 0, look: { bands: null, signed: false, sack: kind === "routine" } },
     };
     ch.parcel.look.bands = ch.bands;
+    // The morning post is a bundle of letters in cream paper rather than a parcel.
+    if (letters) Object.assign(ch.parcel.look, { w: 0.24, h: 0.07, d: 0.17, wrap: CREAM, label: true });
     this.chains.push(ch);
-    if (ch.kind === "sayso" && (study < 0 || this.signed[ch.id] === this.today)) {
+    if (kind === "sayso" && (study < 0 || this.signed[ch.id] === this.today)) {
       ch.state = "done"; ch.parcel.look.signed = true; ch.passed = stops.length;
       for (const s of stops) if (!s.study) ch.bands.push(s.col);
       ch.status = study < 0 ? "" : `Signed today and delivered to ${stops[stops.length - 1].name}`;
       return;
     }
+    const h = this.hourNow;
+    if (kind === "round") {
+      if (open(h, ch.hours)) this.launch(ch, "round");
+      else if (open(h, ch.shows)) this.finish(ch);
+      else this.later(ch);
+      return;
+    }
+    if (!open(h, ch.hours)) { this.later(ch); return; }
+    this.launch(ch, ch.boot);
+  }
+  // A round goes to every house, each time to the nearest one it hasn't been to yet.
+  round(from) {
+    const left = STATIONS.slice(), out = [];
+    let at = left.find(st => st.id === from) ?? left[0];
+    while (at) {
+      left.splice(left.indexOf(at), 1);
+      const h = this.w.houses.get(at.id) ?? {}, place = h.place ?? h.name ?? at.id;
+      out.push({ name: place, house: h, place, st: at, makes: "", col: band(h.paper ?? "#e9dcc1") });
+      let next = null, best = Infinity;
+      for (const st of left) {
+        const d = Math.hypot(st.junction[0] - at.junction[0], st.junction[1] - at.junction[1]);
+        if (d < best) { best = d; next = st; }
+      }
+      at = next;
+    }
+    return out;
+  }
+  // Not this work's hour yet: it waits for its time of day.
+  later(ch) {
+    if (ch.kind === "round") this.marks[ch.does].clear();
+    ch.state = "later"; ch.status = ch.when ? `Goes out ${ch.when}` : "Not out yet";
+  }
+  // A round already gone by today: everything it leaves is there.
+  finish(ch) {
+    for (const s of ch.stops) this.marks[ch.does].set(s.st.id, -Infinity);
+    ch.state = "done"; ch.passed = ch.stops.length; ch.status = ch.done;
+  }
+  launch(ch, boot) {
+    Object.assign(ch, { bands: ch.kind === "sayso" ? [] : ch.bands, at: 0, passed: 0, verdict: null, work: null });
+    ch.parcel.look.bands = ch.bands;
+    ch.parcel.at = "gone";
     const c = {
       id: `errand-${ch.id}`, chain: ch, name: ch.courierName, look: postie(this.couriers.length), x: 0, y: 0, z: 0, yaw: 0, mode: "ride",
       bike: { x: 0, y: 0, z: 0, yaw: 0, wheel: 0, crank: 0, lean: 0 }, s: 0, v: 0, route: null, dodge: 0, gait: 0, amp: 0, moving: false,
       carry: null, hold: 1, gone: false, dt: 0, t: 0, head: 0,
     };
     ch.courier = c;
+    this.couriers = this.couriers.filter(x => x.chain !== ch);
     this.couriers.push(c);
-    c.task = this.life(c, d.boot ?? { leg: 1, at: 0 });
+    c.task = this.life(c, boot);
   }
 
   // ---- the courier's day ------------------------------------------------------------------------------------------
   *life(c, boot) {
     const ch = c.chain, n = ch.stops.length;
     if (ch.kind === "routine") return yield* this.routine(c, boot);
+    if (ch.kind === "round") return yield* this.rounds(c);
     let k;
-    if (boot === "waiting" && ch.study > 0) {
+    if (boot === "fresh") {
+      // Its hour has come: the first house puts the work out on its shelf and the courier collects it.
+      this.parkAt(c, shelfOf(ch.stops[0].st).park);
+      yield* this.house(c, 0, "collect");
+      ch.bands.push(ch.stops[0].col); ch.passed = 1;
+      k = 0;
+    } else if (boot === "waiting" && ch.study > 0) {
       k = ch.study;
       for (let i = 0; i < k; i++) ch.bands.push(ch.stops[i].col);
+      this.seats.add(c);
       this.bootStudy(c);
       yield* this.atStudy(c, k, true);
     } else {
@@ -232,6 +308,7 @@ export class Errands {
       for (let i = 0; i < k; i++) if (!ch.stops[i].study) ch.bands.push(ch.stops[i].col);
       if (k > ch.study && ch.study >= 0) ch.parcel.look.signed = true;
       ch.parcel.at = "basket"; ch.passed = k;
+      if (ch.stops[k].study) this.seats.add(c);
       const route = this.leg(c, k - 1, k);
       this.onRoad(c, k);
       yield* this.ride(c, route, (boot.at ?? 0) * route.len, true);
@@ -268,6 +345,53 @@ export class Errands {
       }
     }
   }
+  // The day's rounds: every house in turn, a letter left on each shelf in the morning and each lantern lit at dusk.
+  *rounds(c) {
+    const ch = c.chain, n = ch.stops.length, marks = this.marks[ch.does], letters = ch.does === "letters", pc = ch.parcel;
+    marks.clear();
+    this.parkAt(c, shelfOf(ch.stops[0].st).park);
+    if (letters) pc.at = "basket";
+    for (let k = 0; k < n; k++) {
+      const stop = ch.stops[k], S = shelfOf(stop.st), w = this.w;
+      if (k > 0) {
+        this.set(ch, "road", `On the way to ${lower(stop.place)}`);
+        yield* this.go(c, k - 1, k, true);
+      }
+      ch.at = k;
+      this.set(ch, "working", letters ? `Leaving the overnight letter at ${lower(stop.place)}` : `Lighting the lantern at ${lower(stop.place)}`);
+      yield* this.dismount(c);
+      yield* this.walk(c, S.stand, S.stand[2]);
+      const y = w.under(S.post[0], S.post[1]) + 1.0;
+      if (letters) {
+        // The bundle goes down on the shelf, one letter is drawn out and left, and the bundle comes back up.
+        const spot = [S.spot[0], y, S.spot[1], S.post[2]];
+        yield* this.give(c, spot);
+        yield* this.wait(c, 0.45);
+        marks.set(stop.st.id, this.t);
+        this.emit(ch, "mark");
+        this.burst(spot[0], y + 0.1, spot[2], stop.col);
+        yield* this.take(c, spot);
+      } else {
+        yield* this.reach(c);
+        marks.set(stop.st.id, this.t);
+        this.emit(ch, "mark");
+        const [lx, lz] = this.posts.find(p => p.st === stop.st).lamp;
+        this.burst(lx, y + 0.29, lz, WARM);
+        yield* this.tween(c, 0.35, e => { c.hold = 1 - ease(e); });
+        c.carry = null; c.hold = 1;
+      }
+      ch.passed = k + 1;
+    }
+    this.set(ch, "done", ch.done);
+    yield* this.away(c, n - 1);
+    if (letters) pc.at = "gone";
+  }
+  // Reaches up to the lantern under the shelf's hood.
+  *reach(c) {
+    c.hold = 1; c.carry = 0;
+    yield* this.tween(c, 0.45, e => { c.carry = ease(e); });
+    yield* this.wait(c, 0.3);
+  }
   onRoad(c, k) {
     const ch = c.chain, s = ch.stops[k];
     if (s.study) this.set(ch, "road", "Bringing it to your study for the say-so");
@@ -275,10 +399,19 @@ export class Errands {
     else this.set(ch, "road", `On the way to ${lower(s.place)}`);
   }
   *go(c, a, b, quiet = false) {
+    const ch = c.chain;
+    // The study only has room for two at a time: anything more waits, ready, at the house that finished it.
+    if (ch.stops[b].study && !this.seats.has(c)) {
+      if (this.seats.size >= SEATS) {
+        this.set(ch, "queued", `Ready at ${lower(ch.stops[a].place)}, waiting for room on your porch`);
+        while (this.seats.size >= SEATS) yield;
+      }
+      this.seats.add(c);
+    }
     const route = this.leg(c, a, b);
     if (!quiet) this.onRoad(c, b);
     yield* this.mount(c, route);
-    if (a === c.chain.study) this.release(c);
+    if (a === ch.study) this.release(c);
     yield* this.ride(c, route);
   }
   *arrive(c, k) {
@@ -429,6 +562,7 @@ export class Errands {
     return [...L.at(3.0, 3.06 + 0.75 * i), L.yaw + HALF, i];
   }
   release(c) {
+    this.seats.delete(c);
     this.parkSlots = this.parkSlots.map(x => (x === c ? null : x));
     if (this.porch === c) this.porch = null;
     if (this.bench === c) this.bench = null;
@@ -687,6 +821,17 @@ export class Errands {
       c.y = c.mode === "ride" ? this.w.under(c.bike.x, c.bike.z) : this.w.under(c.x, c.z);
     }
     if (this.bursts.length) this.bursts = this.bursts.filter(b => t - b.t0 < 1.2);
+    if ((this.clock -= dt) <= 0) { this.clock = 2; this.rhythm(); }
+  }
+  // The glen keeps the visitor's hours: work whose time of day has come goes out (somewhere out of the visitor's
+  // sight, so no one appears from nowhere), and a round's letters or lanterns are taken in once their time is over.
+  rhythm() {
+    const h = (this.hourNow = this.hour()), P = this.w.P;
+    const away = st => Math.hypot(st.x - P.x, st.z - P.z) > 36;
+    for (const ch of this.chains) {
+      if (ch.state === "later" && open(h, ch.hours) && away(ch.stops[0].st)) { this.launch(ch, ch.kind === "round" ? "round" : "fresh"); this.emit(ch, "change"); }
+      else if (ch.kind === "round" && ch.state === "done" && (!ch.courier || ch.courier.gone) && !open(h, ch.shows)) { this.later(ch); this.emit(ch, "change"); }
+    }
   }
   // Bodies the visitor bumps into, appended as [x, z, r].
   bodies(x, z, reach, out) {
@@ -712,7 +857,7 @@ export class Errands {
   dots() { return this.couriers.filter(c => !c.gone).map(c => [c.x, c.z, c.chain.kind, c.id]); }
   state() {
     return this.chains.map(ch => ({
-      id: ch.id, state: ch.state, status: ch.status, at: ch.at, passed: ch.passed, bands: ch.bands.length, revised: ch.revised, signed: ch.parcel.look.signed,
+      id: ch.id, kind: ch.kind, state: ch.state, status: ch.status, at: ch.at, passed: ch.passed, bands: ch.bands.length, revised: ch.revised, signed: ch.parcel.look.signed,
       parcel: ch.parcel.at, courier: ch.courier && !ch.courier.gone ? { x: +ch.courier.x.toFixed(2), z: +ch.courier.z.toFixed(2), mode: ch.courier.mode, v: +ch.courier.v.toFixed(2) } : null,
     }));
   }
@@ -720,9 +865,12 @@ export class Errands {
   // ---- drawing ----------------------------------------------------------------------------------------------------
   draw(p, t, night, [cx, cz]) {
     const seen = (x, z, m = 0) => Math.abs(x - cx) < 48 + m && z - cz > -48 - m && z - cz < 30 + m, w = this.w, lights = [];
-    for (const { shelf, col } of this.posts) {
-      const [x, z, yaw] = shelf.post;
-      if (seen(x, z)) post(p, x, w.under(x, z), z, yaw, col);
+    const { letters, lamps } = this.marks;
+    for (const o of this.posts) {
+      const [x, z, yaw] = o.shelf.post, id = o.st.id, t0 = lamps.get(id), lit = t0 == null ? 0 : clamp((t - t0) / 0.8, 0, 1);
+      // A lantern lit on its post lights the lane round it, whether or not the post itself is in the frame.
+      o.lamp[3] = 0.75 * lit;
+      if (seen(x, z)) post(p, x, w.under(x, z), z, yaw, o.col, { letter: letters.has(id), lit, night, side: o.side, face: o.face });
     }
     for (const c of this.couriers) {
       if (c.gone) continue;
@@ -787,8 +935,27 @@ export class Errands {
 
 // A parcel shelf by a house's gate: an oak post with a bracketed shelf, a slate hood to keep the rain off, and an
 // enamel plate in the house's colour.
-function post(p, x, y, z, yaw, col) {
+function post(p, x, y, z, yaw, col, o = {}) {
   p.frame(x, y, z, yaw, 1, 0.4);
+  const side = o.side ?? 1, face = o.face ?? 1;
+  // The morning's letter, clipped to the edge of the shelf with its seal up and half of it out from under the hood.
+  if (o.letter) {
+    const lx = -side * 0.17, lz = face * 0.26, ly = face > 0 ? 1.034 : 1.004;
+    p.add(BOX, lx, ly, lz, 0.28, 0.014, 0.2, CREAM, MAT.MATTE, 0, 0, face * 0.12);
+    p.add(CYL, lx, ly + 0.012, lz + face * 0.02, 0.08, 0.01, 0.08, RED);
+    p.add(BOX, lx, ly + 0.006, face * 0.175, 0.06, 0.022, 0.035, BRASS);
+  }
+  // A lantern hangs from an iron bracket out past the hood; the evening round lights it.
+  {
+    const lit = o.lit ?? 0, lx = side * LANTERN[0], lz = LANTERN[1];
+    p.seg(side * 0.04, 1.37, -0.13, lx, 1.37, lz, 0.022, IRON);
+    p.seg(side * 0.04, 1.2, -0.13, side * 0.3, 1.36, -0.09, 0.016, IRON);
+    p.seg(lx, 1.37, lz, lx, 1.33, lz, 0.012, IRON);
+    p.add(CYL, lx, 1.31, lz, 0.15, 0.035, 0.15, IRON);
+    p.add(CYL, lx, 1.21, lz, 0.12, 0.17, 0.12, lit > 0 ? WARM : GLASS, lit > 0 ? MAT.GLOW : MAT.MATTE, 0, lit);
+    p.add(CYL, lx, 1.115, lz, 0.14, 0.03, 0.14, IRON);
+    if (lit > 0 && o.night > 0.02) p.glow(lx, 1.22, lz, 1.1, WARM, 0.7 * o.night * lit);
+  }
   p.add(BOX, 0, 0.72, -0.14, 0.09, 1.44, 0.09, OAK);
   p.add(BOX, 0, 0.975, 0, 0.5, 0.05, 0.36, BOARD);
   p.add(BOX, 0, 1.01, 0.165, 0.5, 0.03, 0.02, OAK);

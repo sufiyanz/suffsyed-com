@@ -62,36 +62,70 @@ def load_fleet(root):
             raise ValueError(f'agent(fleet) {agent["id"]} needs one step running and the rest done or next')
         if kinds != sorted(kinds, key=STEP_KINDS.index):
             raise ValueError(f'agent(fleet) {agent["id"]} lists its steps out of order')
-    check_errands(data.get("errands"), {agent["id"] for agent in agents})
+    check_errands(data.get("errands"), {agent["id"]: house["id"] for house in houses for agent in house["agents"]})
     check_works(data.get("works"), houses, data.get("errands"))
     return data
 
 
-def check_errands(errands, known):
-    """Work carried between the houses: say-so chains stop once at the study, routine ones never do."""
+def within(span, outer):
+    """Whether one stretch of the day lies inside another; either may run on past midnight."""
+    unwrap = lambda a, b: (a, b if b > a else b + 24)
+    a, b = unwrap(*span)
+    c, d = unwrap(*outer)
+    return any(c <= a + shift and b + shift <= d for shift in (0, 24))
+
+
+def check_errands(errands, home):
+    """Work carried between the houses: say-so chains stop once at the study, routine ones never do, and the day's
+    rounds call at every house. Work never goes straight back to the house it has just left, some only goes out at
+    its time of day, and every house has a part in something."""
     if not errands:
         return
     ids = [chain["id"] for chain in errands["chains"]]
     if len(ids) != len(set(ids)):
         raise ValueError("agent(fleet) errand ids must be unique")
+    houses, used = set(home.values()), set()
+
+    def hours(name, span):
+        if span is not None and not (isinstance(span, list) and len(span) == 2 and all(0 <= h <= 24 for h in span) and span[0] != span[1]):
+            raise ValueError(f"agent(fleet) errand {name} keeps hours that aren't two times of day")
+
     for chain in errands["chains"]:
-        name, stops = chain["id"], chain["stops"]
-        if chain["kind"] not in ("sayso", "routine"):
-            raise ValueError(f"agent(fleet) errand {name} must be sayso or routine")
+        name, kind = chain["id"], chain["kind"]
+        if kind not in ("sayso", "routine", "round"):
+            raise ValueError(f"agent(fleet) errand {name} must be sayso, routine or round")
+        hours(name, chain.get("hours"))
+        if chain.get("hours") and not chain.get("when"):
+            raise ValueError(f"agent(fleet) errand {name} keeps hours, so it needs to say when it goes out")
+        if kind == "round":
+            if chain.get("does") not in ("letters", "lamps") or chain.get("from") not in houses or not chain.get("hours") or not chain.get("done"):
+                raise ValueError(f"agent(fleet) round {name} needs what it does, the house it starts from, its hours and what it leaves done")
+            hours(name, chain.get("shows"))
+            # The courier is only in the glen while the round shows, so its working hours have to fall inside that.
+            if chain.get("shows") and not within(chain["hours"], chain["shows"]):
+                raise ValueError(f"agent(fleet) round {name} works at hours it isn't out in the glen")
+            continue
+        stops = chain["stops"]
         for stop in stops:
-            if not stop.get("study") and stop.get("agent") not in known:
+            if not stop.get("study") and stop.get("agent") not in home:
                 raise ValueError(f'agent(fleet) errand {name} stops with an unknown agent {stop.get("agent")}')
+        places = ["study" if stop.get("study") else home[stop["agent"]] for stop in stops]
+        used.update(place for place in places if place != "study")
+        if any(a == b for a, b in zip(places, places[1:])):
+            raise ValueError(f"agent(fleet) errand {name} goes from a house straight back to the same house")
         study = [k for k, stop in enumerate(stops) if stop.get("study")]
-        if chain["kind"] == "sayso" and (len(study) != 1 or study[0] in (0, len(stops) - 1)):
+        if kind == "sayso" and (len(study) != 1 or study[0] in (0, len(stops) - 1)):
             raise ValueError(f"agent(fleet) errand {name} needs one stop at the study, between two houses")
-        if chain["kind"] == "routine" and (study or len(stops) != 2):
+        if kind == "routine" and (study or len(stops) != 2):
             raise ValueError(f"agent(fleet) routine errand {name} goes back and forth between two houses")
         boot = chain.get("boot", {"leg": 1})
         if boot == "waiting":
-            if chain["kind"] != "sayso":
-                raise ValueError(f"agent(fleet) errand {name} can only start out waiting if it needs the say-so")
+            if kind != "sayso" or chain.get("hours"):
+                raise ValueError(f"agent(fleet) errand {name} can only start out waiting if it needs the say-so at any hour")
         elif not (isinstance(boot, dict) and 0 < boot.get("leg", 1) < len(stops) and 0 <= boot.get("at", 0) < 1):
             raise ValueError(f"agent(fleet) errand {name} starts somewhere it doesn't go")
+    if houses - used:
+        raise ValueError(f"agent(fleet) {', '.join(sorted(houses - used))} has no part in any errand")
 
 
 # What can be laid out in a house: newspapers, a bound report, an app open on a laptop, prints on a light table.

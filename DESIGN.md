@@ -523,6 +523,38 @@ environment, so it never weighs on the home page or the reader.
     house, a rising chime for the say-so, and a falling one for sending it back.
   - `?debug` adds `__fleet.sound(on)`, which returns the context's state, the
     level, the surface, the room and each bed's gain.
+- **The glen keeps hours** (`rhythm()`, `rounds()` and `reach()` in `errands.js`).
+  The work follows the visitor's clock, so the glen at breakfast isn't the glen
+  at bedtime.
+  - A chain can keep `hours` (`[from, to]`, which may run past midnight) and says
+    `when` it goes out: the board deck goes "in working hours", half term "after
+    school", the frontier digest "after dark". Out of hours it is `later`
+    ("Goes out after dark"). It sets off when its hours open, from wherever its
+    `boot` says.
+  - The porch seats two (`SEATS`). A third say-so chain that's ready waits at the
+    house that finished it, `queued` ("waiting for room on your porch"), and
+    goes when a seat frees.
+  - The day's two **rounds** (`kind: "round"`) call at every house, nearest
+    next from the house they start `from`, and never need the say-so:
+    - Ned's morning post (6:00 to 10:30) leaves an overnight letter on each
+      house's shelf post.
+    - Alf's lighting-up (19:00 to 22:30) lights the lantern on each post, and
+      its pool of light joins the glen's lamps after dark.
+    - What they leave (`marks`) stays until the round's `shows` window closes.
+      If the visitor arrives after the round has finished but before the window
+      closes, everything is already done. The build checks that a round's
+      `hours` fall inside its `shows`, so a courier is never at work out of
+      sight.
+  - The shelf posts are drawn to be read from the 48° camera, which looks from
+    +z. Each post picks the `side` and `face` that show the eye its letter and
+    lantern. The letter is clipped with brass to the board's nearer edge, half
+    out from under the slate hood, with its red seal up. The lantern hangs on an
+    iron bracket out past the hood.
+  - The study card lists rounds and routine chains under "Never needs the
+    say-so", with what's `later` shown greyed. The map draws their couriers
+    grey. Each mark is heard where it's made: paper for a letter, a struck match
+    for a lantern.
+  - `?hour=H` starts the glen at that hour.
 - **Clouds** belong to the glen, not the window (`cloudAt`, `drawClouds` in
   `render.js`). The sky is a loose grid of 30-unit cells carried downwind, its
   course veering a little over the minutes; walking under them is real parallax,
