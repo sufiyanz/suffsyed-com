@@ -11,12 +11,30 @@ const seedOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h =
 const WARM = C("#ffcf7a");
 export const WIND = [1, -0.3];
 
-// Walking pace, fleeing pace, gait radians per metre, body radius, how far each beast wanders, and whether it shies from people.
+// Walking pace and fleeing pace (m/s), the ground a walking stride covers (m), body radius, how far each beast wanders,
+// whether it shies from people, and the soft shadow it stands in (half width, half length, darkness).
 const BEAST = {
-  sheep: { pace: 0.55, flee: 1.8, stride: 9, r: 0.5, reach: 4.5, shy: true, draw: sheep },
-  cow: { pace: 0.42, flee: 1.0, stride: 6.5, r: 0.85, reach: 4, shy: true, draw: cow },
-  pony: { pace: 0.75, flee: 1.7, stride: 5.5, r: 0.75, reach: 4.5, draw: pony },
+  sheep: { pace: 0.55, flee: 1.8, step: 0.57, r: 0.5, reach: 4.5, shy: true, draw: sheep, foot: [0.36, 0.56, 0.62] },
+  cow: { pace: 0.42, flee: 1.0, step: 0.84, r: 0.85, reach: 4, shy: true, draw: cow, foot: [0.6, 1.1, 0.66] },
+  pony: { pace: 0.75, flee: 1.7, step: 1.14, r: 0.75, reach: 4.5, draw: pony, foot: [0.5, 1.0, 0.62] },
 };
+// A stride lengthens as a beast breaks into a run.
+const strideOf = (B, run) => B.step * (1 + 0.6 * run);
+export const strideFor = (k, run = 0) => strideOf(BEAST[k], run);
+// The lie of the land under something facing `yaw`: its rise per metre to the local right (gx) and ahead (gz).
+export function slopeAt(ground, x, z, yaw, out, e = 0.6) {
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  out.gz = clamp((ground(x + s * e, z + c * e) - ground(x - s * e, z - c * e)) / (2 * e), -0.6, 0.6);
+  out.gx = clamp((ground(x + c * e, z - s * e) - ground(x - c * e, z + s * e)) / (2 * e), -0.6, 0.6);
+  return out;
+}
+const LIE = { gx: 0, gz: 0 };
+// Settle a beast onto the ground where it stands; `k` eases the slope in rather than snapping to it.
+function settle(m, env, k = 1) {
+  m.y = env.ground(m.x, m.z);
+  slopeAt(env.ground, m.x, m.z, m.yaw, LIE);
+  m.gx = ease(m.gx ?? LIE.gx, LIE.gx, k); m.gz = ease(m.gz ?? LIE.gz, LIE.gz, k);
+}
 // What the visitor can borrow, and how close they must be.
 export const RIDES = { bike: 1.7, pony: 1.9, boat: 3.4 };
 
@@ -62,9 +80,10 @@ function wake(m, env) {
   m.v ??= R();
   m.y = env.ground(m.x, m.z);
   if (BEAST[m.k]) {
-    Object.assign(m, { state: "graze", timer: 1 + R() * 9, walk: 0, graze: R() < 0.7 ? 1 : 0, gait: R() * TAU, tx: m.x, tz: m.z });
+    Object.assign(m, { state: "graze", timer: 1 + R() * 9, walk: 0, spd: 0, run: 0, graze: R() < 0.7 ? 1 : 0, gait: R() * TAU, tx: m.x, tz: m.z });
     m.home ??= [m.x, m.z];
     m.field ??= field(m.x, m.z).id;
+    settle(m, env);
   } else if (m.k === "duck") paddle(m, env);
   else if (m.k === "boat" && !m.fixed) moor(m, env);
   else if (m.k === "bike") { m.col ??= BIKES[(seedOf(m.id) >>> 5) % BIKES.length]; m.basket ??= R() < 0.4; }
@@ -107,30 +126,44 @@ function roam(m, dt, t, P, env) {
       if (grazeable(m, x, z, env)) { m.tx = x; m.tz = z; m.state = "walk"; m.timer = 14; break; }
     }
   }
-  const moving = m.state !== "graze";
-  if (moving) {
+  // Speed eases up and down rather than switching: a beast leans into a walk, bolts when it flees, and slows to a stop
+  // just as it reaches where it was going.
+  let want = 0;
+  if (m.state !== "graze") {
     const dx = m.tx - m.x, dz = m.tz - m.z, d = Math.hypot(dx, dz);
     if (d < 0.2 || m.timer <= 0) { m.state = "graze"; m.timer = 3 + R() * 9; }
     else {
       const turn = wrap(Math.atan2(dx, dz) - m.yaw), pace = m.state === "flee" ? B.flee : B.pace;
       m.yaw += clamp(turn, -2.6 * dt, 2.6 * dt);
-      const go = Math.min(d, pace * dt * clamp(1 - Math.abs(turn) / 1.8, 0.2, 1));
-      m.x += Math.sin(m.yaw) * go; m.z += Math.cos(m.yaw) * go;
-      m.gait += go * B.stride;
-      m.y = env.ground(m.x, m.z);
+      want = Math.min(pace * clamp(1 - Math.abs(turn) / 1.8, 0.2, 1), Math.sqrt(2 * 1.2 * Math.max(d - 0.12, 0)));
     }
   }
-  m.walk = ease(m.walk, moving ? 1 : 0, dt * 4);
+  const flee = m.state === "flee", acc = flee ? 3 : 1.2;
+  m.spd += clamp(want - m.spd, -1.6 * acc * dt, acc * dt);
+  m.run = ease(m.run, flee ? 1 : 0, dt * (flee ? 4 : 1.5));
+  if (m.spd > 1e-3) {
+    const go = m.spd * dt, x = m.x + Math.sin(m.yaw) * go, z = m.z + Math.cos(m.yaw) * go;
+    if (env.blocked(x, z, B.r * 0.6)) m.spd = 0;
+    else {
+      m.x = x; m.z = z;
+      // Feet stay planted: the legs cycle once for every stride's worth of ground covered.
+      m.gait += (go * TAU) / strideOf(B, m.run);
+      settle(m, env, dt * 6);
+    }
+  } else m.spd = Math.max(m.spd, 0);
+  m.walk = clamp(m.spd / (0.35 * B.pace), 0, 1);
+  const moving = m.state !== "graze" || m.walk > 0.05;
   const lookUp = Math.sin(t * 0.21 + m.v * 17) > 0.55 || (P && Math.hypot(m.x - P.x, m.z - P.z) < 6);
   m.graze = ease(m.graze, moving || lookUp ? (m.k === "sheep" ? 0 : 0.15) : 1, dt * 1.6);
 }
-// Herd mates keep a polite distance.
-function jostle(herd) {
+// Herd mates keep a polite distance, and stay on the ground when they shuffle apart.
+function jostle(herd, env) {
   for (let i = 0; i < herd.length; i++) for (let j = i + 1; j < herd.length; j++) {
     const a = herd[i], b = herd[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = BEAST[a.k].r + BEAST[b.k].r;
     if (d > 1e-4 && d < min) {
       const k = (min - d) / d / 2;
       a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
+      settle(a, env, 0.3); settle(b, env, 0.3);
     }
   }
 }
@@ -235,7 +268,10 @@ export class Life {
   }
   leave(m, x, z, yaw) {
     Object.assign(m, { x, z, yaw, y: this.env.ground(x, z) });
-    if (BEAST[m.k]) Object.assign(m, { home: [x, z], field: field(x, z).id, state: "graze", timer: 2 + m.R() * 4, walk: 0, tx: x, tz: z });
+    if (BEAST[m.k]) {
+      Object.assign(m, { home: [x, z], field: field(x, z).id, state: "graze", timer: 2 + m.R() * 4, walk: 0, spd: 0, run: 0, tx: x, tz: z });
+      settle(m, this.env);
+    }
     this.loose.push(m);
   }
   // Bodies the visitor bumps into, as [x, z, r].
@@ -254,7 +290,7 @@ export class Life {
     if (dt > 0) {
       for (const c of this.chunks.values()) {
         for (const m of c.movers) if (BEAST[m.k]) roam(m, dt, t, P, this.env); else if (m.k === "duck") swim(m, dt);
-        for (const h of c.herds) jostle(h);
+        for (const h of c.herds) jostle(h, this.env);
       }
       for (const m of this.loose) if (BEAST[m.k]) roam(m, dt, t, P, this.env);
     }
@@ -273,29 +309,44 @@ export class Life {
     for (const a of this.agents) {
       if (!seen(a.x, a.z)) continue;
       person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, night, attend: a.attend, attendYaw: a.attendYaw });
+      p.blob(a.x, a.y, a.z, a.seated ? 0.46 : 0.36, a.seated ? 0.5 : 0.36, a.yaw, 0.5);
       const g = a.dog;
-      if (g) collie(p, g.x, g.y, g.z, g.yaw, { t, pose: g.sit ? "sit" : "lie", happy: g.sit, headYaw: g.sit ? g.look : undefined });
-      if (a.bike) bike(p, a.bike.x, a.bike.y, a.bike.z, a.bike.yaw, { col: a.bike.col, basket: a.bike.basket });
+      if (g) {
+        collie(p, g.x, g.y, g.z, g.yaw, { t, pose: g.sit ? "sit" : "lie", happy: g.sit, headYaw: g.sit ? g.look : undefined });
+        p.blob(g.x, g.y, g.z, 0.26, g.sit ? 0.34 : 0.55, g.yaw, 0.55);
+      }
+      if (a.bike) {
+        bike(p, a.bike.x, a.bike.y, a.bike.z, a.bike.yaw, { col: a.bike.col, basket: a.bike.basket });
+        p.blob(a.bike.x, a.bike.y, a.bike.z, 0.2, 0.78, a.bike.yaw, 0.45);
+      }
     }
     return P ? this.visitor(p, t, night, P) : null;
   }
   mover(p, m, t) {
     const B = BEAST[m.k];
-    if (B) B.draw(p, m.x, m.y, m.z, m.yaw, { v: m.v, t, graze: m.graze, walk: m.walk, gait: m.gait, lamb: m.lamb });
-    else if (m.k === "duck") duck(p, m.x, m.z, m.yaw, { t, v: m.v });
+    if (B) {
+      B.draw(p, m.x, m.y, m.z, m.yaw, { v: m.v, t, graze: m.graze, walk: m.walk, run: m.run, gait: m.gait, stride: strideOf(B, m.run), gx: m.gx, gz: m.gz, lamb: m.lamb });
+      const [rx, rz, k] = B.foot, s = m.k === "sheep" ? (m.lamb ? 0.62 : 1) : 1;
+      p.blob(m.x, m.y, m.z, rx * s, rz * s, m.yaw, k);
+    } else if (m.k === "duck") duck(p, m.x, m.z, m.yaw, { t, v: m.v });
     else if (m.k === "boat") boat(p, m.x, m.z, m.yaw, { t, v: m.v });
-    else if (m.k === "bike") bike(p, m.x, m.y, m.z, m.yaw, { col: m.col, basket: m.basket });
+    else if (m.k === "bike") {
+      bike(p, m.x, m.y, m.z, m.yaw, { col: m.col, basket: m.basket });
+      p.blob(m.x, m.y, m.z, 0.2, 0.78, m.yaw, 0.45);
+    }
   }
   visitor(p, t, night, P) {
     const m = P.ride, lit = night > 0.04, hand = this.hand;
     if (P.mode === "walk") {
-      person(p, P.x, P.y, P.z, P.yaw, PLAYER, { t, pose: "walk", gait: P.gait, amp: P.amp, hand, headYaw: P.headYaw });
+      person(p, P.x, P.y, P.z, P.yaw, PLAYER, { t, pose: "walk", gait: P.gait, amp: P.amp, run: P.run, gx: P.gx, gz: P.gz, hand, headYaw: P.headYaw });
+      p.blob(P.x, P.y, P.z, 0.34 + 0.06 * P.amp, 0.34 + 0.16 * P.amp, P.yaw, 0.55);
       if (!lit) return null;
       lantern(p, hand[0], hand[1] - 0.02, hand[2], P.yaw, night);
       return [hand[0], hand[2], 5.5, 0.75 * night];
     }
     if (P.mode === "bike") {
       bike(p, P.x, P.y, P.z, P.yaw, { col: m.col, basket: m.basket, crank: P.crank, wheel: P.wheel, lean: P.lean, rider: PLAYER, t, headYaw: P.headYaw });
+      p.blob(P.x, P.y, P.z, 0.24, 0.8, P.yaw, 0.5);
       if (!lit) return null;
       const [lz, ly] = m.basket ? [0.67, 0.84] : [0.44, 0.74];
       p.add(MESH.CYL, 0, ly, lz, 0.09, 0.07, 0.09, WARM, MAT.GLOW, 0, 1, 0, PI / 2);
@@ -304,7 +355,8 @@ export class Life {
       return [x, z, 6, 0.75 * night];
     }
     if (P.mode === "pony") {
-      pony(p, P.x, P.y, P.z, P.yaw, { v: m.v, t, walk: P.amp, gait: P.gait, rider: PLAYER, headYaw: P.headYaw });
+      pony(p, P.x, P.y, P.z, P.yaw, { v: m.v, t, walk: P.amp, run: P.run, gait: P.gait, stride: strideOf(BEAST.pony, P.run), gx: P.gx, gz: P.gz, rider: PLAYER, headYaw: P.headYaw });
+      p.blob(P.x, P.y, P.z, ...BEAST.pony.foot.slice(0, 2), P.yaw, 0.62);
       if (!lit) return null;
       const [x, z] = local(P, 0.48, 0.25);
       lantern(p, x, P.y + 1.42, z, P.yaw, night);

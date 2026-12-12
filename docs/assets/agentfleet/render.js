@@ -209,11 +209,22 @@ uniform float uNight, uTime;
 uniform sampler2D uShadow;
 uniform vec3 uShadowP;   // shadow map centre (render space) and 1/size
 uniform vec4 uLight[8];  // lamp pools: x, z, radius, strength
+uniform sampler2D uContact;
+uniform vec4 uContactP;  // contact map centre (render space), 1/size, and the height its heights are kept around
 float shade(vec3 P, float bias, bool centre) {
   vec2 uv = (P.xz - uSun.xz / uSun.y * P.y - uShadowP.xy) * uShadowP.z + .5;
   if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return 0.;
   vec4 s = texture(uShadow, uv);
   return s.r * step(P.y + bias, (centre ? s.b : s.g) * 30. - 2.);
+}
+// The soft dark straight under whatever stands on the ground, on upward faces at the height it stands at only,
+// so a roof or a canopy over a sheep, or the sheep's own back, stays clear.
+float contact(vec3 P, vec3 N) {
+  vec2 uv = (P.xz - uContactP.xy) * uContactP.z + .5;
+  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return 0.;
+  vec4 c = texture(uContact, uv);
+  float h = c.g * 24. - 12. + uContactP.w;
+  return c.r * (1. - smoothstep(.2, .5, abs(P.y - h))) * smoothstep(.45, .8, N.y);
 }
 vec3 lamps(vec3 P) {
   float k = 0.;
@@ -766,6 +777,7 @@ void main() {
   float diff = clamp((dot(N, uSun) + .25) / 1.25, 0., 1.);
   vec3 col = g * (uAmb + uSunCol * diff * (1. - .65 * sh)) * mix(vec3(1), vec3(.88, .94, 1.06), sh * .6);
   col += g * lamps(vP);
+  col *= 1. - .55 * contact(vP, N);
   o = onPaper(sp, col, vis);
 }`;
 const PART_IN = `
@@ -827,6 +839,7 @@ void main() {
   float ao = mix(.6, 1., smoothstep(0., 1.4, vH));
   float rim = pow(1. - max(dot(N, normalize(uEye - vP)), 0.), 3.) * .16;
   vec3 col = c * (uAmb * ao + uSunCol * (diff + rim)) + c * lamps(vP) * .6;
+  col *= 1. - .5 * contact(vP, normalize(vN));
   if (vMat == 4) col = mix(col, vec3(1., .8, .48) * 1.15, uNight * vC.a);
   if (vMat == 5) col = mix(c, col, .45);
   if (vMat == 6) {
@@ -849,6 +862,28 @@ void main() {
   gl_Position = vec4((p.xz - uSun.xz / uSun.y * p.y - uShadowP.xy) * uShadowP.z * 2., 0, 1);
 }`;
 const SHADOW_FS = HEAD + `in float vH; out vec4 o; void main() { if (vH < 0.) discard; o = vec4(1, vH, vH, 1); }`;
+// Contact blobs, seen from straight above: x, y, z, strength; half width, half length, heading, kind (0 a soft
+// oval, 1 a ring). The red is how dark, the green the height the thing stands at.
+const BLOB_VS = HEAD + `
+layout(location=0) in vec2 aCorner; layout(location=1) in vec4 iP; layout(location=2) in vec4 iS;
+uniform vec4 uContactP;
+out vec2 vUV; out vec3 vK;
+void main() {
+  vUV = aCorner * 1.15;
+  vec2 l = vUV * iS.xy;
+  float c = cos(iS.z), s = sin(iS.z);
+  vec2 xz = iP.xz + vec2(c * l.x + s * l.y, c * l.y - s * l.x);
+  vK = vec3(iP.w, iS.w, clamp((iP.y - uContactP.w + 12.) / 24., 0., 1.));
+  gl_Position = vec4((xz - uContactP.xy) * uContactP.z * 2., 0, 1);
+}`;
+const BLOB_FS = HEAD + `
+in vec2 vUV; in vec3 vK; out vec4 o;
+void main() {
+  float d = length(vUV);
+  if (d > 1.05) discard;
+  float a = vK.y > .5 ? 1. - smoothstep(.05, .2, abs(d - .74)) : pow(1. - smoothstep(.15, 1., d), 1.5);
+  o = vec4(a * vK.x, vK.z, 0, 1);
+}`;
 const FULL_VS = HEAD + `void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(p, 0, 1); }`;
 const BLUR_FS = HEAD + `
 uniform sampler2D uSrc; uniform vec2 uDir; out vec4 o;
@@ -1286,6 +1321,7 @@ export class Renderer {
     this.chunks = new Map();
     this.sets = { static: null, dynamic: null };
     this.glows = { data: new Float32Array(0), count: 0 };
+    this.blobs = { count: 0 };
     this.lights = new Float32Array(32); this.cut = new Float32Array(8);
     this.clouds = null; this.puffs = new Float32Array(48); this.cloudA = {}; this.cloudB = {};
     this.origin = [0, 0];
@@ -1310,7 +1346,7 @@ export class Renderer {
       terrain: link(gl, TERRAIN_VS, TERRAIN_FS), part: link(gl, PART_VS, PART_FS), shadow: link(gl, SHADOW_VS, SHADOW_FS),
       blur: link(gl, FULL_VS, BLUR_FS), paper: link(gl, FULL_VS, PAPER_FS), glow: link(gl, GLOW_VS, GLOW_FS),
       cloud: link(gl, CLOUD_VS, CLOUD_FS), down: link(gl, FULL_VS, DOWN_FS), soft: link(gl, FULL_VS, SOFT_FS),
-      post: link(gl, FULL_VS, POST_FS),
+      post: link(gl, FULL_VS, POST_FS), blob: link(gl, BLOB_VS, BLOB_FS),
     };
     this.post = null;
     this.seenTex = null;
@@ -1352,9 +1388,16 @@ export class Renderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuf);
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
+    this.blobVao = gl.createVertexArray(); this.blobBuf = gl.createBuffer();
+    gl.bindVertexArray(this.blobVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.blobBuf);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
     this.shadowSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 1024);
-    this.targets = [0, 1].map(() => {
+    this.targets = [0, 1, 2].map(() => {
       const tex = gl.createTexture(), fbo = gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.shadowSize, this.shadowSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -1408,6 +1451,13 @@ export class Renderer {
     this.glows.count = count;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuf);
     gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, Math.max(count, 1) * GLOW_FLOATS), gl.DYNAMIC_DRAW);
+  }
+  // Contact blobs, 8 floats each (see BLOB_VS), in render space.
+  uploadBlobs(data, count) {
+    const gl = this.gl;
+    this.blobs.count = count;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.blobBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, Math.max(count, 1) * 8), gl.DYNAMIC_DRAW);
   }
 
   // Which look finishes the picture (one of LOOKS); anything unknown is the plain one.
@@ -1691,6 +1741,7 @@ export class Renderer {
       else gl.uniform4fv(loc, v);
     }
     if (pr.u.uShadow) gl.uniform1i(pr.u.uShadow, 0);
+    if (pr.u.uContact) gl.uniform1i(pr.u.uContact, 1);
   }
   drawParts(pr) {
     const gl = this.gl;
@@ -1711,11 +1762,12 @@ export class Renderer {
     const L = sky(hour), sun = L.sun, T = this.T, size = this.shadowSize, clock = time % 3600;
     const ext = Math.hypot(this.win.w, this.win.h) / this.ppuNow, S = Math.min(Math.max(ext + 50, 90), 170);
     const shadowP = [T[0] - (sun[0] / sun[1]) * T[1], T[2] - (sun[2] / sun[1]) * T[1], 1 / S];
+    const contactP = [T[0], T[2], 1 / Math.min(Math.max(ext * 1.05 + 10, 40), 140), T[1]];
     const common = {
       uVP: this.vp, uWin: [this.win.x + this.win.w / 2, H - (this.win.y + this.win.h / 2), (this.win.w / 2) * (1 + this.win.bleed), (this.win.h / 2) * (1 + this.win.bleed)],
       uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uFeather: Math.max(this.win.soft, 1),
     };
-    const light = { uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uTime: clock, uShadowP: shadowP, uLight: this.lights };
+    const light = { uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uTime: clock, uShadowP: shadowP, uLight: this.lights, uContactP: contactP };
     const motion = { uWind: wind, uSway: sway, uClock: clock, uCut: this.cut };
     this.light = L;
 
@@ -1739,6 +1791,17 @@ export class Renderer {
       gl.uniform2fv(this.prog.blur.u.uDir, dir);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     });
+    // Contact: a soft dark under each foot and hoof, straight down.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets[2].fbo);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.blobs.count) {
+      gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
+      gl.useProgram(this.prog.blob.p);
+      this.uni(this.prog.blob, { uContactP: contactP });
+      gl.bindVertexArray(this.blobVao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.blobs.count);
+      gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+    }
 
     // The page, then the land inside the window, then everything standing on it; into a hidden sheet when a look
     // finishes the picture.
@@ -1751,6 +1814,7 @@ export class Renderer {
     this.uni(this.prog.paper, common);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, this.targets[0].tex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.targets[2].tex); gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     const tp = this.prog.terrain;
     gl.useProgram(tp.p);
@@ -1771,6 +1835,7 @@ export class Renderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.glows.count);
       gl.disable(gl.BLEND); gl.depthMask(true);
     }
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
     if (P) this.finish(common, L, target);
     this.drawClouds(common, L, sway ? time : 0, winScale, wind);
     gl.bindVertexArray(null);

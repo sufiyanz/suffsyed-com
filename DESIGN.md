@@ -332,6 +332,26 @@ environment, so it never weighs on the home page or the reader.
   crowd the meeting, in a narrower window, the view slides left of it instead
   (`slide`). No name tag hangs half under an open card or the tools at the
   window's corner (`cardBox`, `toolsBox`); it waits its turn.
+- **Getting about** (`world.js`): the visitor walks at 2.4 units a second and runs
+  at 6 (`MODES.walk`), with Shift held or after a double click or double tap
+  (`aim`, two within `TWICE` = 380 ms and 32 px); dragging on from a double click
+  keeps running. A click asks `plan()` for a way there: A* over a grid at least
+  0.25 units fine round the start and goal (`PLAN`), standable wherever
+  `stand()` finds footing and no solid within 0.8 of the walker's radius, then
+  string-pulled with `line()` so the way runs straight wherever it can. Doorways a
+  metre wide stay open. A spot inside a wall or pen is moved to the nearest
+  standable one (`free()`); one that can't be reached at all (`lost`) is walked
+  toward as near as the way allows. `intent()` follows the corners, slows for
+  sharp ones, brakes at a steady 9 units/s² (`BRAKE`) to stop on the spot and
+  plans again from closer in, up to twice, if something stops it. A clicked spot on foot is marked
+  by a pencilled ring on the ground that tightens in and fades over a third of a
+  second (`markTarget`; no pulse under reduced motion). Feet never skate: the
+  person's and the beasts' gaits advance by distance over stride, the person
+  leans into a run, and sheep, cows, ponies and collies ease their speed, follow
+  the ground's slope (`slopeAt`) and sit on it. Everything that stands on the
+  ground leaves a soft contact shadow under it (`Parts.blob`, drawn into a
+  contact texture by `BLOB_VS`/`BLOB_FS` and darkening terrain and parts beneath
+  by `contact()`); the target ring is drawn the same way.
 - **Exploring and the map** (`map.js`): the glen remembers where the visitor has
   walked. `Trail` keeps a coarse grid over the whole land (`BOX`, 2 units a cell):
   `world.explore()` stamps it at every step, a solid core round the visitor fading

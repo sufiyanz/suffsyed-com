@@ -68,13 +68,14 @@ export class Parts {
     this.arrays = []; this.counts = [];
     for (let m = 0; m < MESHES; m++) { this.arrays.push(new Float32Array(cap * PART_FLOATS)); this.counts.push(0); }
     this.glowData = new Float32Array(8 * GLOW_FLOATS); this.glows = 0;
+    this.blobData = new Float32Array(8 * 16); this.blobs = 0;
     this.lamps = []; this.smoke = []; this.solids = []; this.rooms = []; this.wheels = []; this.sweeps = [];
     this.ox = 0; this.oz = 0; this.tg = 0;
     this.stack = []; this.sp = 0;
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.s = 1; this.A = [0, 0, 0, 0];
   }
   reset(ox = 0, oz = 0) {
-    this.counts.fill(0); this.glows = 0;
+    this.counts.fill(0); this.glows = 0; this.blobs = 0;
     this.lamps.length = 0; this.smoke.length = 0; this.solids.length = 0; this.rooms.length = 0; this.wheels.length = 0; this.sweeps.length = 0;
     this.ox = ox; this.oz = oz;
     return this.frame(ox, 0, oz);
@@ -155,6 +156,16 @@ export class Parts {
     const o = this.glows++ * GLOW_FLOATS, s = this.s;
     g[o] = this.p[0] + V[0] * s; g[o + 1] = this.p[1] + V[1] * s; g[o + 2] = this.p[2] + V[2] * s; g[o + 3] = size * s;
     g[o + 4] = col[0]; g[o + 5] = col[1]; g[o + 6] = col[2]; g[o + 7] = alpha;
+    return this;
+  }
+  // The soft dark on the ground under something standing at a world point: its half width and length, heading and
+  // strength. A ring (kind 1) marks a spot instead.
+  blob(x, y, z, rx, rz, yaw = 0, k = 0.7, kind = 0) {
+    let b = this.blobData;
+    if ((this.blobs + 1) * 8 > b.length) { const n = new Float32Array(b.length * 2); n.set(b); b = this.blobData = n; }
+    const o = this.blobs++ * 8;
+    b[o] = x - this.ox; b[o + 1] = y; b[o + 2] = z - this.oz; b[o + 3] = k;
+    b[o + 4] = rx; b[o + 5] = rz; b[o + 6] = yaw; b[o + 7] = kind;
     return this;
   }
   // Lamps, smoke and solids live in world coordinates; they never reach the GPU as parts.
@@ -5184,6 +5195,13 @@ export const PLAYER = {
 const FOOT = [0, 0, 0, 0, 0, 0], HAND = [0, 0, 0, 0, 0, 0], KNEE = [0, 0.1, 1];
 const SPEAK = [[0.36, 1.05, 0.3], [0.3, 1.3, 0.38], [0.42, 1.2, 0.2]];
 const set6 = (a, x0, y0, z0, x1, y1, z1) => { a[0] = x0; a[1] = y0; a[2] = z0; a[3] = x1; a[4] = y1; a[5] = z1; };
+// A person's stride, walking then running: the share of it each foot spends planted, and how far a foot reaches
+// either side of the hip. The legs are short, so a stride is about a metre walking and two running.
+const BETA = [0.55, 0.32], SWEEP = [0.3, 0.36];
+// Metres of ground covered per stride (one step with each foot) at a given run blend, so feet never skate.
+export function walkStride(run = 0) {
+  return (2 * (SWEEP[0] + (SWEEP[1] - SWEEP[0]) * run)) / (BETA[0] + (BETA[1] - BETA[0]) * run);
+}
 // A person facing local +z with their feet at the frame origin. A vehicle seats them through `o.rig`.
 export function person(p, x, y, z, yaw, look, o = {}) {
   const L = look, t = o.t ?? 0, ph = L.phase ?? 0, br = Math.sin(t * 1.9 + ph);
@@ -5199,10 +5217,27 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     for (let i = 0; i < 6; i++) { FOOT[i] = r.feet[i]; HAND[i] = r.hands[i]; }
     if (r.knee) { KNEE[0] = r.knee[0]; KNEE[1] = r.knee[1]; KNEE[2] = r.knee[2]; }
   } else if (pose === "walk") {
-    const g = o.gait ?? t * 7, m = o.amp ?? 1, s = Math.sin(g) * m, c = Math.cos(g) * m;
-    hy = 0.68 - 0.01 * m + 0.02 * m * Math.cos(2 * g); lean = 0.04 + 0.06 * m;
-    set6(FOOT, 0.12, 0.12 + Math.max(0, c) * 0.1, 0.02 + s * 0.24, -0.12, 0.12 + Math.max(0, -c) * 0.1, 0.02 - s * 0.24);
-    set6(HAND, 0.335, hy + 0.06 + 0.04 * m, 0.06 - s * 0.18, -0.335, hy + 0.06 + 0.04 * m, 0.06 + s * 0.18);
+    // Each foot is planted for part of the stride and slides back under the body exactly as fast as the body goes on
+    // (see `walkStride`), then lifts and swings through; running shortens the plant, bends the arms and leans in.
+    const g = o.gait ?? t * 7, m = o.amp ?? 1, run = (o.run ?? 0) * m, gx = o.gx ?? 0, gz = o.gz ?? 0;
+    const beta = BETA[0] + (BETA[1] - BETA[0]) * run, A = (SWEEP[0] + (SWEEP[1] - SWEEP[0]) * run) * m, lift = (0.1 + 0.14 * run) * m;
+    const bob = m * Math.cos(2 * g - TAU * beta) * (0.025 - 0.07 * run);
+    hy = 0.68 - m * (0.03 + 0.05 * run) - 0.5 * A * Math.abs(gz) + bob; hz = 0.03 * run;
+    lean = 0.04 + 0.06 * m + 0.22 * run;
+    for (let s = 0; s < 2; s++) {
+      const u = (((g / TAU + s * 0.5) % 1) + 1) % 1, fx = (s ? -1 : 1) * (0.12 - 0.02 * run);
+      let fz, fy = 0.12;
+      if (u < beta) fz = A * (1 - (2 * u) / beta);
+      else { const v = (u - beta) / (1 - beta); fz = A * (2 * v * v * (3 - 2 * v) - 1); fy += lift * Math.sin(PI * v); }
+      FOOT[s * 3] = fx; FOOT[s * 3 + 1] = fy + gx * fx + gz * fz; FOOT[s * 3 + 2] = 0.02 + fz;
+    }
+    // Each arm swings with the opposite leg.
+    for (let s = 0; s < 2; s++) {
+      const fwd = A > 1e-4 ? -(FOOT[s * 3 + 2] - 0.02) / A : 0, sx = s ? -1 : 1;
+      HAND[s * 3] = sx * (0.335 - 0.04 * run);
+      HAND[s * 3 + 1] = hy + 0.06 + 0.04 * m + run * (0.22 + 0.08 * Math.max(0, fwd));
+      HAND[s * 3 + 2] = 0.06 + 0.12 * run + fwd * m * (0.18 + 0.08 * run);
+    }
   } else if (pose === "read") {
     const sw = Math.sin(t * 1.3 + ph) * 0.05;
     hy = 0.565; hz = -0.02; lean = 0.12; nod = 0.25; KNEE[1] = 0.6;
@@ -5473,20 +5508,45 @@ export function bike(p, x, y, z, yaw, o = {}) {
   return p;
 }
 
-// Four legs swinging in diagonal pairs; `top` is where they meet the body.
-function legs4(p, xf, xb, zf, zb, top, gait, swing, lift, d, col, hoof) {
+// How a beast stands on its bit of hillside: the ground's rise per metre to its right (gx) and ahead (gz), and the
+// pitch and roll its body takes from them. Set by each beast before its legs are drawn.
+const TILT = { gx: 0, gz: 0, pitch: 0, roll: 0 };
+function lean4(o) {
+  const gx = o.gx ?? 0, gz = o.gz ?? 0;
+  TILT.gx = gx; TILT.gz = gz;
+  TILT.pitch = Math.max(-0.35, Math.min(0.35, -Math.atan(gz) * 0.9));
+  TILT.roll = Math.max(-0.2, Math.min(0.2, Math.atan(gx) * 0.45));
+}
+// Tip what follows about a point `top` above the frame's origin, to lie along the slope. Undo with two pops.
+const tilt = (p, top) => p.push(0, top, 0, 0, TILT.pitch, TILT.roll).push(0, -top, 0);
+// Four legs that plant and push. Each foot rests where it lands through its stance, gliding back under the body exactly
+// as far as the body goes forward, then lifts and swings through. Walking, they go in the four-beat order (left hind,
+// left fore, right hind, right fore); running, the diagonals pair up into a trot. `reach` is the length of a whole
+// stride in the beast's own units; feet find the slope under them and hips ride with the tilted body.
+function legs4(p, xf, xb, zf, zb, top, gait, reach, run, lift, d, col, hoof) {
+  const beta = 0.65 - 0.25 * run, sweep = beta * reach, { gx, gz, pitch, roll } = TILT;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
   for (let k = 0; k < 4; k++) {
-    const sx = k & 1 ? -1 : 1, front = k < 2, ph = gait + (front === sx > 0 ? 0 : PI);
-    const x = (front ? xf : xb) * sx, fz = (front ? zf : zb) + Math.sin(ph) * swing, fy = Math.max(0, Math.cos(ph)) * lift;
-    p.seg(x, top, front ? zf : zb, x, fy, fz, d, col, col === K.wool ? WOOL : MATTE);
-    if (hoof) p.add(BALL, x, fy + d * 0.3, fz + d * 0.1, d * 0.58, d * 0.32, d * 0.68, hoof);
+    const sx = k & 1 ? -1 : 1, front = k < 2, zc = front ? zf : zb, x0 = (front ? xf : xb) * sx;
+    const off = front ? (sx > 0 ? 0.25 : 0.75) + 0.25 * run : sx > 0 ? 0 : 0.5;
+    const u = (((gait / TAU + off) % 1) + 1) % 1;
+    const hx = x0 * cr, hy = top + x0 * sr * cp - zc * sp, hz = x0 * sr * sp + zc * cp;
+    let fz, fy = 0;
+    if (u < beta) fz = hz + sweep * (0.5 - u / beta);
+    else { const v = (u - beta) / (1 - beta); fz = hz + sweep * (v * v * (3 - 2 * v) - 0.5); fy = lift * Math.sin(PI * v); }
+    fy += gx * x0 + gz * fz;
+    p.seg(hx, hy, hz, x0, fy, fz, d, col, col === K.wool ? WOOL : MATTE);
+    if (hoof) p.add(BALL, x0, fy + d * 0.3, fz + d * 0.1, d * 0.58, d * 0.32, d * 0.68, hoof);
   }
 }
 export function sheep(p, x, y, z, yaw, o = {}) {
-  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0;
-  const wool = shade(K.wool, 0.93 + v * 0.07), face = v < 0.72 ? K.ink : C("#efe6d8");
-  p.frame(x, y, z, yaw, (o.lamb ? 0.5 : 0.8) * (0.94 + v * 0.12), v * 9);
-  legs4(p, 0.16, 0.16, 0.3, -0.3, 0.55, o.gait ?? 0, 0.12 * w, 0.07 * w, 0.075, K.ink, null);
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0, run = o.run ?? 0, gait = o.gait ?? 0;
+  const wool = shade(K.wool, 0.93 + v * 0.07), face = v < 0.72 ? K.ink : C("#efe6d8"), s = (o.lamb ? 0.5 : 0.8) * (0.94 + v * 0.12);
+  const bob = w * (0.012 + 0.04 * run) * Math.cos(2 * gait);
+  p.frame(x, y, z, yaw, s, v * 9);
+  lean4(o);
+  legs4(p, 0.16, 0.16, 0.3, -0.3, 0.55 + bob, gait, ((o.stride ?? 0.57) / s) * w, run, (0.08 + 0.05 * run) * w, 0.075, K.ink, null);
+  tilt(p, 0.55).push(0, bob, 0);
   p.add(BALL, 0, 0.74, 0, 0.44, 0.38, 0.6, wool, WOOL);
   p.add(BALL, 0, 0.94, -0.12, 0.3, 0.24, 0.36, wool, WOOL);
   p.add(BALL, 0, 0.74, -0.6, 0.09, 0.12, 0.08, wool, WOOL);
@@ -5499,15 +5559,18 @@ export function sheep(p, x, y, z, yaw, o = {}) {
     p.add(BALL, sx * 0.16, 0.04, -0.06, 0.11, 0.035, 0.055, face, MATTE, 0, 0, 0, 0, -sx * 0.3);
     if (face !== K.ink) p.add(BALL, sx * 0.1, 0.05, 0.13, 0.025, 0.03, 0.02, K.ink);
   }
-  p.pop();
+  p.pop().pop().pop().pop();
   return p;
 }
 // A Highland cow: shaggy, low and horned.
 export function cow(p, x, y, z, yaw, o = {}) {
-  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0;
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0, run = o.run ?? 0, gait = o.gait ?? 0;
   const coat = v < 0.6 ? K.ginger : v < 0.85 ? C("#d39a5a") : C("#3e332e"), dark = shade(coat, 0.82), sw = Math.sin(t * 0.9 + v * 7) * 0.08;
+  const bob = w * (0.015 + 0.04 * run) * Math.cos(2 * gait);
   p.frame(x, y, z, yaw, 0.85, v * 9);
-  legs4(p, 0.27, 0.27, 0.52, -0.55, 0.85, o.gait ?? 0, 0.14 * w, 0.08 * w, 0.17, dark, K.hoof);
+  lean4(o);
+  legs4(p, 0.27, 0.27, 0.52, -0.55, 0.85 + bob, gait, ((o.stride ?? 0.84) / 0.85) * w, run, (0.09 + 0.05 * run) * w, 0.17, dark, K.hoof);
+  tilt(p, 0.85).push(0, bob, 0);
   p.add(BALL, 0, 1.08, 0, 0.58, 0.52, 0.94, coat, WOOL);
   p.add(BALL, 0, 0.84, 0.02, 0.5, 0.3, 0.74, dark, WOOL);
   p.seg(0, 1.3, -0.86, sw, 0.62, -0.98, 0.07, coat, WOOL);
@@ -5523,17 +5586,18 @@ export function cow(p, x, y, z, yaw, o = {}) {
     p.seg(sx * 0.5, 0.2, 0.07, sx * 0.6, 0.42, -0.02, 0.06, K.horn);
     p.add(BALL, sx * 0.3, 0.02, -0.07, 0.13, 0.05, 0.08, coat, WOOL, 0, 0, 0, 0, -sx * 0.3);
   }
-  p.pop();
+  p.pop().pop().pop().pop();
   return p;
 }
 const PONIES = ["#8a6a4a", "#c8b49a", "#d9d4cc", "#5a3d2b"].map(C);
 // A Highland pony in a tartan blanket. `o.rider` sits in the saddle.
 export function pony(p, x, y, z, yaw, o = {}) {
-  const v = o.v ?? 0, t = o.t ?? 0, g = o.rider ? 0 : o.graze ?? 0, w = o.walk ?? 0, gait = o.gait ?? 0, rider = o.rider;
-  const coat = pick(PONIES, v), mane = coat === PONIES[2] ? C("#f1ede4") : C("#2b2420"), bob = Math.abs(Math.sin(gait)) * 0.04 * w;
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.rider ? 0 : o.graze ?? 0, w = o.walk ?? 0, gait = o.gait ?? 0, rider = o.rider, run = o.run ?? 0;
+  const coat = pick(PONIES, v), mane = coat === PONIES[2] ? C("#f1ede4") : C("#2b2420"), bob = w * (0.015 + 0.05 * run) * Math.cos(2 * gait);
   p.frame(x, y, z, yaw, 1, v * 9);
-  legs4(p, 0.18, 0.18, 0.46, -0.48, 0.8 + bob, gait, 0.16 * w, 0.1 * w, 0.13, coat, K.hoof);
-  p.push(0, bob, 0);
+  lean4(o);
+  legs4(p, 0.18, 0.18, 0.46, -0.48, 0.8 + bob, gait, (o.stride ?? 1.14) * w, run, (0.1 + 0.06 * run) * w, 0.13, coat, K.hoof);
+  tilt(p, 0.8).push(0, bob, 0);
   p.add(BALL, 0, 1.0, 0, 0.4, 0.4, 0.74, coat);
   const sw = Math.sin(t * 1.3 + v * 5) * 0.1;
   p.seg(0, 1.2, -0.66, sw * 0.4, 0.88, -0.86, 0.15, mane, WOOL);
@@ -5567,7 +5631,7 @@ export function pony(p, x, y, z, yaw, o = {}) {
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     for (const sx of [-1, 1]) p.seg(sx * 0.12, 1.82, 0.36, sx * 0.11, hy - 0.06 * cp - 0.26 * sp, hz - 0.06 * sp + 0.26 * cp, 0.018, K.saddle);
   }
-  p.pop();
+  p.pop().pop().pop();
   return p;
 }
 // Mallards: green-headed drakes and brown hens that bob and sometimes dabble.
@@ -5592,7 +5656,8 @@ export function collie(p, x, y, z, yaw, o = {}) {
   let by, bp = 0, n0, hy, hz, hp = 0, tail;
   if (pose === "trot") {
     by = 0.44; n0 = [0.5, 0.22]; hy = 0.62; hz = 0.42; hp = 0.15; tail = 0.06;
-    legs4(p, 0.08, 0.09, 0.26, -0.26, 0.42, o.gait ?? 0, 0.13 * w, 0.08 * w, 0.06, Wt, null);
+    lean4(o);
+    legs4(p, 0.08, 0.09, 0.26, -0.26, 0.42, o.gait ?? 0, (o.stride ?? 0.9) * w, 1, 0.08 * w, 0.06, Wt, null);
   } else {
     const sit = pose === "sit";
     by = sit ? 0.32 : 0.17; bp = sit ? -0.6 : 0; n0 = sit ? [0.5, 0.18] : [0.22, 0.22]; hy = sit ? 0.78 : 0.32; hz = sit ? 0.24 : 0.42; hp = sit ? -0.1 : 0; tail = -0.12;

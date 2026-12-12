@@ -1,8 +1,8 @@
 // agent(fleet): a walkable glen. Streams the land around the visitor, moves them about and paints each frame.
 import { Renderer, sky, makeClouds, GLOW_FLOATS } from "./render.js";
 import { buildChunk, sample, CHUNK, WATER_Y, spawnStation, spawnPoint, stationById, regionName, rng } from "./land.js";
-import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, BIKES } from "./models.js";
-import { Life, RIDES, WIND, local } from "./life.js";
+import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, BIKES, walkStride } from "./models.js";
+import { Life, RIDES, WIND, local, slopeAt, strideFor } from "./life.js";
 import { Trail, GlenMap } from "./map.js";
 
 const PI = Math.PI, TAU = PI * 2;
@@ -13,11 +13,11 @@ const keyOf = (cx, cz) => `${cx},${cz}`;
 const nextFrame = () => new Promise(r => requestAnimationFrame(r));
 const NEAR = 2;
 const ZOOM = [0.8, 1.4];
-// Top speed (m/s), acceleration, turning (rad/s) and body radius for each way of getting about.
+// Top speed (m/s), acceleration, turning (rad/s) and body radius for each way of getting about; on foot, a run too.
 const MODES = {
-  walk: { top: 4.2, acc: 14, turn: 9, r: 0.35 },
+  walk: { top: 2.4, run: 6, acc: 14, turn: 9, r: 0.35 },
   bike: { top: 9.5, acc: 6, turn: 3.2, r: 0.5 },
-  pony: { top: 7, acc: 5, turn: 3.4, r: 0.7 },
+  pony: { top: 6.5, acc: 5, turn: 3.4, r: 0.7 },
   boat: { top: 3.6, acc: 2.2, turn: 1.6, r: 1.1 },
 };
 const MOUNT = { bike: "Ride the bicycle", pony: "Ride the pony", boat: "Take the boat" };
@@ -26,6 +26,43 @@ const DISMOUNT = { bike: "Get off the bicycle", pony: "Climb down", boat: "Step 
 // Ways round an obstacle: the move itself, then glancing angles, then sliding along an axis.
 const SLIDES = [[0, 1], [0.45, Math.cos(0.45)], [-0.45, Math.cos(0.45)], ["x", 1], ["z", 1], [0.9, Math.cos(0.9)], [-0.9, Math.cos(0.9)]];
 const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+const STILL = [0, 0, 0, false];
+// Finding a way on foot: the most cells a side of the grid, the finest cell (m; fine enough to find a door), the
+// margin round the trip (m), and how many cells it may look at before settling for the nearest it reached.
+const PLAN = { cells: 240, fine: 0.25, margin: 12, budget: 24000 };
+const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+// How hard someone on foot can brake (m/s²), so they pull up on the spot and round corners without overshooting.
+const BRAKE = 9;
+// A double click or tap within this long (ms) and this near (px) runs.
+const TWICE = [380, 32];
+const LIE = { gx: 0, gz: 0 };
+// The cheapest cells first, for the way-finder.
+class Heap {
+  constructor() { this.k = []; this.v = []; }
+  get size() { return this.k.length; }
+  push(k, v) {
+    const K = this.k, V = this.v;
+    let i = K.length;
+    K.push(k); V.push(v);
+    while (i > 0) { const p = (i - 1) >> 1; if (K[p] <= k) break; K[i] = K[p]; V[i] = V[p]; i = p; }
+    K[i] = k; V[i] = v;
+  }
+  pop() {
+    const K = this.k, V = this.v, top = V[0], k = K.pop(), v = V.pop(), n = K.length;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && K[c + 1] < K[c]) c++;
+        if (K[c] >= k) break;
+        K[i] = K[c]; V[i] = V[c]; i = c;
+      }
+      K[i] = k; V[i] = v;
+    }
+    return top;
+  }
+}
 
 // Distance from a point to a solid's edge: circles are [x, z, r], blocks [x, z, half width, half depth, yaw].
 function gap(s, x, z) {
@@ -117,11 +154,14 @@ export class World {
     this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
     this.gs = {}; this.bodyList = []; this.pt = {};
     this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r) });
-    this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0 };
+    this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, run: 0, gx: 0, gz: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0 };
+    // The ground or floor underfoot, for the lie of the land beneath the visitor.
+    this.under = (x, z) => this.deck(x, z) ?? this.ground(x, z);
     this.cam = { x: 0, y: 0, z: 0, bx: 0, bz: 0, bias: 0 };
     this.t = opts.t ?? 0; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
     this.useLook(opts.look);
-    this.held = new Set(); this.target = null; this.pointer = null; this.started = false; this.frozen = false;
+    this.held = new Set(); this.target = null; this.pointer = null; this.started = false; this.frozen = false; this.shift = false;
+    this.tap = null; this.mark = null;
     this.card = null; this.dismissed = new Set(); this.still = 0; this.sessions = new Map(); this.sv = null;
     this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
     this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
@@ -241,49 +281,165 @@ export class World {
   }
 
   // ---- the visitor ----
-  // Which way the visitor wants to go, as a unit direction and an eagerness from 0 to 1.
+  // Which way the visitor wants to go, as a unit direction, an eagerness from 0 to 1, and whether they're running.
   intent(dt) {
     const P = this.P;
     let ix = 0, iz = 0;
     for (const k of this.held) { const v = KEYS[k]; if (v) { ix += v[0]; iz += v[1]; } }
-    if (ix || iz) { this.target = null; const l = Math.hypot(ix, iz); return [ix / l, iz / l, 1]; }
+    if (ix || iz) { this.target = null; const l = Math.hypot(ix, iz); return [ix / l, iz / l, 1, this.shift]; }
     const T = this.target;
-    if (!T) return [0, 0, 0];
+    if (!T) return STILL;
     if (T.ride) {
-      if (P.mode !== "walk") { this.target = null; return [0, 0, 0]; }
+      if (P.mode !== "walk") { this.target = null; return STILL; }
       T.x = T.ride.x; T.z = T.ride.z;
     }
-    const dx = T.x - P.x, dz = T.z - P.z, d = Math.hypot(dx, dz);
-    const stop = T.stop ?? (P.mode === "walk" ? 0.25 : 1.2);
-    if (T.ride && d < RIDES[T.ride.k]) { this.target = null; this.mount(T.ride); return [0, 0, 0]; }
-    if (d < stop) { this.target = null; if (T.agent) this.approach(T.agent); return [0, 0, 0]; }
-    // Give up on somewhere that can't be reached.
-    if (d < T.best - 0.05) { T.best = d; T.since = 0; } else if ((T.since += dt) > 1.4) {
+    const foot = P.mode === "walk", stop = T.stop ?? (foot ? 0.25 : 1.2);
+    // On foot, find the way round whatever's in between before setting off (a drag steers by hand).
+    if (foot && !T.drag && !T.path) this.plan(T, stop, false);
+    const d = Math.hypot(T.x - P.x, T.z - P.z);
+    if (T.ride && d < RIDES[T.ride.k]) { this.target = null; this.mount(T.ride); return STILL; }
+    if (d < stop) { this.target = null; if (T.agent) this.approach(T.agent, T.run); return STILL; }
+    // Make for the next corner of the way, and cut it once the one after is in sight.
+    const W = T.path;
+    if (W && T.k < W.length) {
+      if ((T.look -= dt) <= 0) {
+        T.look = 0.2;
+        const n = W[T.k + 1] ?? [T.x, T.z];
+        if (this.line(P.x, P.z, n[0], n[1])) T.k++;
+      }
+      while (T.k < W.length && Math.hypot(W[T.k][0] - P.x, W[T.k][1] - P.z) < (T.run ? 1 : 0.55)) T.k++;
+    }
+    const w = W && T.k < W.length ? W[T.k] : null, wx = w ? w[0] : T.x, wz = w ? w[1] : T.z;
+    const dw = Math.hypot(wx - P.x, wz - P.z) || 1e-6;
+    // How far is left to go, corner by corner, and whether that's still coming down.
+    let rest = dw;
+    if (w) {
+      let ax = wx, az = wz;
+      for (let k = T.k + 1; k <= W.length; k++) { const b = W[k] ?? [T.x, T.z]; rest += Math.hypot(b[0] - ax, b[1] - az); ax = b[0]; az = b[1]; }
+    }
+    if (rest < T.best - 0.05) { T.best = rest; T.since = 0; }
+    else if ((T.since += dt) > (foot && !T.drag && T.tries < 2 ? 0.7 : 1.4)) {
+      // Held up (a beast in the gateway, someone in the door) or out of way: look again from here, twice, before
+      // giving up.
+      if (foot && !T.drag && T.tries < 2) { T.tries++; this.plan(T, stop, true); T.best = Infinity; T.since = 0; return STILL; }
       // Stuck short of someone (a wall, a fence) but within earshot: they still come over to talk.
       const a = T.agent && this.agent(T.agent);
       this.target = null;
       if (a && a.near < 6) this.openCard(a);
-      return [0, 0, 0];
+      return STILL;
     }
-    return [dx / d, dz / d, clamp((d - stop) / (P.mode === "walk" ? 1.2 : 3) + 0.15, 0, 1)];
+    if (!foot) return [(wx - P.x) / dw, (wz - P.z) / dw, clamp((d - stop) / 3 + 0.15, 0, 1), false];
+    // Brake to pull up on the spot, and ease off for a sharp corner.
+    const top = T.run ? MODES.walk.run : MODES.walk.top;
+    let v = Math.sqrt(2 * BRAKE * Math.max(rest - stop, 0)) + 0.5;
+    if (w) {
+      const n = W[T.k + 1] ?? [T.x, T.z], nx = n[0] - wx, nz = n[1] - wz, nl = Math.hypot(nx, nz) || 1e-6;
+      const turn = ((wx - P.x) * nx + (wz - P.z) * nz) / (dw * nl), vc = top * (0.4 + 0.6 * Math.max(turn, 0));
+      v = Math.min(v, Math.sqrt(vc * vc + 2 * BRAKE * dw));
+    }
+    return [(wx - P.x) / dw, (wz - P.z) / dw, clamp(v / top, 0, 1), !!T.run];
+  }
+  // A way on foot to the target round walls, houses, fences and water: A* over a grid of the ground between, the
+  // turns pulled taut into the corners to make for (none when the way is straight). If there's no way there, the way
+  // to the nearest spot that can be reached, and the target is marked lost. `crowd` counts people and beasts too.
+  plan(T, stop, crowd) {
+    const P = this.P, r = MODES.walk.r;
+    T.path = []; T.k = 0; T.look = 0; T.tries ??= 0;
+    // Somewhere no one can stand (a roof, a hedge, a wall): the nearest spot beside it that someone could.
+    if (!T.agent && !T.ride && !this.stand(T.x, T.z, r, crowd)) { const [x, z] = this.free(T.x, T.z); T.x = x; T.z = z; }
+    const short = Math.max(stop - 0.3, 0);
+    if (this.line(P.x, P.z, T.x, T.z, short, crowd)) return;
+    const span = Math.max(Math.abs(T.x - P.x), Math.abs(T.z - P.z)) + 2 * PLAN.margin;
+    const h = Math.max(PLAN.fine, span / PLAN.cells), n = Math.ceil(span / h) + 1, N = n * n;
+    const x0 = (P.x + T.x) / 2 - (n * h) / 2, z0 = (P.z + T.z) / 2 - (n * h) / 2;
+    const G = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), seen = new Int8Array(N), shut = new Uint8Array(N);
+    const cx = c => x0 + ((c % n) + 0.5) * h, cz = c => z0 + (((c / n) | 0) + 0.5) * h;
+    const pass = c => {
+      if (!seen[c]) seen[c] = this.stand(cx(c), cz(c), r * 0.8, crowd) ? 1 : -1;
+      return seen[c] > 0;
+    };
+    const s = clamp(Math.floor((P.z - z0) / h), 0, n - 1) * n + clamp(Math.floor((P.x - x0) / h), 0, n - 1);
+    const reach = Math.max(stop, h * 0.75), heap = new Heap();
+    seen[s] = 1; G[s] = 0; heap.push(0, s);
+    let best = s, bh = Infinity, goal = -1, spent = 0;
+    while (heap.size && spent < PLAN.budget) {
+      const c = heap.pop();
+      if (shut[c]) continue;
+      shut[c] = 1; spent++;
+      const dT = Math.hypot(cx(c) - T.x, cz(c) - T.z);
+      if (dT < bh) { bh = dT; best = c; }
+      if (dT <= reach) { goal = c; break; }
+      const ci = c % n, cj = (c / n) | 0;
+      for (const [di, dj] of STEPS) {
+        const i = ci + di, j = cj + dj;
+        if (i < 0 || j < 0 || i >= n || j >= n) continue;
+        const m = j * n + i;
+        if (shut[m] || !pass(m)) continue;
+        // No cutting a corner past the end of a wall.
+        if (di && dj && (!pass(cj * n + i) || !pass(j * n + ci))) continue;
+        const g = G[c] + (di && dj ? Math.SQRT2 : 1) * h;
+        if (g < G[m]) { G[m] = g; from[m] = c; heap.push(g + 1.4 * Math.hypot(cx(m) - T.x, cz(m) - T.z), m); }
+      }
+    }
+    T.lost = goal < 0;
+    // Walk back from the end, keeping only the cells where the way turns.
+    const turns = [];
+    let c = goal >= 0 ? goal : best, pd = null;
+    if (!T.lost) turns.push([T.x, T.z]);
+    while (c !== s && c >= 0) {
+      const p = from[c];
+      if (p < 0) break;
+      const d = (c % n) - (p % n) + 3 * (((c / n) | 0) - ((p / n) | 0));
+      if (d !== pd) turns.push([cx(c), cz(c)]);
+      pd = d; c = p;
+    }
+    turns.reverse();
+    // Pull the way taut: from each corner, straight on to the furthest turn in sight.
+    let ax = P.x, az = P.z, i = 0;
+    while (i < turns.length) {
+      let j = i;
+      while (j + 1 < turns.length && this.line(ax, az, turns[j + 1][0], turns[j + 1][1], 0, crowd)) j++;
+      if (j === turns.length - 1 && !T.lost) break;
+      T.path.push(turns[j]);
+      ax = turns[j][0]; az = turns[j][1]; i = j + 1;
+    }
+  }
+  // Whether someone of radius r could stand at (x, z); `crowd` counts the people and beasts close by too.
+  stand(x, z, r, crowd = false) {
+    if (this.footing("walk", x, z) == null || this.solids.hit(x, z, r)) return false;
+    if (crowd) for (const b of this.bodyList) if (Math.hypot(x - b[0], z - b[1]) < r + b[2]) return false;
+    return true;
   }
   control(dt) {
     const P = this.P;
-    const [ix, iz, mag] = this.frozen ? [0, 0, 0] : this.intent(dt);
+    const [ix, iz, mag, run] = this.frozen ? STILL : this.intent(dt);
     const x0 = P.x, z0 = P.z;
-    if (P.mode === "walk") this.walk(dt, ix, iz, mag);
+    if (P.mode === "walk") this.walk(dt, ix, iz, mag, run);
     else this.steer(dt, ix, iz, mag);
     const dist = Math.hypot(P.x - x0, P.z - z0);
     P.speed = P.mode === "walk" ? dist / Math.max(dt, 1e-4) : P.speed;
     P.y = damp(P.y, P.ty, 18, dt);
-    if (P.mode === "walk") { P.gait += dist * 2.6; P.amp = damp(P.amp, clamp(P.speed / 2, 0, 1), 10, dt); }
-    else if (P.mode === "bike") {
+    // The feet keep to the ground: the stride turns over exactly as fast as the ground goes by (see walkStride), and
+    // lengthens into a run as the pace picks up.
+    if (P.mode === "walk") {
+      P.amp = damp(P.amp, clamp(P.speed / 0.8, 0, 1), 10, dt);
+      P.run = damp(P.run, clamp((P.speed - 1.6) / 3.4, 0, 1), 6, dt);
+      P.gait += (dist * TAU) / (walkStride(P.run * P.amp) * Math.max(P.amp, 0.3));
+    } else if (P.mode === "bike") {
       P.wheel += dist / 0.33; P.crank += dist * 1.2;
       P.lean = damp(P.lean, clamp(-P.yawRate * P.speed * 0.04, -0.3, 0.3), 6, dt);
-    } else if (P.mode === "pony") { P.gait += dist * 2.2; P.amp = damp(P.amp, clamp(P.speed / 2.5, 0, 1), 6, dt); }
-    else {
+    } else if (P.mode === "pony") {
+      P.amp = damp(P.amp, clamp(P.speed / 0.6, 0, 1), 6, dt);
+      P.run = damp(P.run, clamp((P.speed - 2.2) / 3, 0, 1), 4, dt);
+      P.gait += (dist * TAU) / (strideFor("pony", P.run) * Math.max(P.amp, 0.3));
+    } else {
       P.rowing = P.speed > 0.2 || Math.abs(P.yawRate) > 0.1 || mag > 0;
       if (P.rowing) P.row += dt * TAU * 0.9;
+    }
+    // Lean into a climb and set the feet to the lie of the land.
+    if (P.mode === "walk" || P.mode === "pony") {
+      slopeAt(this.under, P.x, P.z, P.yaw, LIE, P.mode === "pony" ? 0.8 : 0.35);
+      P.gx = damp(P.gx, LIE.gx, 8, dt); P.gz = damp(P.gz, LIE.gz, 8, dt);
     }
     // Glance at whoever is close by.
     let look = 0, best = 6;
@@ -295,8 +451,8 @@ export class World {
     return mag > 0;
   }
   // On foot: steer the velocity itself, so stops and turns are quick.
-  walk(dt, ix, iz, mag) {
-    const P = this.P, M = MODES.walk, wx = ix * mag * M.top, wz = iz * mag * M.top;
+  walk(dt, ix, iz, mag, run = false) {
+    const P = this.P, M = MODES.walk, top = run ? M.run : M.top, wx = ix * mag * top, wz = iz * mag * top;
     const ax = wx - P.vx, az = wz - P.vz, al = Math.hypot(ax, az), lim = M.acc * dt;
     if (al > lim) { P.vx += (ax / al) * lim; P.vz += (az / al) * lim; } else { P.vx = wx; P.vz = wz; }
     const sp = Math.hypot(P.vx, P.vz);
@@ -351,7 +507,7 @@ export class World {
   mount(m) {
     const P = this.P;
     this.life.take(m);
-    Object.assign(P, { mode: m.k, ride: m, x: m.x, z: m.z, yaw: m.yaw, speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, yawRate: 0, rowing: false });
+    Object.assign(P, { mode: m.k, ride: m, x: m.x, z: m.z, yaw: m.yaw, speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, run: 0, yawRate: 0, rowing: false });
     P.ty = this.footing(m.k, m.x, m.z) ?? (m.k === "boat" ? WATER_Y : this.ground(m.x, m.z));
     P.y = P.ty;
     this.target = null;
@@ -363,7 +519,7 @@ export class World {
     if (!spot) spot = P.mode === "boat" ? this.shore() : this.aside();
     if (!spot) return;
     this.life.leave(m, P.x, P.z, P.yaw);
-    Object.assign(P, { mode: "walk", ride: null, x: spot[0], z: spot[1], speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, yawRate: 0, rowing: false });
+    Object.assign(P, { mode: "walk", ride: null, x: spot[0], z: spot[1], speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, run: 0, yawRate: 0, rowing: false });
     P.ty = this.footing("walk", P.x, P.z) ?? this.ground(P.x, P.z);
     if (m.k === "boat") P.y = P.ty;
     this.say(m.k === "boat" ? "You step ashore." : "You're on foot again.");
@@ -430,12 +586,12 @@ export class World {
     }
   }
   // Head over to an agent (from their name tag), or open their card if they're already close.
-  approach(id) {
+  approach(id, run = false) {
     const a = this.agent(id);
     if (!a) return;
     this.dismissed.delete(id);
     if (a.near < 3.6) { this.openCard(a); return; }
-    this.target = { x: a.x, z: a.z, stop: 2.3, agent: id, best: Infinity, since: 0 };
+    this.target = { x: a.x, z: a.z, stop: 2.3, agent: id, run, best: Infinity, since: 0 };
     this.started = true;
   }
   // A house is met through whoever works nearest its gate, its first agent; anyone else is just themselves.
@@ -450,16 +606,14 @@ export class World {
     const d = this.who(id);
     if (!d) return;
     const a = this.agent(d.id);
-    if (a && a.near <= 16 && this.clear(a.x, a.z, 2.3)) { this.reveal(); this.approach(d.id); }
+    if (a && a.near <= 16 && this.line(this.P.x, this.P.z, a.x, a.z, 2.3)) { this.reveal(); this.approach(d.id); }
     else await this.travel(d.id);
   }
-  // Whether the visitor could walk straight to within `short` of (x, z), with no wall, house or water in between.
-  clear(x, z, short = 0) {
-    const P = this.P, d = Math.hypot(x - P.x, z - P.z), r = MODES.walk.r;
-    for (let s = 0.5; s < d - short; s += 0.5) {
-      const px = P.x + ((x - P.x) / d) * s, pz = P.z + ((z - P.z) / d) * s;
-      if (this.footing("walk", px, pz) == null || this.solids.hit(px, pz, r)) return false;
-    }
+  // Whether someone could walk straight from one spot to within `short` of another, with no wall, house or water in
+  // between; `crowd` counts the people and beasts close by too.
+  line(ax, az, bx, bz, short = 0, crowd = false) {
+    const d = Math.hypot(bx - ax, bz - az), r = MODES.walk.r;
+    for (let s = 0.5; s < d - short; s += 0.5) if (!this.stand(ax + ((bx - ax) / d) * s, az + ((bz - az) / d) * s, r, crowd)) return false;
     return true;
   }
   // Bring the glen into view and the keys back to walking.
@@ -802,14 +956,15 @@ export class World {
   listen() {
     const c = this.el.canvas, on = (t, ev, f, o) => { t.addEventListener(ev, f, o); this.offs.push(() => t.removeEventListener(ev, f, o)); };
     on(c, "keydown", e => {
+      this.shift = e.shiftKey;
       if (e.altKey || e.metaKey || e.ctrlKey) return;
       if (KEYS[e.code]) { this.held.add(e.code); this.started = true; e.preventDefault(); }
       else if (e.code === "KeyE" || e.code === "Enter" || e.code === "Space") { if (!e.repeat) this.act(); e.preventDefault(); }
       else if (e.key === "+" || e.key === "=") this.zoomBy(1);
       else if (e.key === "-" || e.key === "_") this.zoomBy(-1);
     });
-    on(c, "keyup", e => this.held.delete(e.code));
-    on(c, "blur", () => this.held.clear());
+    on(c, "keyup", e => { this.shift = e.shiftKey; this.held.delete(e.code); });
+    on(c, "blur", () => { this.held.clear(); this.shift = false; });
     // Escape puts the map away first (the dialog does that itself), then the card, then the full screen.
     on(this.root, "keydown", e => { if (e.key === "Escape" && this.card && !this.map.isOpen) { this.closeCard(true); c.focus({ preventScroll: true }); e.preventDefault(); } });
     // F opens the glen out to the whole screen from anywhere in it, and Escape brings it back; M opens the map.
@@ -860,25 +1015,29 @@ export class World {
     this.io = new IntersectionObserver(([e]) => { this.inView = e.isIntersecting; this.wake(); });
     this.io.observe(this.el.stage);
   }
-  // A click or tap: walk there, or go to whoever or whatever was under it.
+  // A click or tap: walk there, or go to whoever or whatever was under it. Twice in quick succession: run.
   aim(e, drag) {
     const rect = this.el.canvas.getBoundingClientRect(), sx = e.clientX - rect.left, sy = e.clientY - rect.top, w = this.r.win;
     if (this.frozen || (!drag && (sx < w.x || sx > w.x + w.w || sy < w.y || sy > w.y + w.h))) return;
     const hit = this.r.unproject(sx, sy, (x, z) => this.ground(x, z));
     if (!hit) return;
-    const [x, z] = hit;
+    const [x, z] = hit, tap = this.tap;
+    const twice = !drag && tap && e.timeStamp - tap.t < TWICE[0] && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < TWICE[1];
+    if (!drag) this.tap = twice ? null : { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    // Dragging on from a double click keeps running.
+    const run = drag ? !!this.target?.run : !!twice;
     this.started = true;
     if (!drag) {
       let near = null, nd = 1.3;
       for (const a of this.life.agents) { const d = Math.hypot(a.x - x, a.z - z); if (d < nd) { nd = d; near = a; } }
-      if (near) { this.approach(near.id); return; }
+      if (near) { this.approach(near.id, run); return; }
       if (this.P.mode === "walk") {
         let ride = null, rd = 1.4;
         for (const m of this.life.each()) if (RIDES[m.k]) { const d = Math.hypot(m.x - x, m.z - z); if (d < rd) { rd = d; ride = m; } }
-        if (ride) { this.target = { x: ride.x, z: ride.z, ride, stop: 0, best: Infinity, since: 0 }; return; }
+        if (ride) { this.target = { x: ride.x, z: ride.z, ride, stop: 0, run, best: Infinity, since: 0 }; return; }
       }
     }
-    this.target = { x, z, best: Infinity, since: 0 };
+    this.target = { x, z, run, drag, best: Infinity, since: 0 };
   }
 
   // ---- moving the visitor by fiat ----
@@ -887,7 +1046,7 @@ export class World {
     const P = this.P, m = P.ride;
     if (!m) return;
     this.life.leave(m, P.x, P.z, P.yaw);
-    Object.assign(P, { mode: "walk", ride: null, speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, yawRate: 0, rowing: false });
+    Object.assign(P, { mode: "walk", ride: null, speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, run: 0, yawRate: 0, rowing: false });
   }
   // The nearest spot around (x, z) where someone on foot can stand.
   free(x, z) {
@@ -902,7 +1061,7 @@ export class World {
   teleport(x, z, yaw = this.P.yaw) {
     const P = this.P;
     this.release();
-    Object.assign(P, { x, z, yaw, speed: 0, vx: 0, vz: 0, yawRate: 0, amp: 0 });
+    Object.assign(P, { x, z, yaw, speed: 0, vx: 0, vz: 0, yawRate: 0, amp: 0, run: 0 });
     P.ty = P.y = this.footing("walk", x, z) ?? this.ground(x, z);
     this.target = null; this.still = 0;
     this.closeCard();
@@ -965,12 +1124,28 @@ export class World {
     const t = this.el.tools?.getBoundingClientRect();
     this.toolsBox = t && t.width > 0 ? [t.left - box.left, t.top - box.top, t.right - box.left, t.bottom - box.top] : null;
   }
+  // A ring on the ground where the visitor is headed on foot: drawn in tight as they set off, let go as they arrive.
+  markTarget(dyn) {
+    const T = this.target;
+    if (T && !T.drag && !T.agent && !T.ride && this.P.mode === "walk") {
+      if (this.mark?.T !== T) this.mark = { T, at: this.t, end: null };
+    } else if (this.mark && this.mark.end == null) this.mark.end = this.t;
+    const M = this.mark;
+    if (!M) return;
+    const age = this.t - M.at, k = M.end == null ? 1 : 1 - (this.t - M.end) / 0.35;
+    if (k <= 0) { this.mark = null; return; }
+    const x = M.T.x, z = M.T.z, y = this.footing("walk", x, z) ?? this.ground(x, z), still = this.reduced.matches;
+    const rad = 0.34 + (M.T.run ? 0.08 : 0) + (still ? 0 : 0.4 * Math.exp(-age * 6)), pulse = still ? 1 : 0.85 + 0.15 * Math.cos(age * 5);
+    dyn.blob(x, y, z, rad, rad, 0, 0.75 * k * Math.min(age * 6, 1) * pulse, 1);
+  }
 
   // ---- painting ----
   paint(now, dt = 0) {
     const r = this.r, P = this.P, ox = this.ox, oz = this.oz, night = sky(this.hourNow).night;
     const dyn = this.dyn.reset(ox, oz), own = this.life.draw(dyn, this.t, night, [this.cam.x, this.cam.z], P);
+    this.markTarget(dyn);
     r.upload("dynamic", dyn);
+    r.uploadBlobs(dyn.blobData, dyn.blobs);
     // Lamps and windows in the land only glow after dark; the moving ones carry their own night.
     const sg = night > 0.01 ? this.merged.glows : 0, dg = dyn.glows, n = (sg + dg) * GLOW_FLOATS;
     if (n > this.glowBuf.length) this.glowBuf = new Float32Array(Math.ceil((sg + dg) * 1.5) * GLOW_FLOATS);
@@ -1175,7 +1350,8 @@ export class World {
   state() {
     const P = this.P, r = this.r, num = v => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
     return {
-      x: num(P.x), y: num(P.y), z: num(P.z), yaw: num(P.yaw), mode: P.mode, speed: num(P.speed),
+      x: num(P.x), y: num(P.y), z: num(P.z), yaw: num(P.yaw), mode: P.mode, speed: num(P.speed), run: num(P.run),
+      target: this.target ? { x: num(this.target.x), z: num(this.target.z), run: !!this.target.run, path: this.target.path?.length ?? null, lost: !!this.target.lost } : null,
       card: this.card, session: this.sessionState(), hint: this.hintText, region: this.regionName, chunks: this.built.size, queued: this.queue.length,
       winScale: num(this.winScale), tags: [...this.tagEls.values()].filter(e => !e.hidden).map(e => e.textContent),
       agents: this.life.agents.map(a => [a.id, num(a.near)]), parts: this.merged.counts.reduce((s, n) => s + n, 0),
@@ -1188,15 +1364,16 @@ export class World {
     return s ? { at: s.at, of: a.data.session?.steps?.length ?? 0, typed: this.sv?.shown ?? null, sources: s.sources, notes: s.notes } : null;
   }
   // Run the world on a fixed clock, as if someone were holding keys or had clicked somewhere.
-  sim(secs, { keys = [], target = null, hold = false } = {}) {
+  sim(secs, { keys = [], target = null, hold = false, run = false } = {}) {
     const dt = 1 / 30, now = performance.now();
     this.held = new Set(keys);
+    this.shift = run;
     if (keys.length) this.started = true;
-    if (typeof target === "string") this.approach(target);
-    else if (target) { this.target = { x: target[0], z: target[1], best: Infinity, since: 0 }; this.started = true; }
+    if (typeof target === "string") this.approach(target, run);
+    else if (target) { this.target = { x: target[0], z: target[1], run, best: Infinity, since: 0 }; this.started = true; }
     const n = Math.round(secs / dt);
     for (let k = 0; k < n; k++) this.step(dt, now + k * dt * 1000, false);
-    if (!hold) this.held.clear();
+    if (!hold) { this.held.clear(); this.shift = false; }
     this.paint(now + n * dt * 1000, dt);
     this.hintClock = this.placeClock = this.miniClock = 0;
     this.hud(dt);
