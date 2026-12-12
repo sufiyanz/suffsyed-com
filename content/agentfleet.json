@@ -1455,5 +1455,97 @@
         }
       ]
     }
-  ]
+  ],
+  "errands": {
+    "intro": "Every agent in the glen works on its own, but nothing leaves without Suff’s say-so. Work arrives by bicycle and waits in the tray; once it’s signed it goes on its way. Routine errands, like the coffee, never come here.",
+    "chains": [
+      {
+        "id": "oblivious",
+        "title": "What most people are oblivious to",
+        "kind": "sayso",
+        "courier": "Dot",
+        "boot": "waiting",
+        "stops": [
+          {
+            "agent": "hype-debunker",
+            "makes": "What actually shipped this quarter, with the fog taken out"
+          },
+          {
+            "agent": "competitor-watcher",
+            "makes": "Who’s quietly building on it, and who’s only announcing"
+          },
+          {
+            "agent": "draft-editor",
+            "makes": "A first draft, edited for clarity and then for rhythm"
+          },
+          {
+            "study": true
+          },
+          {
+            "agent": "reader-insights",
+            "makes": "Sets it out for future(memo) readers"
+          }
+        ],
+        "end": {
+          "href": "/futurememo/what-most-people-are-oblivious-to/",
+          "label": "Read the memo"
+        }
+      },
+      {
+        "id": "end-of-design",
+        "title": "The End of Design report",
+        "kind": "sayso",
+        "courier": "Wilf",
+        "boot": {
+          "leg": 2,
+          "at": 0.4
+        },
+        "stops": [
+          {
+            "agent": "spec-to-prototype",
+            "makes": "A clickable prototype of every argument"
+          },
+          {
+            "agent": "brand-keeper",
+            "makes": "Charts and type in the house style"
+          },
+          {
+            "agent": "one-pager-compressor",
+            "makes": "Forty pages that also fit on one"
+          },
+          {
+            "study": true
+          },
+          {
+            "agent": "draft-editor",
+            "makes": "A last pass before it goes out"
+          }
+        ],
+        "end": {
+          "href": "/the-end-of-design-report/",
+          "label": "Read the report"
+        }
+      },
+      {
+        "id": "beans",
+        "title": "Monday’s coffee",
+        "kind": "routine",
+        "courier": "Pip",
+        "boot": {
+          "leg": 1,
+          "at": 0.15
+        },
+        "stops": [
+          {
+            "agent": "bean-sourcer",
+            "makes": "A bag from a small roaster"
+          },
+          {
+            "agent": "one-on-one-prep",
+            "makes": "Coffee for Monday’s one-to-ones"
+          }
+        ]
+      }
+    ]
+  }
 }

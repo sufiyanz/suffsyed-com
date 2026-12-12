@@ -221,6 +221,37 @@ for (const [id, i, j] of STATION_DEFS) {
 for (const st of STATIONS) st.h = Math.max(landHeight(st.x, st.z) + coastLift(st.x, st.z, seaDist(st.x, st.z, laneDist(st.x, st.z))), 0.5);
 // The keepers' compound stands up on a shelf of basalt above the loch.
 for (const st of STATIONS) if (st.id === "lighthouse") st.h += 1.5;
+// Suff's study: a stone bothy across the lane from the walled garden, at the first crossroads, where the work the
+// houses make comes in for his say-so. It isn't one of the houses, so it keeps out of STATIONS.
+export const STUDY = (() => {
+  const home = STATIONS.find(s => s.id === "garden"), c = home.junction, far = 12;
+  let q = null, best = -Infinity;
+  for (const k of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    if (k[0] === home.q[0] && k[1] === home.q[1]) continue;
+    let score = Infinity, moor = 0;
+    for (let n = 0; n < 9; n++) {
+      const a = (n / 8) * Math.PI * 2, r = n ? 9 : 0, x = c[0] + k[0] * far + Math.cos(a) * r, z = c[1] + k[1] * far + Math.sin(a) * r;
+      score = Math.min(score, riverDist(x, z), lochDist(x, z));
+      moor = Math.max(moor, highMask(x, z));
+    }
+    // Dry ground off the moor, and north of the crossroads where it can, so the door looks down the glen at you.
+    score = Math.min(score, 16) - 30 * moor + (k[1] < 0 ? 6 : 0);
+    if (score > best) { best = score; q = k; }
+  }
+  let x = c[0] + q[0] * far, z = c[1] + q[1] * far;
+  for (let k = 0; k < 12 && laneDist(x, z) < 12.5; k++) { x += q[0]; z += q[1]; }
+  const h = Math.max(landHeight(x, z) + coastLift(x, z, seaDist(x, z, laneDist(x, z))), 0.5), yaw = Math.atan2(c[0] - x, c[1] - z);
+  // The flagged path from the door to the lane, which the hedges and dykes open up for.
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), ax = x + cy * 0.9 + sy * 2.3, az = z - sy * 0.9 + cy * 2.3;
+  let bx = ax, bz = az;
+  for (let k = 0; k < 80 && laneDist(bx, bz) > LANE_HALF + 0.3; k++) { bx += sy * 0.5; bz += cy * 0.5; }
+  return { id: "study", x, z, q, junction: c, h, yaw, walk: [ax, az, bx, bz] };
+})();
+const studyDist = (x, z) => Math.hypot(x - STUDY.x, z - STUDY.z);
+const walkDist = (x, z) => {
+  const [ax, az, bx, bz] = STUDY.walk, ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1);
+  return Math.hypot(x - ax - ux * t, z - az - uz * t);
+};
 // Each yard has its own outline, in its house's frame (x along the front, z out of the door): [x0, x1, z0, z1, corner].
 // Where it meets the crossroads it stands back from the lanes, running alongside them.
 const OUTLINE = {
@@ -287,6 +318,7 @@ function pondAt(i, j) {
       const d = Math.hypot(x - st.x, z - st.z), off = Math.atan2(x - st.x, z - st.z) - st.yaw;
       if (d < r + 17 || (d < 48 && Math.cos(off) > 0.6)) ok = false;
     }
+    if (studyDist(x, z) < r + 16) ok = false;
     for (const lk of FORCED_LOCHS) if (Math.hypot(x - lk.x, z - lk.z) < lk.r + r + 10) ok = false;
     for (const cn of CANALS) if (canalDist(cn, x, z) < r + 10) ok = false;
     if (ok) pd = { x, z, r };
@@ -360,6 +392,8 @@ function heightAt(x, z, W, S) {
   let h = landHeight(x, z) + coastLift(x, z, S);
   const [st, d] = nearestStation(x, z);
   if (d < 30) h = lerp(st.h, h, smoothstep(13, 26, d));
+  const dS = studyDist(x, z);
+  if (dS < 14) h = lerp(STUDY.h, h, smoothstep(6, 13, dS));
   h += dell(x, z)[0];
   let shore = smoothstep(0, 12, W);
   // Round the lighthouse the shelf drops sheer into the loch instead of shelving down to a beach.
@@ -372,12 +406,14 @@ function heightAt(x, z, W, S) {
   return lerp(SEA_Y, h, 0.1 * smoothstep(0, 0.3, t) + 0.9 * smoothstep(0.18, 0.97, t)) + rough;
 }
 function yardAt(x, z) {
+  // The study's patch of worn grass, ragged at the edge.
+  const dS = studyDist(x, z), own = dS < 9 ? 1 - smoothstep(5.2, 7.2, dS + (vnoise(x / 2.5, z / 2.5, 96) - 0.5) * 1.6) : 0;
   const [st, d] = nearestStation(x, z);
   // Out on the headland the worn ground has no neat edge.
-  if (st.id === "observatory") return 1 - smoothstep(8.8, 12.2, d + (vnoise(x / 4.5, z / 4.5, 97) - 0.5) * 5);
-  if (d > 26) return 0;
+  if (st.id === "observatory") return Math.max(own, 1 - smoothstep(8.8, 12.2, d + (vnoise(x / 4.5, z / 4.5, 97) - 0.5) * 5));
+  if (d > 26) return own;
   const [lx, lz] = toLocal(st, x, z);
-  return 1 - smoothstep(-0.9, 0.9, outlineDist(st, lx, lz));
+  return Math.max(own, 1 - smoothstep(-0.9, 0.9, outlineDist(st, lx, lz)));
 }
 
 // One point, from scratch. Chunks repeat this arithmetic on a grid.
@@ -525,11 +561,11 @@ function stationHerds() {
     const hill = st.id === "smithy" || st.id === "observatory" ? 1 : 0.5, spots = [];
     const fits = (x, z, id) => {
       const g = sample(x, z);
-      return g.lane > 3.2 && g.W > 3.2 && g.yard < 0.01 && g.high < hill && pathDist(st, x, z) > 2.5 && field(x, z).id === id;
+      return g.lane > 3.2 && g.W > 3.2 && g.yard < 0.01 && g.high < hill && pathDist(st, x, z) > 2.5 && studyDist(x, z) > 13 && field(x, z).id === id;
     };
     for (let ri = 0; ri < 5; ri++) for (let ai = 0; ai < 18; ai++) {
       const a = (ai / 18) * Math.PI * 2 + ri * 0.35, rad = 15 + ri * 3, x = st.x + Math.sin(a) * rad, z = st.z + Math.cos(a) * rad;
-      if (pathDist(st, x, z) < 6) continue;
+      if (pathDist(st, x, z) < 6 || studyDist(x, z) < 16) continue;
       const g = sample(x, z);
       if (g.lane > 6 && g.W > 6 && g.yard < 0.01 && g.high < hill) spots.push({ x, z, id: field(x, z).id });
     }
@@ -563,7 +599,7 @@ export function chunkContent(chunk) {
   const at = (x, z) => grid.at(x, z, s);
   const ok = (x, z, lane = LANE_HALF + 1.8, wet = 1.6) => {
     const g = at(x, z);
-    return !!g && g.lane > lane && g.W > wet && g.yard < 0.01;
+    return !!g && g.lane > lane && g.W > wet && g.yard < 0.01 && studyDist(x, z) > 11 && walkDist(x, z) > 2.2;
   };
   const inside = (x, z) => x >= ox && z >= oz && x < ox + CHUNK && z < oz + CHUNK;
   // Birch and oak hang over the smithy's dell, thinning out on the near bank so the yard stays in view.
@@ -697,6 +733,7 @@ export function chunkContent(chunk) {
   }
   bridgesFor(out, ox, oz);
   for (const st of STATIONS) if (inside(st.x, st.z)) out.push({ k: "station", id: st.id, x: st.x, z: st.z, yaw: st.yaw, st });
+  if (inside(STUDY.x, STUDY.z)) out.push({ k: "study", x: STUDY.x, z: STUDY.z, yaw: STUDY.yaw, st: STUDY });
   return out;
 }
 

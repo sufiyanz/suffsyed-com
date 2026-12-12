@@ -1,9 +1,10 @@
 // agent(fleet): a walkable glen. Streams the land around the visitor, moves them about and paints each frame.
 import { Renderer, sky, makeClouds, GLOW_FLOATS } from "./render.js";
-import { buildChunk, sample, CHUNK, WATER_Y, spawnStation, spawnPoint, stationById, regionName, rng } from "./land.js";
-import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, BIKES, walkStride } from "./models.js";
+import { buildChunk, sample, CHUNK, WATER_Y, spawnStation, spawnPoint, stationById, regionName, rng, STUDY } from "./land.js";
+import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, studyLayout, BIKES, walkStride } from "./models.js";
 import { Life, RIDES, WIND, local, slopeAt, strideFor } from "./life.js";
 import { Trail, GlenMap } from "./map.js";
+import { Errands } from "./errands.js";
 
 const PI = Math.PI, TAU = PI * 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -111,6 +112,16 @@ function readHouses(root) {
     return Array.isArray(list) ? list : [];
   } catch { return []; }
 }
+// So do the errands on their way between them.
+function readErrands(root) {
+  try {
+    const e = JSON.parse(root.querySelector("[data-fleet-errands]")?.textContent || "{}");
+    return e && typeof e === "object" ? e : {};
+  } catch { return {}; }
+}
+// The study card and a courier's card share the box an agent's card uses; their ids say which is up.
+const STUDY_CARD = "study";
+const isErrand = id => typeof id === "string" && id.startsWith("errand-");
 const seedOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const quiet = n => { n.setAttribute("aria-hidden", "true"); return n; };
@@ -157,12 +168,15 @@ export class World {
     this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, run: 0, gx: 0, gz: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0 };
     // The ground or floor underfoot, for the lie of the land beneath the visitor.
     this.under = (x, z) => this.deck(x, z) ?? this.ground(x, z);
+    // The work on its way between the houses, and the study where the parts that matter wait for the visitor's say-so.
+    this.errands = new Errands(this, readErrands(root), { fresh: opts.fresh });
+    this.errands.on = (kind, ch) => this.onErrand(kind, ch);
     this.cam = { x: 0, y: 0, z: 0, bx: 0, bz: 0, bias: 0 };
     this.t = opts.t ?? 0; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
     this.useLook(opts.look);
     this.held = new Set(); this.target = null; this.pointer = null; this.started = false; this.frozen = false; this.shift = false;
     this.tap = null; this.mark = null;
-    this.card = null; this.dismissed = new Set(); this.still = 0; this.sessions = new Map(); this.sv = null;
+    this.card = null; this.dismissed = new Set(); this.still = 0; this.sessions = new Map(); this.sv = null; this.stamps = new Map();
     this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
     this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
     this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
@@ -298,7 +312,12 @@ export class World {
     if (foot && !T.drag && !T.path) this.plan(T, stop, false);
     const d = Math.hypot(T.x - P.x, T.z - P.z);
     if (T.ride && d < RIDES[T.ride.k]) { this.target = null; this.mount(T.ride); return STILL; }
-    if (d < stop) { this.target = null; if (T.agent) this.approach(T.agent, T.run); return STILL; }
+    if (d < stop) {
+      this.target = null;
+      if (T.agent) this.approach(T.agent, T.run);
+      else if (T.study) this.openStudy();
+      return STILL;
+    }
     // Make for the next corner of the way, and cut it once the one after is in sight.
     const W = T.path;
     if (W && T.k < W.length) {
@@ -550,10 +569,14 @@ export class World {
   }
   // What E (or the button in the margin) would do just now.
   action() {
-    const P = this.P;
+    const P = this.P, E = this.errands;
+    if (E.along) return [`Stop following ${E.along.name}`, () => this.endRide()];
     if (P.mode === "walk") {
       const m = this.life.rideNear(P.x, P.z);
-      return m ? [MOUNT[m.k], () => this.mount(m)] : null;
+      if (m) return [MOUNT[m.k], () => this.mount(m)];
+      if (this.byStudy()) return [E.waiting().length ? "Read what’s waiting for you" : "Look in at your study", () => this.openStudy()];
+      const c = E.hit(P.x, P.z, 2.6);
+      return c && this.card !== c.id ? [`Ask ${c.name} what’s in the parcel`, () => this.openErrand(c)] : null;
     }
     if (P.mode === "boat") {
       const spot = this.shore();
@@ -578,12 +601,29 @@ export class World {
       if (!near || a.near < near.near) near = a;
     }
     if (this.card) {
-      const a = this.agent(this.card);
-      if (!a || a.near > 6) this.closeCard();
+      if (this.card === STUDY_CARD) { if (Math.hypot(P.x - STUDY.x, P.z - STUDY.z) > 14) this.closeCard(); }
+      else if (isErrand(this.card)) {
+        // A courier's card stays up while they're in sight, and at the end of their round while the visitor is there too.
+        const c = this.errands.courier(this.card), end = c?.chain.state === "done" ? c.chain.stops[c.chain.stops.length - 1]?.st : null;
+        const near = c && (this.errands.along === c || (!c.gone && Math.hypot(c.x - P.x, c.z - P.z) < 22) || (end && Math.hypot(end.x - P.x, end.z - P.z) < 24));
+        if (!near) this.closeCard();
+      } else {
+        const a = this.agent(this.card);
+        if (!a || a.near > 6) this.closeCard();
+      }
     } else if (near && near.near < (P.mode === "walk" ? 3.2 : 4.2) && this.still > 0.35 && !this.dismissed.has(near.id)) {
       // On the way over to someone, their neighbours let you pass; on the way to another house, no one stops you.
       if (!this.frozen && (this.target?.agent ?? near.id) === near.id) this.openCard(near);
+    } else if (!this.frozen && !this.target && P.mode === "walk" && this.still > 0.5 && !this.dismissed.has(STUDY_CARD) && this.byStudy()) {
+      // Pause on the study's step and what's in the tray is laid out for you.
+      this.openStudy();
     }
+    if (Math.hypot(P.x - STUDY.x, P.z - STUDY.z) > 12) this.dismissed.delete(STUDY_CARD);
+  }
+  // Whether the visitor is on the study's step or inside it.
+  byStudy() {
+    const L = studyLayout(STUDY), P = this.P, door = L.path[0] ?? L.wait;
+    return Math.hypot(P.x - door[0], P.z - door[1]) < 2.6 || Math.hypot(P.x - L.inside[0], P.z - L.inside[1]) < 2.4;
   }
   // Head over to an agent (from their name tag), or open their card if they're already close.
   approach(id, run = false) {
@@ -845,6 +885,173 @@ export class World {
     const box = this.el.card;
     if (box && !box.hidden) { box.hidden = true; box.replaceChildren(); box.classList.remove("is-more"); }
   }
+  // Lay a card that isn't an agent's into the same box. Drawn again as things change, it keeps its place in the reading.
+  showCard(paper, col, tilt, fresh) {
+    const box = this.el.card, top = fresh ? 0 : box.firstElementChild?.scrollTop ?? 0;
+    box.replaceChildren(paper);
+    box.style.setProperty("--paper", col);
+    box.style.setProperty("--tilt", `${tilt}deg`);
+    box.hidden = false;
+    paper.scrollTop = top;
+    paper.addEventListener("scroll", () => this.more(), { passive: true });
+    this.more();
+  }
+  // Which of the card's buttons has the keys, so it can have them back once the card is drawn again.
+  focusKey(box) {
+    const a = document.activeElement;
+    return a && box.contains(a) ? a.dataset?.key ?? "close" : null;
+  }
+  refocus(box, key) {
+    if (key) (box.querySelector(`[data-key="${key}"]`) ?? box.querySelector(".fleet-card__close"))?.focus({ preventScroll: true });
+  }
+  closeButton(text) {
+    const b = make("button", "fleet-card__close", text);
+    b.type = "button"; b.dataset.key = "close";
+    b.addEventListener("click", () => { this.closeCard(true); this.el.canvas.focus({ preventScroll: true }); });
+    return b;
+  }
+
+  // ---- the study and the errands ----
+  // The study's card: what's in the tray waiting for the say-so, and how the rest of the day's work is getting on.
+  openStudy(tell = true) {
+    if (!this.el.card) return;
+    if (this.card !== STUDY_CARD) { this.closeCard(); this.card = STUDY_CARD; }
+    this.dismissed.delete(STUDY_CARD);
+    this.drawStudy(true);
+    const n = this.errands.waiting().length;
+    if (tell) this.say(n ? `${n === 1 ? "One piece" : `${n} pieces`} of work waiting for your say-so.` : "Nothing waiting for your say-so just now.");
+  }
+  drawStudy(fresh = false) {
+    const box = this.el.card, E = this.errands;
+    if (!box || this.card !== STUDY_CARD) return;
+    const keep = this.focusKey(box), paper = make("div", "fleet-card__paper fleet-study");
+    const chains = E.chains.filter(ch => ch.kind === "sayso"), waiting = chains.filter(ch => ch.state === "waiting").length;
+    const house = make("p", "fleet-card__house");
+    house.append(make("span", "fleet-card__house-name", "Suff’s study"), ...dot(), waiting ? `${waiting} waiting` : "nothing waiting");
+    paper.append(this.closeButton("Leave the tray"), house, make("h2", "fleet-card__name", "The say-so"));
+    if (E.intro) paper.append(make("p", "fleet-card__role", E.intro));
+    // What's waiting first, then what's on its way here, then what's already gone on. Something just signed keeps
+    // its place at the top a while, so the signature is seen going on rather than the card reshuffling under the pen.
+    const order = { waiting: 0, arriving: 1, back: 2, road: 3, working: 3, signed: 4, done: 5 }, now = performance.now();
+    const rank = ch => (now - (this.stamps.get(ch.id) ?? -Infinity) < 8000 ? -1 : order[ch.state] ?? 3);
+    for (const ch of chains.slice().sort((a, b) => rank(a) - rank(b))) paper.append(this.chainBox(ch, true));
+    const routine = E.chains.filter(ch => ch.kind === "routine");
+    if (routine.length) {
+      const list = make("ul", "fleet-study__routine");
+      for (const ch of routine) { const li = make("li"); li.append(make("span", "fleet-study__who", ch.title), ...dot(), ch.status || "on its rounds"); list.append(li); }
+      paper.append(make("p", "fleet-card__label", "Never needs the say-so"), list);
+    }
+    this.showCard(paper, "#efe6d2", -0.6, fresh);
+    this.refocus(box, keep);
+  }
+  // One piece of work: where it has been, where it is now and where it goes next. In the study, the say-so itself.
+  chainBox(ch, study) {
+    const E = this.errands, c = ch.courier, box = make("section", `fleet-study__chain is-${ch.state}`), routine = ch.kind === "routine";
+    if (study) { box.setAttribute("aria-label", ch.title); box.append(make("h3", "fleet-study__title", ch.title)); }
+    const prev = ch.stops[ch.at - 1], signed = ch.parcel.look.signed && ch.study >= 0;
+    const status = make("p", "fleet-study__status", ch.status || upper(ch.state));
+    if (ch.revised) status.append(...dot(), ch.revised === 1 ? "sent back once" : `sent back ${ch.revised} times`);
+    box.append(status);
+    // The decision (or the signature) comes straight under where the work stands, ahead of the record of who did what.
+    if (study && ch.state === "waiting" && !ch.verdict) {
+      const row = make("div", "fleet-study__sayso"), yes = make("button", "fleet-study__sign", "Give the say-so"), no = make("button", "fleet-study__back", `Send it back to ${prev?.name ?? "them"}`);
+      yes.type = no.type = "button"; yes.dataset.key = `sign-${ch.id}`; no.dataset.key = `back-${ch.id}`;
+      yes.addEventListener("click", () => this.giveSayso(ch.id));
+      no.addEventListener("click", () => this.sendBack(ch.id));
+      row.append(yes, no);
+      box.append(row);
+    }
+    if (signed && !routine) box.append(this.stamp(ch));
+    const steps = make("ol", "fleet-study__stops");
+    ch.stops.forEach((s, i) => {
+      const k = routine ? 2 : i < ch.passed ? 0 : i === ch.passed && ch.state !== "done" ? 1 : 2, li = make("li", ["is-done", "is-run", "is-next"][k]);
+      li.append(quiet(make("span", "fleet-study__mark", ["✓", "›", "·"][k])), make("span", "sr-only", routine ? "" : ["Done: ", "Now: ", "Next: "][k]));
+      li.append(make("span", "fleet-study__who", s.study ? "Your say-so" : s.name));
+      if (s.makes) li.append(make("span", "fleet-study__makes", s.makes));
+      steps.append(li);
+    });
+    box.append(steps);
+    if (!study && ch.state === "waiting") {
+      const go = make("button", "fleet-study__ride", "Go to your study");
+      go.type = "button"; go.dataset.key = `study-${ch.id}`;
+      go.addEventListener("click", () => { this.goStudy(); this.el.canvas.focus({ preventScroll: true }); });
+      box.append(go);
+    } else if (c && !c.gone && ch.state !== "waiting") {
+      const b = make("button", "fleet-study__ride", E.along === c ? `Stop following ${c.name}` : `Ride along with ${c.name}`);
+      b.type = "button"; b.dataset.key = `ride-${ch.id}`;
+      b.addEventListener("click", () => { if (E.along === c) this.endRide(); else this.rideAlong(c.id); this.el.canvas.focus({ preventScroll: true }); });
+      box.append(b);
+    }
+    if (ch.state === "done" && ch.end?.href) { const l = make("a", "fleet-card__link", ch.end.label ?? "Read it"); l.href = ch.end.href; box.append(l); }
+    return box;
+  }
+  // The signature on the parcel, written out once as the say-so is given (held still for anyone who asks for less motion).
+  stamp(ch) {
+    const s = make("p", "fleet-study__stamp"), ink = quiet(make("span", "fleet-study__ink")), t0 = this.stamps.get(ch.id);
+    s.append(ink, make("span", "fleet-study__signed", "Signed today"));
+    if (t0 != null && !this.reduced.matches) {
+      const gone = performance.now() - t0;
+      if (gone < 1600) { ink.classList.add("is-signing"); ink.style.animationDelay = `${-Math.round(gone)}ms`; }
+    }
+    return s;
+  }
+  giveSayso(id) {
+    const ch = this.errands.chain(id);
+    if (!ch) return;
+    this.stamps.set(id, performance.now());
+    if (!this.errands.sayso(id)) { this.stamps.delete(id); return; }
+    const next = ch.stops[ch.at + 1];
+    this.say(next ? `Signed. ${ch.courierName} takes it on to ${next.name}.` : "Signed.");
+    this.drawStudy();
+  }
+  sendBack(id) {
+    const ch = this.errands.chain(id), prev = ch?.stops[ch.at - 1];
+    if (!ch || !this.errands.sendBack(id)) return;
+    this.say(`${ch.courierName} takes it back to ${prev?.name ?? "them"} for another go.`);
+    this.drawStudy();
+  }
+  // A courier's card: who they are, what they're carrying, and how far along it is.
+  openErrand(c) {
+    if (!this.el.card || !c || c.gone) return;
+    if (this.card !== c.id) { this.closeCard(); this.card = c.id; }
+    this.dismissed.delete(c.id);
+    this.drawErrand(true);
+    this.say(`${c.name}, carrying “${c.chain.title}”. ${upper(c.chain.status || "on the way")}.`);
+  }
+  drawErrand(fresh = false) {
+    const box = this.el.card, c = isErrand(this.card) && this.errands.courier(this.card);
+    if (!box || !c) return;
+    const ch = c.chain, keep = this.focusKey(box), paper = make("div", "fleet-card__paper fleet-study");
+    const house = make("p", "fleet-card__house");
+    house.append(make("span", "fleet-card__house-name", "The post"), ...dot(), ch.kind === "routine" ? "a routine errand" : "for the say-so");
+    paper.append(this.closeButton(`Let ${c.name} get on`), house, make("h2", "fleet-card__name", c.name), make("p", "fleet-card__role", `Carrying “${ch.title}” between the houses`), this.chainBox(ch, false));
+    this.showCard(paper, "#f2e2da", 0.8, fresh);
+    this.refocus(box, keep);
+  }
+  // Walk up to the study's door, or open the tray if already there.
+  goStudy(run = false) {
+    if (this.byStudy()) { this.openStudy(); return; }
+    const d = studyLayout(STUDY).stand;
+    this.dismissed.delete(STUDY_CARD);
+    this.endRide(true);
+    this.target = { x: d[0], z: d[1], stop: this.P.mode === "walk" ? 0.5 : 1.6, study: true, run, best: Infinity, since: 0 };
+    this.started = true;
+  }
+  // Something happened to a piece of work: redraw whatever card shows it, and see a ride-along through.
+  onErrand(kind, ch) {
+    const E = this.errands, c = ch.courier;
+    if (c && E.along === c) {
+      if (kind === "waiting") {
+        this.endRide(true);
+        this.openStudy(false);
+        this.say(`${c.name} leaves it in your tray and waits on the porch for your say-so.`);
+        return;
+      }
+      if (kind === "delivered") { this.endRide(true); this.say(`${c.name} hands it to ${ch.stops[ch.stops.length - 1].name}.`); }
+    }
+    if (this.card === STUDY_CARD) this.drawStudy();
+    else if (c && this.card === c.id) this.drawErrand();
+  }
   // While a card is open its session runs on: the step under way types itself out and works a while, then it's ticked
   // off, a source or a note may turn up, and the next begins. With reduced motion it holds still, shown in full.
   turnCard(dt) {
@@ -965,8 +1172,12 @@ export class World {
     });
     on(c, "keyup", e => { this.shift = e.shiftKey; this.held.delete(e.code); });
     on(c, "blur", () => { this.held.clear(); this.shift = false; });
-    // Escape puts the map away first (the dialog does that itself), then the card, then the full screen.
-    on(this.root, "keydown", e => { if (e.key === "Escape" && this.card && !this.map.isOpen) { this.closeCard(true); c.focus({ preventScroll: true }); e.preventDefault(); } });
+    // Escape puts the map away first (the dialog does that itself), then the card, then a ride-along, then the full screen.
+    on(this.root, "keydown", e => {
+      if (e.key !== "Escape" || this.map.isOpen) return;
+      if (this.card) { this.closeCard(true); c.focus({ preventScroll: true }); e.preventDefault(); }
+      else if (this.errands.along) { this.endRide(); e.preventDefault(); }
+    });
     // F opens the glen out to the whole screen from anywhere in it, and Escape brings it back; M opens the map.
     on(this.el.stage, "keydown", e => {
       if (e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -1031,6 +1242,10 @@ export class World {
       let near = null, nd = 1.3;
       for (const a of this.life.agents) { const d = Math.hypot(a.x - x, a.z - z); if (d < nd) { nd = d; near = a; } }
       if (near) { this.approach(near.id, run); return; }
+      // A courier tells you what they're carrying; the study opens its tray.
+      const c = this.errands.hit(x, z, 1.6);
+      if (c) { this.openErrand(c); return; }
+      if (Math.hypot(x - STUDY.x, z - STUDY.z) < 4.5) { this.goStudy(run); return; }
       if (this.P.mode === "walk") {
         let ride = null, rd = 1.4;
         for (const m of this.life.each()) if (RIDES[m.k]) { const d = Math.hypot(m.x - x, m.z - z); if (d < rd) { rd = d; ride = m; } }
@@ -1143,6 +1358,7 @@ export class World {
   paint(now, dt = 0) {
     const r = this.r, P = this.P, ox = this.ox, oz = this.oz, night = sky(this.hourNow).night;
     const dyn = this.dyn.reset(ox, oz), own = this.life.draw(dyn, this.t, night, [this.cam.x, this.cam.z], P);
+    const lamps = this.errands.draw(dyn, this.t, night, [this.cam.x, this.cam.z]);
     this.markTarget(dyn);
     r.upload("dynamic", dyn);
     r.uploadBlobs(dyn.blobData, dyn.blobs);
@@ -1159,6 +1375,8 @@ export class World {
     L.length = 0;
     if (night > 0.01) {
       if (own) L.push([own[0] - ox, own[1] - oz, own[2], own[3]]);
+      // The couriers' lamps on the lanes, a few at most, so the houses keep theirs.
+      for (const l of lamps) if (L.length < 4) L.push([l[0] - ox, l[1] - oz, l[2], l[3]]);
       if ((this.lampClock -= dt) <= 0) {
         this.lampClock = 0.5;
         const cx = this.cam.x, cz = this.cam.z, d = l => (l[0] - cx) ** 2 + (l[1] - cz) ** 2;
@@ -1195,9 +1413,14 @@ export class World {
     this.r.lift = this.reduced.matches ? this.liftTo : damp(this.r.lift, this.liftTo, 4, dt);
     this.r.slide = this.reduced.matches ? this.slideTo : damp(this.r.slide, this.slideTo, 4, dt);
     this.bodyList = this.life.bodies(this.P.x, this.P.z, 8, this.bodyList);
-    this.control(dt);
+    this.errands.bodies(this.P.x, this.P.z, 8, this.bodyList);
+    // Riding along, any key or click of the visitor's own takes the handlebars back.
+    if (this.errands.along && (this.held.size || this.target)) this.endRide();
+    if (this.errands.along && !this.frozen) this.rideOn(dt);
+    else this.control(dt);
     this.meet(dt);
     this.life.step(this.reduced.matches && !this.started ? 0 : dt, this.t, this.P);
+    this.errands.step(this.reduced.matches && !this.started ? 0 : dt, this.t);
     this.follow(dt);
     this.explore();
     this.stepFade();
@@ -1345,6 +1568,78 @@ export class World {
     this.say(`You're by ${a.house.place}.`);
     return true;
   }
+  // To the lane by the study's hedge, then up the path to its door.
+  async travelStudy() {
+    if (this.frozen || !this.ready) return false;
+    this.frozen = true;
+    this.closeCard();
+    this.endRide(true);
+    this.reveal();
+    await this.fade(0, 0.45);
+    const L = studyLayout(STUDY), g = L.gate, door = L.path[0] ?? L.wait;
+    this.teleport(g[0], g[1]);
+    this.paused = true; this.wake();
+    await this.settle();
+    const [x, z] = this.free(g[0], g[1]);
+    this.teleport(x, z, Math.atan2(door[0] - x, door[1] - z));
+    this.cam.bias = 0;
+    this.follow(0, true);
+    await this.settleView();
+    this.place();
+    this.life.step(0, this.t, this.P);
+    this.target = { x: L.stand[0], z: L.stand[1], stop: 0.4, study: true, best: Infinity, since: 0 };
+    this.dismissed.delete(STUDY_CARD);
+    this.paused = false; this.frozen = false; this.started = true;
+    this.wake();
+    await this.fade(1, 0.9);
+    this.say("You’re by your study.");
+    return true;
+  }
+  // Fall in a few lengths behind a courier on a bicycle (the visitor's own, if they're on it), and go where the work goes.
+  async rideAlong(id) {
+    const E = this.errands, c = E.courier(id);
+    if (!c || c.gone || this.frozen || !this.ready) return false;
+    this.frozen = true;
+    this.closeCard();
+    E.along = null;
+    this.reveal();
+    await this.fade(0, 0.35);
+    const P = this.P, own = P.mode === "bike" ? P.ride : null, [x, z, yaw] = E.behind(c);
+    this.teleport(x, z, yaw);
+    this.paused = true; this.wake();
+    await this.settle();
+    let m = own ?? [...this.life.each()].find(b => b.id === "ride-along");
+    if (m) this.life.take(m);
+    else m = { k: "bike", id: "ride-along", col: BIKES[2 % BIKES.length], basket: true, v: 0.4 };
+    Object.assign(m, { x, z, yaw });
+    this.mount(m);
+    E.along = c; E.alongRoute = null;
+    this.cam.bias = 0;
+    this.follow(0, true);
+    await this.settleView();
+    this.place();
+    this.paused = false; this.frozen = false; this.started = true;
+    this.wake();
+    this.openErrand(c);
+    await this.fade(1, 0.8);
+    this.say(`You fall in behind ${c.name}.`);
+    return true;
+  }
+  // Riding along: the bicycle keeps a few lengths behind, on the lanes the courier takes.
+  rideOn(dt) {
+    const P = this.P;
+    if (P.mode !== "bike" || !this.errands.escort(P, dt)) { this.endRide(true); this.control(dt); return; }
+    P.ty = this.footing("bike", P.x, P.z) ?? this.ground(P.x, P.z);
+    P.y = damp(P.y, P.ty, 18, dt);
+    P.headYaw = damp(P.headYaw, 0, 5, dt);
+  }
+  endRide(quiet = false) {
+    const E = this.errands, c = E.along;
+    if (!c) return;
+    E.along = null;
+    if (!quiet) this.say(`You let ${c.name} ride on.`);
+    if (this.card === c.id) this.drawErrand();
+  }
 
   // ---- for tests ----
   state() {
@@ -1357,6 +1652,7 @@ export class World {
       agents: this.life.agents.map(a => [a.id, num(a.near)]), parts: this.merged.counts.reduce((s, n) => s + n, 0),
       dyn: this.dyn.total, glows: r.glows.count, ppu: num(r.ppuNow), scale: num(r.scale), zoom: num(this.zoomTo), full: this.full,
       win: [num(r.win.x), num(r.win.y), num(r.win.w), num(r.win.h)], near: this.near,
+      errands: this.errands.state(), along: this.errands.along?.id ?? null,
     };
   }
   sessionState() {
@@ -1445,6 +1741,13 @@ if (root) {
       mapReady: () => w.map.ready,
       trail: () => ({ found: [...w.trail.found], steps: w.trail.steps.length / 2, progress: w.trail.progress }),
       forget: () => { w.trail.forget(); w.r.setFound(w.trail.found); w.explore(); w.wake(); return w.trail.found.size; },
+      errands: () => w.errands.state(),
+      sayso: id => { w.giveSayso(id); return w.errands.chain(id)?.verdict ?? null; },
+      sendBack: id => { w.sendBack(id); return w.errands.chain(id)?.verdict ?? null; },
+      ride: async id => { w.paused = false; w.wake(); await w.rideAlong(id); return w.state(); },
+      travelStudy: async () => { w.paused = false; w.wake(); await w.travelStudy(); return w.state(); },
+      study: () => { w.openStudy(); return w.state(); },
+      errand: id => { w.openErrand(w.errands.courier(id)); return w.state(); },
     };
   }, e => {
     if (debug) window.__fleet = { ready: true, error: String(e?.message ?? e) };

@@ -1,5 +1,5 @@
 // The glen's map, and the record of where the visitor has been that the storybook paints in from.
-import { sample, field, STATIONS, PALETTE, LANE_HALF } from "./land.js";
+import { sample, field, STATIONS, PALETTE, LANE_HALF, STUDY } from "./land.js";
 
 // The stretch of land the trail and the map cover: all ten houses and the country between them, two units a cell.
 // Beyond it the glen runs on, unmapped.
@@ -118,7 +118,7 @@ export class GlenMap {
     this.maskPx = this.mask.getContext("2d").createImageData(BOX.w, BOX.h);
     this.heights = new Float32Array(MW * MH);
     for (const b of this.places) {
-      const st = STATIONS.find(s => s.id === b.dataset.fleetGo);
+      const id = b.dataset.fleetGo, st = id === "study" ? STUDY : STATIONS.find(s => s.id === id);
       if (!st) continue;
       b.style.left = `${((st.x - BOX.x0) / SPAN_X) * 100}%`;
       b.style.top = `${((st.z - BOX.z0) / SPAN_Z) * 100}%`;
@@ -222,7 +222,14 @@ export class GlenMap {
   }
   // From the map straight to a house: put the map away and carry the visitor there, unless they're already by it.
   async go(id) {
-    const w = this.world, h = w.houses.get(id), st = STATIONS.find(s => s.id === id);
+    const w = this.world;
+    if (id === "study") {
+      this.close();
+      if (Math.hypot(w.P.x - STUDY.x, w.P.z - STUDY.z) < 30) { w.reveal(); w.goStudy(); w.say("You’re already by your study."); return; }
+      await w.travelStudy();
+      return;
+    }
+    const h = w.houses.get(id), st = STATIONS.find(s => s.id === id);
     if (!h || !st) return;
     this.close();
     if (Math.hypot(w.P.x - st.x, w.P.z - st.z) < 30) { w.reveal(); w.say(`You're already by ${h.place}.`); return; }
@@ -232,12 +239,21 @@ export class GlenMap {
   // place makes the small map's count jump (flash).
   sync(flash = false) {
     const w = this.world, T = w.trail, here = w.hereId?.(), n = T.found.size, all = STATIONS.length, S = this.small;
+    const waiting = w.errands?.waiting().length ?? 0, byStudy = Math.hypot(w.P.x - STUDY.x, w.P.z - STUDY.z) < 16;
     for (const b of this.places) {
-      const id = b.dataset.fleetGo, found = T.found.has(id);
+      const id = b.dataset.fleetGo, state = b.querySelector("[data-fleet-go-state]");
+      // The study is always known, and says how much is waiting in its tray.
+      if (id === "study") {
+        b.classList.add("is-found");
+        b.classList.toggle("is-waiting", waiting > 0);
+        if (byStudy) b.setAttribute("aria-current", "location"); else b.removeAttribute("aria-current");
+        if (state) state.textContent = `${byStudy ? ", you're here" : ""}${waiting ? `, ${waiting} waiting` : ""}`;
+        continue;
+      }
+      const found = T.found.has(id);
       b.classList.toggle("is-found", found);
       if (id === here) b.setAttribute("aria-current", "location");
       else b.removeAttribute("aria-current");
-      const state = b.querySelector("[data-fleet-go-state]");
       if (state) state.textContent = id === here ? ", you're here" : found ? "" : ", not visited yet";
     }
     if (this.el.count) this.el.count.textContent = `${n} of ${all} places found`;
@@ -256,11 +272,15 @@ export class GlenMap {
     const c = this.el.caption, w = this.world, h = id && w.houses.get(id);
     if (!c) return;
     const here = w.hereId?.(), part = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
-    if (h) {
+    if (id === "study") {
+      const n = w.errands?.waiting().length ?? 0;
+      c.replaceChildren(part("b", "Your study"), " · where work waits for your say-so ", part("i", n ? `${n} waiting` : "Nothing waiting"));
+    } else if (h) {
       const state = id === here ? "You're here" : w.trail.found.has(id) ? "Visited" : "Not visited yet";
       c.replaceChildren(part("b", h.place), ` · ${h.name} `, part("i", state));
     } else {
-      const at = here && w.houses.get(here), where = at ? `You're by ${at.place}. ` : w.regionName ? `You're near ${w.regionName}. ` : "";
+      const study = Math.hypot(w.P.x - STUDY.x, w.P.z - STUDY.z) < 16, at = here && w.houses.get(here);
+      const where = study ? "You’re by your study. " : at ? `You're by ${at.place}. ` : w.regionName ? `You're near ${w.regionName}. ` : "";
       c.replaceChildren(where, "Choose a place to go there.");
     }
   }
@@ -318,6 +338,24 @@ export class GlenMap {
     g.beginPath(); g.arc(px, pz, R * 0.43, 0, TAU); g.fill();
     return [px, pz];
   }
+  // The study, a square of ink with the tray's count on it when something waits; and the couriers on their rounds, small
+  // red dots (the post's colour) for the say-so and grey for the routine.
+  errands(g, W, H, dpr, s) {
+    const w = this.world, E = w.errands, TAU = Math.PI * 2;
+    const [x, y] = this.at(STUDY.x, STUDY.z, W, H), r = 4.2 * s * dpr, n = E?.waiting().length ?? 0;
+    g.fillStyle = "#fbf6ea"; g.strokeStyle = `rgba(${INK}, .9)`; g.lineWidth = 1.2 * dpr;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r); g.strokeRect(x - r, y - r, 2 * r, 2 * r);
+    g.fillStyle = n ? "#a8322c" : `rgba(${INK}, .7)`;
+    g.fillRect(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9);
+    if (!E) return;
+    for (const [cx, cz, kind] of E.dots()) {
+      const [px, pz] = this.at(cx, cz, W, H);
+      if (!(px > 0 && px < W && pz > 0 && pz < H)) continue;
+      g.beginPath(); g.arc(px, pz, 2.4 * s * dpr, 0, TAU);
+      g.fillStyle = kind === "routine" ? "rgba(92, 92, 102, .85)" : "#b5332e"; g.fill();
+      g.strokeStyle = "rgba(255, 252, 244, .95)"; g.lineWidth = dpr; g.stroke();
+    }
+  }
   draw() {
     const cv = this.el.canvas, bw = cv.clientWidth, bh = cv.clientHeight;
     clearTimeout(this.redraw);
@@ -342,6 +380,7 @@ export class GlenMap {
     }
     g.stroke();
     g.setLineDash([]);
+    this.errands(g, W, H, dpr, 1.4);
     const v = this.visitor(g, W, H, dpr, 7);
     g.restore();
     const you = this.el.you;
@@ -357,7 +396,9 @@ export class GlenMap {
     if (!this.ok || !cv || S.w < 2 || this.isOpen) return;
     const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(S.w * dpr), H = Math.round(S.h * dpr), P = w.P;
     const [px, pz] = this.at(P.x, P.z, W, H), here = w.ready ? w.hereId?.() ?? "" : "";
-    const key = `${W}x${H}|${w.trail.rev}|${Math.round(px)},${Math.round(pz)}|${Math.round(P.yaw * 10)}|${here}|${this.row}`;
+    // The couriers move the small map too, a pixel at a time.
+    const post = (w.errands?.dots() ?? []).map(([x, z]) => this.at(x, z, W, H).map(Math.round).join(",")).join(";") + `|${w.errands?.waiting().length ?? 0}`;
+    const key = `${W}x${H}|${w.trail.rev}|${Math.round(px)},${Math.round(pz)}|${Math.round(P.yaw * 10)}|${here}|${this.row}|${post}`;
     if (!force && key === S.key) return;
     S.key = key; S.at = performance.now();
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
@@ -396,7 +437,7 @@ export class GlenMap {
         g.strokeStyle = "rgba(92, 92, 102, .6)"; g.lineWidth = dpr; g.setLineDash([1.6 * dpr, 1.6 * dpr]); g.stroke(); g.setLineDash([]);
       }
     }
-    if (w.ready) this.visitor(g, W, H, dpr, 4.5);
+    if (w.ready) { this.errands(g, W, H, dpr, 0.9); this.visitor(g, W, H, dpr, 4.5); }
     g.restore();
   }
   dispose() {

@@ -388,6 +388,56 @@ environment, so it never weighs on the home page or the reader.
     reads "n of 10 places found".
   - At 700 px and below the tools and small map sit in a grid at the top-right of
     the painting, the map 124 px wide and without its hover slip or keys.
+- **Couriers and the say-so** (`errands.js`; the `errands` block in
+  `content/agentfleet.json`). The glen's point is one person, many agents and the
+  say-so: every house works on its own, but nothing important leaves without
+  Suff's signature, and here the visitor gives it. A chain is a piece of real
+  work (a future(memo) essay, the End of Design report) passed from agent to
+  agent across houses. Each stop names the agent and what it `makes`, and
+  `{"study": true}` marks where it waits. `kind: "routine"` chains (Monday's
+  coffee) shuttle between two houses and never come to the study.
+  - Each chain has a **courier** on a bicycle (red jumper, navy cap). It is a
+    generator advanced once a frame (`life`, `ride`, `arrive`, `atStudy`), so a
+    day of errands reads as a script. Routes run along the lanes, keeping left
+    (`leg`, Chaikin-smoothed into a `Route`), and ease into bends and to a stop.
+    At each house the courier parks on the flags, carries the parcel to a shelf
+    post by the gate, and waits while the agent works. The parcel is brown paper
+    that picks up a band in each house's paper colour as it goes, and wax once
+    signed.
+  - Couriers give way to the visitor without ever deadlocking. Within 8 m,
+    `pedal()` measures the visitor in the route's own frame (`Route.near`, the
+    same frame as `dodge`) and swerves up to 1.2 m round them, braking only when
+    they're dead ahead. After 1.5 s blocked the swerve widens to 2 m, and after
+    4 s the courier creeps past at walking pace.
+  - **Suff's study** (`STUDY` in `land.js`, `study()` and `studyLayout()` in
+    `models.js`) is a small grey-stone study with a slate roof and a red door by
+    the home crossroads.
+    - Inside are his desk, chair and books, and two wire trays just inside the
+      door for work coming in and going out. Over the desk the glen is pinned up,
+      with a red thread from every house back to the study.
+    - Outside are a bench, a brass "STUDY" plate, a lamp post that lights at
+      dusk, flags down to the lane and a pillar box.
+    - It is always on the map as "Your study", with the tray's count.
+    - Its `stand` spot is beside the step, off the couriers' only way out. That
+      is where "Go to your study" and the map send the visitor.
+  - **The study card** (`drawStudy`) lists every say-so chain: waiting first,
+    then arriving, on the road and gone on. A chain signed in the last 8 s keeps
+    the top spot so the signature is seen going on. Under what's waiting:
+    "Give the say-so" and "Send it back to …".
+    - Signing writes Suff's signature across the card (the `.is-signing` ink
+      animation, held still under reduced motion), records the day in
+      `localStorage` (`fleet-sayso`, by date; `?fresh` keeps nothing), and
+      sends the courier on.
+    - Sending back returns the work to the last agent for another pass
+      ("sent back once") before it comes back to the tray.
+    - A delivered chain links to the real piece.
+  - Meeting a courier (E, or a click) opens their card, with what they're
+    carrying and how far along it is, and "Ride along with …". Riding along puts
+    the visitor on a bike a few metres behind (`escort`). It ends at the tray
+    (the study opens) or at the last house.
+  - The small map and the map draw the study as an ink square, red with the
+    count when something waits, and couriers as dots: red for say-so work, grey
+    for routine. The small map's cache key includes the couriers' pixels.
 - **Clouds** belong to the glen, not the window (`cloudAt`, `drawClouds` in
   `render.js`). The sky is a loose grid of 30-unit cells carried downwind, its
   course veering a little over the minutes; walking under them is real parallax,

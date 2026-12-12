@@ -1,11 +1,12 @@
 // The painted window: a small WebGL2 renderer for the endless glen.
-import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF, STATIONS, rng } from "./land.js";
+import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF, STATIONS, STUDY, rng } from "./land.js";
 
 export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6, HEX: 7 };
 export const MESHES = 8;
 export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5, GLASS: 6 };
 export const PART_FLOATS = 20;
 export const GLOW_FLOATS = 8;
+const STUDY_AT = new Float32Array([STUDY.x, STUDY.z, 0, 0, ...STUDY.walk]);
 const AREAS = new Float32Array(STATIONS.flatMap((st, i) => [st.x, st.z, i, Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)))]));
 // How far each house's own ground runs, for the looks that set it apart: from the house towards its landmark (the
 // light, the loch, the canal, the sea), and how wide around that line.
@@ -274,6 +275,7 @@ void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
   border *= 22.;
 }
 uniform vec4 uArea[10];  // each yard: centre x, z, which yard, the house's facing
+uniform vec4 uStudy[2];  // Suff's study, whose worn patch is plain grass whatever house is nearest; its path
 float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 float dot2(vec2 p, vec2 c, float r, float px) { return 1. - smoothstep(r - px, r + px, distance(p, c)); }
 // Hexagonal cells in unit spacing, flat sides to +-x: the offset from the cell's centre, and which cell it is.
@@ -664,13 +666,15 @@ void main() {
     int near = -1; float nd = 900.;
     for (int i = 0; i < 10; i++) { vec2 d = w - uArea[i].xy; float dd = dot(d, d); if (dd < nd) { nd = dd; near = i; } }
     vec4 A = uArea[near];
-    if (A.z != 6. && nd < 900.) {
+    if (A.z != 6. && nd < 900. && dot(w - uStudy[0].xy, w - uStudy[0].xy) > 100.) {
       vec2 d = w - A.xy; float c = cos(A.w), s = sin(A.w);
       g = mix(g, yardGround(int(A.z + .5), vec2(c * d.x - s * d.y, s * d.x + c * d.y), w, px, lawn), yd);
     }
   }
   // Hedges and dry-stone walls along field borders, with gaps for lanes and burns.
   float allow = smoothstep(lw + .2, lw + .8, lane) * smoothstep(.3, .9, W) * (1. - yd) * (1. - smoothstep(.45, .62, high)) * (1. - wood);
+  vec2 wa = uStudy[1].xy, wu = uStudy[1].zw - wa;
+  allow *= smoothstep(1.1, 1.7, length(w - wa - wu * clamp(dot(w - wa, wu) / dot(wu, wu), 0., 1.)));
   float ht = type == 1 ? .9 : type == 2 ? .5 : 0.;
   float hw = type == 1 ? .42 + .2 * (vnoise(w * .9, 33u) - .5) : .3;
   float on = ht > 0. ? allow * (1. - smoothstep(hw - px, hw + px, border)) : 0.;
@@ -1608,7 +1612,7 @@ export class Renderer {
     });
     const sure = book ? this.bloom() : 0;
     this.uni(pr, {
-      ...common, uInv: this.inv, uOrigin: this.origin, uNF: this.nf, uArea: AREAS, uReach: book ? this.reachK : REACH, uTone: TONE,
+      ...common, uInv: this.inv, uOrigin: this.origin, uNF: this.nf, uArea: AREAS, uStudy: STUDY_AT, uReach: book ? this.reachK : REACH, uTone: TONE,
       uFocus: [target[0], target[2], this.look === 1 ? 8 : book ? 18 : 12, this.D], uGrow: this.grow,
       uSun: L.sun, uSunCol: L.sunCol, uAmb: L.amb, uNight: L.night, uLook: this.look,
       uSeenBox: T ? [T.x0, T.z0, 1 / (T.w * T.cell), 1 / (T.h * T.cell)] : [0, 0, 1, 1], uSeenK: [seen ? 1 : 0, sure],
@@ -1818,7 +1822,7 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     const tp = this.prog.terrain;
     gl.useProgram(tp.p);
-    this.uni(tp, { ...common, ...light, uOrigin: this.origin, uArea: AREAS });
+    this.uni(tp, { ...common, ...light, uOrigin: this.origin, uArea: AREAS, uStudy: STUDY_AT });
     for (const c of this.chunks.values()) {
       gl.uniform2f(tp.u.uChunk, c.ox - this.origin[0], c.oz - this.origin[1]);
       gl.bindVertexArray(c.vao);

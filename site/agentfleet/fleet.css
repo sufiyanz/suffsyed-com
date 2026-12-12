@@ -368,6 +368,61 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 .fleet-card__link { margin-top: 12px; }
 .fleet-card__link::after { content: "\2009↗"; content: "\2009↗" / ""; }
 
+/* The study's tray, and a courier's card: each piece of work as a docket. Its stops in order, ticked off as it goes
+   round the houses, the say-so where it waits, and the signature across it once given. */
+.fleet-study__chain {
+  margin: 18px 0 0; padding: 12px 14px 12px; border-radius: 2px;
+  background: #faf8f1c2; box-shadow: inset 0 0 0 1px #29272017, 0 1px 0 #ffffff6b;
+}
+.fleet-study__chain.is-waiting { background: #fffdf6; box-shadow: inset 0 0 0 1px #a8322c59, 0 1px 0 #ffffff6b, 0 10px 20px -14px #a8322c80; }
+.fleet-study__chain.is-done { opacity: .78; }
+.fleet-study__title { margin: 0; font: 400 21px/1.2 var(--font-editorial); letter-spacing: -.01em; text-wrap: balance; }
+.fleet-study__status { margin: 4px 0 0; font: 400 11px/1.45 var(--font-technical); letter-spacing: .04em; color: var(--site-muted); text-wrap: pretty; }
+.fleet-study__chain.is-waiting .fleet-study__status { color: #8f2a25; }
+.fleet-study__stops {
+  margin: 10px 0 0; padding: 8px 0 0; border-top: 1px dashed #2927202e; list-style: none;
+  font: 400 12.5px/1.5 var(--font-technical); color: var(--site-muted); font-variant-ligatures: none;
+}
+.fleet-study__stops li { position: relative; display: flex; flex-wrap: wrap; gap: 0 1ch; padding-left: 2ch; }
+.fleet-study__stops li + li { margin-top: 3px; }
+.fleet-study__mark { position: absolute; left: 0; }
+.fleet-study__stops .is-done .fleet-study__mark { color: #3f6a43; }
+.fleet-study__stops .is-run { color: var(--site-ink); }
+.fleet-study__stops .is-next { opacity: .6; }
+.fleet-study__who { color: var(--site-ink); }
+.fleet-study__makes::before { content: "· "; content: "· " / ""; }
+.fleet-study__sayso { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0 0; }
+.fleet-study__sign {
+  min-height: 40px; padding: 0 16px; border: 0; border-radius: 2px; cursor: pointer;
+  background: var(--site-ink); color: var(--site-paper); font: 400 15px/1 var(--font-body);
+  box-shadow: 0 1px 0 #00000026, 0 6px 12px -8px #292720cc; transition: translate .15s ease;
+}
+.fleet-study__sign:hover { translate: 0 -1px; color: var(--site-paper); }
+:is(.fleet-study__back, .fleet-study__ride) {
+  min-height: 40px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font: 400 14px/1.35 var(--font-body); color: var(--site-ink);
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+}
+.fleet-study__back:hover, .fleet-study__ride:hover { text-decoration-thickness: 2px; }
+.fleet-study__ride { display: block; margin-top: 8px; }
+.fleet-study__ride::after { content: "\2009→"; content: "\2009→" / ""; }
+:is(.fleet-study__sign, .fleet-study__back, .fleet-study__ride):focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+/* Suff's signature, in ink across the docket: written out left to right as the say-so is given. */
+.fleet-study__stamp { display: flex; align-items: flex-end; gap: 12px; margin: 10px 0 0; }
+.fleet-study__ink {
+  display: block; flex: none; width: 112px; aspect-ratio: 350 / 148; color: #1b2915; background: currentColor; rotate: -4deg;
+  -webkit-mask: url("/assets/suff-syed-signature.svg") center / contain no-repeat; mask: url("/assets/suff-syed-signature.svg") center / contain no-repeat;
+}
+.fleet-study__ink.is-signing { animation: fleet-sign 1.2s cubic-bezier(.45, .05, .35, 1) both; }
+@keyframes fleet-sign { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.fleet-study__signed { padding-bottom: 6px; font: 400 10.5px/1.3 var(--font-technical); letter-spacing: .08em; text-transform: uppercase; color: var(--site-muted); }
+.fleet-study__routine { margin: 8px 0 0; padding: 0; list-style: none; font: 400 11.5px/1.5 var(--font-technical); color: var(--site-muted); }
+.fleet-study__routine li + li { margin-top: 3px; }
+/* The study on the map: a square pin, red while something waits there. */
+.fleet-map__place--study .fleet-map__pin { border-radius: 2px; border: 2px solid var(--site-ink); background: #fbf6ea; }
+.fleet-map__place--study.is-waiting .fleet-map__pin { background: #a8322c; box-shadow: 0 0 0 3px #fbf8f0b3, 0 0 0 6px #a8322c33; }
+.fleet-map__place--study .fleet-map__name { color: var(--site-ink); background: var(--fleet-fibre) 0 0 / 180px 180px, #f4ecd8; }
+
 
 @media (max-width: 1050px) {
   .fleet-margin { gap: 8px 32px; }
@@ -420,7 +475,8 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fleet-poster, .fleet-tag::before, .fleet-card::after, .fleet-map__name, .fleet-mini, .fleet-mini__fold, .fleet-mini__cue { transition: none; }
-  .fleet-card, .fleet-session__cursor, .fleet-session__n.is-new, .fleet-mini.is-new .fleet-mini__count, .fleet-map[open], .fleet-map[open]::backdrop { animation: none; }
+  .fleet-card, .fleet-session__cursor, .fleet-session__n.is-new, .fleet-mini.is-new .fleet-mini__count, .fleet-map[open], .fleet-map[open]::backdrop, .fleet-study__ink.is-signing { animation: none; }
+  .fleet-study__sign { transition: none; }
 }
 @media (forced-colors: active) {
   .fleet-card__paper, .fleet-hint, .fleet-tag::before, .fleet-tool, .fleet-mini, .fleet-mini__cue, .fleet-map, .fleet-map__name { border: 1px solid CanvasText; background: Canvas; }
@@ -433,6 +489,11 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   .fleet-card::after { background: Canvas; }
   .fleet-session .is-next { opacity: 1; color: GrayText; }
   .fleet-session__cursor, .fleet-tag::after { forced-color-adjust: none; background: CanvasText; }
+  .fleet-study__chain { border: 1px solid CanvasText; }
+  .fleet-study__chain.is-waiting { border-width: 2px; }
+  .fleet-study__ink { forced-color-adjust: none; background: CanvasText; }
+  .fleet-study__sign { border: 1px solid ButtonText; background: ButtonFace; color: ButtonText; }
+  .fleet-study__stops .is-next { opacity: 1; color: GrayText; }
   .fleet-tool[aria-disabled="true"] { color: GrayText; }
   .is-keyed .fleet-canvas:focus-visible ~ .fleet-ring { outline-color: Highlight; }
 }

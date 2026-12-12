@@ -21,7 +21,7 @@ HOUSE_WIDTHS = (320, 640)
 # picture already fetched and the step between the pages carries it across.
 HOUSE_SIZES = "(max-width: 700px) 46vw, 18vw"
 CARD = "/assets/agentfleet/share.jpg"
-MODULES = ("render.js", "land.js", "models.js", "life.js", "map.js")
+MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
@@ -58,7 +58,35 @@ def load_fleet(root):
             raise ValueError(f'agent(fleet) {agent["id"]} needs one step running and the rest done or next')
         if kinds != sorted(kinds, key=STEP_KINDS.index):
             raise ValueError(f'agent(fleet) {agent["id"]} lists its steps out of order')
+    check_errands(data.get("errands"), {agent["id"] for agent in agents})
     return data
+
+
+def check_errands(errands, known):
+    """Work carried between the houses: say-so chains stop once at the study, routine ones never do."""
+    if not errands:
+        return
+    ids = [chain["id"] for chain in errands["chains"]]
+    if len(ids) != len(set(ids)):
+        raise ValueError("agent(fleet) errand ids must be unique")
+    for chain in errands["chains"]:
+        name, stops = chain["id"], chain["stops"]
+        if chain["kind"] not in ("sayso", "routine"):
+            raise ValueError(f"agent(fleet) errand {name} must be sayso or routine")
+        for stop in stops:
+            if not stop.get("study") and stop.get("agent") not in known:
+                raise ValueError(f'agent(fleet) errand {name} stops with an unknown agent {stop.get("agent")}')
+        study = [k for k, stop in enumerate(stops) if stop.get("study")]
+        if chain["kind"] == "sayso" and (len(study) != 1 or study[0] in (0, len(stops) - 1)):
+            raise ValueError(f"agent(fleet) errand {name} needs one stop at the study, between two houses")
+        if chain["kind"] == "routine" and (study or len(stops) != 2):
+            raise ValueError(f"agent(fleet) routine errand {name} goes back and forth between two houses")
+        boot = chain.get("boot", {"leg": 1})
+        if boot == "waiting":
+            if chain["kind"] != "sayso":
+                raise ValueError(f"agent(fleet) errand {name} can only start out waiting if it needs the say-so")
+        elif not (isinstance(boot, dict) and 0 < boot.get("leg", 1) < len(stops) and 0 <= boot.get("at", 0) < 1):
+            raise ValueError(f"agent(fleet) errand {name} starts somewhere it doesn't go")
 
 
 def write_posters(out):
@@ -115,6 +143,10 @@ def map_place(house):
 def glen_map(data):
     """The map of the glen, opened from the small map in the window's corner (or M): every house on it, to go to in one step."""
     places = "".join(map_place(house) for house in data["houses"])
+    if data.get("errands"):
+        places += ('<li><button class="fleet-map__place fleet-map__place--study" type="button" data-fleet-go="study">'
+                   '<span class="fleet-map__pin" aria-hidden="true"></span><span class="fleet-map__name">Your study</span>'
+                   '<span class="sr-only">, where work waits for your say-so<span data-fleet-go-state></span></span></button></li>')
     return f'''<dialog class="fleet-map" id="fleet-map" data-fleet-map aria-labelledby="fleet-map-title" aria-describedby="fleet-map-count">
 <div class="fleet-map__head"><h2 class="fleet-map__title" id="fleet-map-title">Map of the glen</h2><p class="fleet-map__count" id="fleet-map-count" data-fleet-map-count></p>
 <button class="fleet-tool fleet-map__close" type="button" data-fleet-map-close aria-label="Close the map">{CLOSE_ICON}</button></div>
@@ -143,8 +175,10 @@ def island(data):
     """Everything the world needs to set the agents about their work, as JSON for world.js to read."""
     keep = ("id", "name", "short", "count", "place", "paper", "link", "lately")
     houses = [{**{k: house[k] for k in keep if k in house}, "agents": house["agents"]} for house in data["houses"]]
-    text = json.dumps(houses, ensure_ascii=False, separators=(",", ":"))
-    return '<script type="application/json" data-fleet-houses>' + text.replace("<", "\\u003c") + "</script>"
+    blocks = [("houses", houses)] + ([("errands", data["errands"])] if data.get("errands") else [])
+    return "".join(f'<script type="application/json" data-fleet-{name}>'
+                   + json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
+                   for name, value in blocks)
 
 
 def write_arrival(out, data, house_size):

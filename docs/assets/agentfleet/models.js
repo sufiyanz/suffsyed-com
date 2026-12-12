@@ -1,6 +1,6 @@
 // Everything that stands on the glen, built from seven instanced shapes.
 import { MESH, MAT, MESHES, PART_FLOATS, GLOW_FLOATS } from "./render.js";
-import { sample, laneDist, outlineRay, chunkContent, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3, outlineDist } from "./land.js";
+import { sample, laneDist, outlineRay, chunkContent, STATIONS, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3, outlineDist } from "./land.js";
 
 const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS, HEX } = MESH;
 const { MATTE, LEAF, WOOL, STONE, GLOW, PUFF, GLASS } = MAT;
@@ -1152,6 +1152,7 @@ const GLYPHS = {
   O: ["###", "#.#", "#.#", "#.#", "###"], S: ["###", "#..", "###", "..#", "###"], T: ["###", ".#.", ".#.", ".#.", ".#."],
   Y: ["#.#", "#.#", ".#.", ".#.", ".#."], N: ["#.#", "###", "###", "#.#", "#.#"], K: ["#.#", "#.#", "##.", "#.#", "#.#"],
   R: ["##.", "#.#", "##.", "#.#", "#.#"], G: ["###", "#..", "#.#", "#.#", "###"],
+  U: ["#.#", "#.#", "#.#", "#.#", "###"], D: ["##.", "#.#", "#.#", "#.#", "##."],
 };
 function letters(p, text, cx, cy, z, px, col) {
   const w = 4 * text.length - 1;
@@ -5135,6 +5136,93 @@ function station(p, it) {
   flags(p, pts, (seed >> 10) & 1023, b.keep);
 }
 
+// ---- Suff's study ---------------------------------------------------------------
+// Where things stand at the study, shared by the building and the couriers. Local +z looks at the crossroads. The
+// door is right of centre, the in and out trays stand just inside it, and a flagged path runs out to the lane.
+const SD = { hw: 2.8, hd: 2.1, dx: 0.9, e: 2.31 };
+export function studyLayout(st) {
+  if (st.layout) return st.layout;
+  const c = Math.cos(st.yaw), s = Math.sin(st.yaw), at = (lx, lz) => [st.x + c * lx + s * lz, st.z - s * lx + c * lz];
+  const path = [];
+  let [x, z] = at(SD.dx, SD.e + 1.75);
+  for (let k = 0; k < 60 && laneDist(x, z) > LANE_HALF + 0.3; k++) { path.push([x, z]); x += s * 0.74; z += c * 0.74; }
+  const L = {
+    at, path, gate: [x, z], yaw: st.yaw,
+    // The courier props the bike by the wall, then waits at the porch with his back to it.
+    park: [...at(SD.dx + 2.1, SD.e + 0.75), st.yaw + HALF], wait: [...at(SD.dx + 0.75, SD.e + 1.45), st.yaw],
+    // The visitor stops beside the step, not on it, so the path stays clear for the bikes.
+    stand: at(SD.dx - 1.1, SD.e + 1.0),
+    trayIn: at(1.85, 1.35), trayOut: at(2.27, 1.35), desk: at(-0.7, -0.75), inside: at(0.2, 0.4),
+  };
+  st.layout = L;
+  return L;
+}
+function study(p, it) {
+  const st = it.st, yaw = st.yaw, L = studyLayout(st), seed = hash3(st.x | 0, st.z | 0, 33);
+  const h = lakeland(p, st.x, st.z, yaw, {
+    hw: SD.hw, hd: SD.hd, dx: SD.dx, front: [[-1.3, 1.1, 0.9, 1.95]], back: [[-0.7, 1.2, 1.15, 1.95]], side: [[0, 0.9, 0.9, 1.95]],
+    walls: C("#8f8c84"), roof: C("#4f575c"), door: K.red, inner: C("#f1ece0"), floor: "flag", ivy: false, northLight: false,
+  });
+  st.floor = h.y;
+  const I = (ph = 0) => p.frame(st.x, h.y, st.z, yaw, 1, ph), gone = Math.sin(yaw) > 0 ? -1 : 1, keep = -gone, ix = SD.hw - 0.21, iz = SD.hd - 0.21;
+  // A worn rug under the desk, his chair pushed back from it, and the pen left lying on the blotter.
+  I(1);
+  p.add(BOX, -0.7, 0.024, -0.95, 2.1, 0.012, 1.55, shade(K.oxblood, 1.15));
+  p.add(BOX, -0.7, 0.026, -0.95, 1.9, 0.012, 1.35, K.oxblood);
+  desk(p, ...L.desk, yaw);
+  chair(p, ...L.at(-0.5, -1.45), yaw - 0.35);
+  I(2);
+  p.add(CYL, -0.58, 0.955, -0.72, 0.022, 0.16, 0.022, K.ink, MATTE, 0, 0, 0.6, HALF);
+  p.add(BOX, -0.95, 0.94, -0.78, 0.21, 0.004, 0.29, K.paper, MATTE, 0, 0, 0.1, -0.16);
+  // The post table inside the door: a wire tray for what comes in, another for what goes back out with his say-so.
+  table(p, ...L.at(2.06, 1.35), yaw, 0.84, 0.5, K.plank, 0.8);
+  I(3);
+  for (const tx of [1.85, 2.27]) {
+    p.add(BOX, tx, 0.86, 1.35, 0.36, 0.012, 0.28, K.iron);
+    for (const s of [-1, 1]) {
+      p.add(BOX, tx + s * 0.18, 0.9, 1.35, 0.012, 0.08, 0.28, K.iron);
+      p.add(BOX, tx, 0.9, 1.35 + s * 0.14, 0.36, 0.08, 0.012, K.iron);
+    }
+  }
+  p.add(BOX, 1.85, 0.945, 1.51, 0.1, 0.03, 0.006, K.paper);
+  p.add(BOX, 2.27, 0.945, 1.51, 0.1, 0.03, 0.006, K.cream);
+  // His books along the wall that stays.
+  bookcase(p, ...L.at(keep * (ix - 0.19), -0.6), yaw - keep * HALF, 2.0, 1.85, seed);
+  // The glen pinned up over the desk: a pin in every house, and a thread from each back to here.
+  I(4);
+  const bx = 1.05, by = 1.5, bz = -iz + 0.02, bw = 1.2, bh = 0.8;
+  p.add(BOX, bx, by, bz, bw + 0.14, bh + 0.14, 0.03, C("#a7825a"));
+  p.add(BOX, bx, by, bz + 0.02, bw, bh, 0.008, K.paper);
+  const pts = [...STATIONS, st];
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
+  const sc = Math.min((bw - 0.16) / (x1 - x0), (bh - 0.14) / (z1 - z0)), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  const pin = q => [bx - (q.x - mx) * sc, by - (q.z - mz) * sc, bz + 0.03];
+  const home = pin(st), thread = C("#b5443a");
+  for (const q of STATIONS) {
+    const [px, py, pz] = pin(q);
+    p.seg(px, py, pz, home[0], home[1], home[2], 0.004, thread);
+    p.add(BALL, px, py, pz + 0.008, 0.024, 0.024, 0.024, K.red);
+  }
+  p.add(BALL, home[0], home[1], home[2] + 0.01, 0.034, 0.034, 0.034, K.brass);
+  // A peg rail by the window: his cap is here, so he can't have gone far.
+  p.add(BOX, -2.0, 1.62, -iz + 0.03, 0.8, 0.07, 0.03, K.oak);
+  for (const px of [-2.25, -1.95, -1.65]) p.seg(px, 1.62, -iz + 0.04, px, 1.66, -iz + 0.14, 0.025, K.oak);
+  p.push(-1.95, 1.62, -iz + 0.12, 0, 0.5);
+  hat(p, "flat", C("#6b5a44"));
+  p.pop();
+  p.lamp(-0.7, -0.4, 4.2, 0.5);
+  // Outside: a bench under the window, a brass plate by the door, a lamp and a pillar box down the path.
+  bench(p, ...L.at(-1.3, SD.e + 0.42), yaw);
+  I(5);
+  p.add(BOX, SD.dx + 1.35, 1.55, SD.e + 0.012, 0.52, 0.17, 0.02, K.brass);
+  letters(p, "STUDY", SD.dx + 1.35, 1.55, SD.e + 0.026, 0.022, K.ink);
+  lampPost(p, ...L.at(SD.dx - 1.45, SD.e + 2.1));
+  if (L.path.length > 1) flags(p, L.path, seed & 1023);
+  const g = L.path[Math.max(L.path.length - 3, 0)] ?? L.gate, c = Math.cos(yaw), s = Math.sin(yaw);
+  pillarBox(p, g[0] + c * 1.3, g[1] - s * 1.3, yaw);
+}
+
 // ---- people ---------------------------------------------------------------------
 // Two bones from a toward t; the middle joint bends toward `hint`.
 const JNT = [0, 0, 0];
@@ -5319,6 +5407,14 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     set6(HAND, 0.12 + 0.32 * dx, 0.95 + 0.32 * dy, 0.15 + 0.32 * dz, 0.12 + 0.05 * dx, 0.95 + 0.05 * dy, 0.15 + 0.05 * dz);
     prop = "net";
   }
+  // A parcel in both hands at the chest; `carry` from 0 to 1 holds it out to hand over, and `hold` eases the arms
+  // between that and whatever the pose had them doing. Without `parcel` the hands are empty.
+  if (o.carry != null) {
+    const r = o.carry, w = o.hold ?? 1, cy = hy + 0.3 + 0.06 * r, cz = 0.27 + 0.17 * r;
+    const mix = (i, v) => { HAND[i] += (v - HAND[i]) * w; };
+    mix(0, 0.15); mix(1, cy); mix(2, cz); mix(3, -0.15); mix(4, cy); mix(5, cz);
+    if (o.parcel) prop = "parcel";
+  }
   if (o.attend) { turn += ((o.attendYaw ?? 0) - turn) * o.attend; nod *= 1 - 0.8 * o.attend; }
   const mat = L.knit ? WOOL : MATTE, J = L.jumper, T = L.trousers;
   for (let s = 0; s < 2; s++) {
@@ -5433,6 +5529,8 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     for (let k = 0; k < 4; k++) p.add(BOX, -0.02, 0.034, -0.08 + k * 0.05, 0.24, 0.004, 0.008, K.ink);
     p.pop();
     p.seg(HAND[0], HAND[1] - 0.03, HAND[2] + 0.02, HAND[0] + 0.05, HAND[1] + 0.09, HAND[2] - 0.04, 0.016, K.gorse);
+  } else if (prop === "parcel") {
+    parcelAt(p, 0, HAND[1] - 0.04, HAND[2] + 0.03, 0, o.parcel);
   } else if (prop === "notes") {
     p.add(BOX, HAND[3], HAND[4] + 0.05, HAND[5] + 0.02, 0.15, 0.012, 0.11, K.cream, MATTE, 0, 0, 0, -0.9);
   } else if (prop === "net") {
@@ -5445,6 +5543,33 @@ export function person(p, x, y, z, yaw, look, o = {}) {
   }
   if (o.hand) p.world(HAND[0], HAND[1], HAND[2], o.hand);
   return p;
+}
+
+// A piece of work on its way between houses: brown paper and string, a band in the colour of each house it has
+// been through, and the red wax of Suff's say-so once it has it. A sack of beans is just a sack. Its base sits at ly.
+const KRAFT = C("#c49a6c"), TWINE = C("#efe2c4"), SACK = C("#b99a6a");
+function parcelAt(p, lx, ly, lz, yaw, o = {}) {
+  p.push(lx, ly, lz, yaw);
+  if (o.sack) {
+    p.add(BALL, 0, 0.12, 0, 0.3, 0.26, 0.24, SACK, WOOL);
+    p.add(BALL, 0, 0.25, 0, 0.13, 0.08, 0.11, shade(SACK, 0.9), WOOL);
+    p.add(BOX, 0, 0.21, 0, 0.18, 0.03, 0.15, TWINE);
+    p.pop();
+    return p;
+  }
+  const w = o.w ?? 0.3, h = o.h ?? 0.15, d = o.d ?? 0.22, bands = o.bands ?? [];
+  p.add(BOX, 0, h / 2, 0, w, h, d, o.wrap ?? KRAFT);
+  for (let k = 0; k < bands.length; k++) p.add(BOX, -w / 2 + 0.05 + k * 0.045, h / 2, 0, 0.03, h + 0.006, d + 0.006, bands[k]);
+  p.add(BOX, 0.06, h / 2, 0, 0.012, h + 0.01, d + 0.01, TWINE);
+  p.add(BOX, 0.06, h / 2, 0, w * 0.4, h + 0.01, 0.012, TWINE);
+  if (o.signed) p.add(CYL, 0.06, h + 0.008, 0, 0.07, 0.016, 0.07, K.red);
+  else if (o.label) p.add(BOX, -0.04, h + 0.004, 0.04, 0.1, 0.004, 0.07, K.paper);
+  p.pop();
+  return p;
+}
+export function parcel(p, x, y, z, yaw, o) {
+  p.frame(x, y, z, yaw, 1, 0.7);
+  return parcelAt(p, 0, 0, 0, 0, o);
 }
 
 // ---- vehicles and animals --------------------------------------------------------------
@@ -5491,7 +5616,8 @@ export function bike(p, x, y, z, yaw, o = {}) {
   if (o.basket) {
     p.add(BOX, 0, 0.86, 0.5, 0.36, 0.22, 0.28, K.wicker);
     p.add(BOX, 0, 0.966, 0.5, 0.31, 0.02, 0.23, shade(K.wicker, 0.62));
-    if (o.basket === "letters") {
+    if (o.load) parcelAt(p, 0, 0.94, 0.5, 0, o.load);
+    else if (o.basket === "letters") {
       p.add(BOX, -0.05, 0.99, 0.47, 0.2, 0.05, 0.14, K.paper, MATTE, 0, 0, 0.3);
       p.add(BOX, 0.06, 1.01, 0.53, 0.18, 0.04, 0.12, C("#e9dcc0"), MATTE, 0, 0, -0.4);
     } else for (let k = 0; k < 4; k++) p.add(BALL, -0.1 + k * 0.07, 1.0 + (k % 2) * 0.03, 0.46 + (k % 2) * 0.07, 0.07, 0.07, 0.07, FLOWERS[k]);
@@ -5817,7 +5943,7 @@ const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck"]);
 // Everything that stands still in a chunk, plus what the living world needs from it.
 export function buildStatic(chunk, items = chunkContent(chunk)) {
   const p = new Parts(256).reset(chunk.ox, chunk.oz);
-  p.key = `${chunk.cx},${chunk.cz}`; p.movers = []; p.bridges = []; p.stations = [];
+  p.key = `${chunk.cx},${chunk.cz}`; p.movers = []; p.bridges = []; p.stations = []; p.studies = [];
   GRID = chunk.grid; ROOMS = p.rooms;
   try {
     items.forEach((it, i) => {
@@ -5825,6 +5951,7 @@ export function buildStatic(chunk, items = chunkContent(chunk)) {
       else if (STILL[it.k]) STILL[it.k](p, it);
       else if (it.k === "bridge") { bridge(p, it); p.bridges.push(it); }
       else if (it.k === "station") { station(p, it); p.stations.push(it.st); penned(p, it.st); }
+      else if (it.k === "study") { study(p, it); p.studies.push(it.st); }
       else if (MOVERS.has(it.k)) p.movers.push({ ...it, id: `${p.key}:${i}` });
     });
   } finally {

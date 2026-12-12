@@ -193,7 +193,9 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(opener.find_parent(attrs={"data-fleet-tools": True}).name, "div")
         self.assertEqual(opener["aria-keyshortcuts"], "M")
         self.assertEqual(opener["aria-controls"], glen["id"])
-        self.assertEqual([b["data-fleet-go"] for b in glen.select("[data-fleet-go]")], ids)
+        # Every house to go to, in order, and then the study, where the work that needs Suff's say-so waits.
+        self.assertEqual([b["data-fleet-go"] for b in glen.select("[data-fleet-go]")], ids + ["study"])
+        self.assertTrue(glen.select_one('[data-fleet-go="study"]').find_parent("li"))
         for house in houses:
             self.assertEqual(len(house["agents"]), 3)
             for agent in house["agents"]:
