@@ -180,13 +180,17 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(stage.select_one("h1")["id"], stage["aria-labelledby"])
         self.assertEqual(stage.select_one("[data-fleet-full]")["aria-keyshortcuts"], "F")
         self.assertEqual(sorted(b["data-fleet-zoom"] for b in stage.select("[data-fleet-zoom]")), ["-1", "1"])
-        # world.js reads the houses from the page's JSON island. Every slip names one by its id, the page has no roster below
-        # the window to scroll away to, and each agent's session is ticked off in order, with exactly one step under way.
+        # world.js reads the houses from the page's JSON island. The page has no roster below the window to scroll away to,
+        # and no row of names in the margin: the small map is the way about. Each agent's session is ticked off in order,
+        # with exactly one step under way.
         self.assertEqual(len(ids), 10)
-        self.assertEqual([b["data-fleet-visit"] for b in stage.select("[data-fleet-visit]")], ids)
-        self.assertFalse(world.select('.fleet-roster, #whos-about, [href="#whos-about"]'))
-        # The map lives inside the stage (full screen inerts everything else) and lists every house to go to, in order.
+        self.assertFalse(world.select('.fleet-roster, #whos-about, [href="#whos-about"], [data-fleet-visit], .fleet-visit'))
+        # The map lives inside the stage (full screen inerts everything else) and lists every house to go to, in order. The
+        # small map in the window's corner is the one button that opens it.
         opener, glen = stage.select_one("[data-fleet-map-open]"), stage.select_one("dialog[data-fleet-map]")
+        self.assertEqual(len(stage.select("[data-fleet-map-open]")), 1)
+        self.assertIsNotNone(opener.select_one("canvas[data-fleet-mini]"))
+        self.assertEqual(opener.find_parent(attrs={"data-fleet-tools": True}).name, "div")
         self.assertEqual(opener["aria-keyshortcuts"], "M")
         self.assertEqual(opener["aria-controls"], glen["id"])
         self.assertEqual([b["data-fleet-go"] for b in glen.select("[data-fleet-go]")], ids)

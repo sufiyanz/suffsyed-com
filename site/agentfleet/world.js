@@ -97,7 +97,6 @@ export class World {
       time: $("[data-fleet-time]"), hint: $("[data-fleet-hint]"), tags: $("[data-fleet-tags]"), card: $("[data-fleet-card]"), status: $("[data-fleet-status]"),
       full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"), tools: $("[data-fleet-tools]"),
     };
-    this.slips = [...root.querySelectorAll("[data-fleet-visit]")];
     this.zooms = [...root.querySelectorAll("[data-fleet-zoom]")];
     // Every house's agents in one list, each knowing their house and their slot in its yard.
     this.houses = new Map(readHouses(root).map(h => [h.id, h]));
@@ -127,7 +126,7 @@ export class World {
     this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
     this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
     this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
-    this.hourNow = 12; this.hintClock = 0; this.sayTimer = 0; this.offs = [];
+    this.hourNow = 12; this.hintClock = 0; this.miniClock = 0; this.sayTimer = 0; this.offs = [];
     this.tick = this.tick.bind(this);
   }
 
@@ -444,7 +443,7 @@ export class World {
     const house = this.houses.has(id);
     return this.roster.find(r => (house ? r.station === id && r.slot === 0 : r.id === id));
   }
-  // From a name slip: walk over to someone in sight, or go to their place first and then up to them.
+  // From a name: walk over to someone in sight, or go to their place first and then up to them.
   // (Someone whose part of the glen hasn't been laid down yet is, by definition, a long way off; so is anyone behind a wall.)
   async visit(id) {
     if (!this.ready || this.frozen) return;
@@ -468,7 +467,6 @@ export class World {
     if (!this.full) this.el.stage.scrollIntoView({ behavior: this.reduced.matches ? "auto" : "smooth", block: "start" });
     this.el.canvas.focus({ preventScroll: true });
   }
-  markHere(house) { for (const b of this.slips) b.classList.toggle("is-here", b.dataset.fleetVisit === house); }
   // The house the visitor is standing by, if any.
   hereId() {
     let best = null, bd = 30;
@@ -481,7 +479,7 @@ export class World {
   // Mark the ground underfoot as seen, and any house close by as found.
   explore() {
     const found = this.trail.visit(this.P.x, this.P.z);
-    if (found?.length) this.r.setFound(this.trail.found);
+    if (found?.length) { this.r.setFound(this.trail.found); this.map.sync(true); }
   }
 
   // ---- the window's own controls ----
@@ -539,7 +537,9 @@ export class World {
     this.full = mode;
     this.root.classList.toggle("is-immersive", !!mode);
     document.documentElement.classList.toggle("fleet-immersive", mode === "css");
-    if (this.el.fullLabel) this.el.fullLabel.textContent = mode ? "Exit full screen" : "Full screen";
+    const label = mode ? "Exit full screen" : "Full screen";
+    if (this.el.fullLabel) this.el.fullLabel.textContent = label;
+    if (this.el.full) this.el.full.title = label;
     // Everything outside the stage sleeps while it fills the screen, so Tab can't wander off behind it.
     if (mode && !was) {
       this.inerted = [];
@@ -614,7 +614,6 @@ export class World {
     box.hidden = false;
     paper.addEventListener("scroll", () => this.more(), { passive: true });
     this.more();
-    this.markHere(h.id);
     this.say(`${d.name}, ${lower(d.role)}. ${upper(this.doing(d))}.`);
   }
   // Where someone's session has got to: kept per agent, so leaving and coming back finds them where they were.
@@ -688,7 +687,6 @@ export class World {
   }
   closeCard(dismiss = false) {
     if (dismiss && this.card) this.dismissed.add(this.card);
-    if (this.card) this.markHere(null);
     this.card = null; this.sv = null; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
     const box = this.el.card;
     if (box && !box.hidden) { box.hidden = true; box.replaceChildren(); box.classList.remove("is-more"); }
@@ -822,7 +820,7 @@ export class World {
     });
     on(document, "keydown", e => { if (e.key === "Escape" && this.full === "css" && !e.defaultPrevented && !this.map.isOpen) this.setFull(null); });
     on(window, "pagehide", () => this.trail.save(true));
-    // The window's ring marks focus only for someone who arrived by Tab; a click in, or a click back from a slip, shows none.
+    // The window's ring marks focus only for someone who arrived by Tab; a click in, or a click back from the map, shows none.
     on(document, "keydown", e => { if (e.key === "Tab") this.root.classList.add("is-keyed"); }, true);
     on(document, "pointerdown", () => this.root.classList.remove("is-keyed"), true);
     on(document, "fullscreenchange", () => this.syncFull());
@@ -851,13 +849,14 @@ export class World {
     if (this.el.full) on(this.el.full, "click", e => { this.toggleFull(); back(e); });
     this.map.listen();
     for (const b of this.zooms) on(b, "click", e => { this.zoomBy(Math.sign(+b.dataset.fleetZoom)); back(e); });
-    for (const b of this.slips) on(b, "click", () => this.visit(b.dataset.fleetVisit));
     // Asking for less motion part-way through settles an open session where it stands.
     on(this.reduced, "change", () => { const a = this.card && this.agent(this.card); if (a) this.drawSession(a.data); });
     // Coming back to the tab, measure again: the window may have changed size while nothing was drawn.
     on(document, "visibilitychange", () => { if (document.visibilityState === "visible" && this.ready) this.layout(); this.wake(); });
     this.ro = new ResizeObserver(() => this.layout());
     this.ro.observe(this.el.stage);
+    // The small map folds away while a card is up, and opens out again after; the tags keep clear of it as it goes.
+    if (this.el.tools) { this.toolsRo = new ResizeObserver(() => this.measureTools()); this.toolsRo.observe(this.el.tools); }
     this.io = new IntersectionObserver(([e]) => { this.inView = e.isIntersecting; this.wake(); });
     this.io.observe(this.el.stage);
   }
@@ -957,10 +956,14 @@ export class World {
     // A big window, stepped right back, can see past the usual ring of land; stream a wider one for it.
     const near = clamp(Math.ceil((this.r.reach(ZOOM[0]) + 14) / CHUNK), NEAR, NEAR + 1);
     if (near !== this.near) { this.near = near; this.cx = NaN; this.recentre(); }
-    // On a phone the window's tools sit over its top corner; a name tag doesn't slip under them, or a card (tags()).
+    this.measureTools(box);
+    this.more();
+    this.map.drawMini(true);
+  }
+  // A name tag doesn't slip under the window's tools and small map, or a card (tags()).
+  measureTools(box = this.el.canvas.getBoundingClientRect()) {
     const t = this.el.tools?.getBoundingClientRect();
     this.toolsBox = t && t.width > 0 ? [t.left - box.left, t.top - box.top, t.right - box.left, t.bottom - box.top] : null;
-    this.more();
   }
 
   // ---- painting ----
@@ -998,6 +1001,7 @@ export class World {
     this.turnCard(wall);
     if ((this.hintClock -= dt) <= 0) { this.hintClock = 0.2; this.hint(); }
     if ((this.placeClock -= dt) <= 0) { this.placeClock = 1; this.place(); }
+    if ((this.miniClock -= dt) <= 0) { this.miniClock = 0.2; this.map.drawMini(); }
   }
 
   // ---- the loop ----
@@ -1082,6 +1086,8 @@ export class World {
     this.root.classList.add("is-live");
     this.listen();
     this.syncZoom();
+    this.map.sync();
+    this.map.drawMini(true);
     this.wake();
     // The map's sheets are laid down once the glen has settled in, a few rows between frames.
     const later = window.requestIdleCallback ?? (f => setTimeout(f, 1200));
@@ -1192,7 +1198,7 @@ export class World {
     for (let k = 0; k < n; k++) this.step(dt, now + k * dt * 1000, false);
     if (!hold) this.held.clear();
     this.paint(now + n * dt * 1000, dt);
-    this.hintClock = this.placeClock = 0;
+    this.hintClock = this.placeClock = this.miniClock = 0;
     this.hud(dt);
     return this.state();
   }
@@ -1211,7 +1217,7 @@ export class World {
     if (this.full) this.setFull(null);
     for (const off of this.offs) off();
     this.offs = [];
-    this.ro?.disconnect(); this.io?.disconnect();
+    this.ro?.disconnect(); this.io?.disconnect(); this.toolsRo?.disconnect();
     clearTimeout(this.sayTimer); clearTimeout(this.fullLater); clearTimeout(this.fullSettle);
     this.map.dispose();
     this.trail.save(true);

@@ -26,8 +26,6 @@ MODULES = ("render.js", "land.js", "models.js", "life.js", "map.js")
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
           " @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }</style>")
-# The quick-visit slips in the margin lie a little askew, each its own way.
-SLIP_TILTS = ("-1.6deg", "1.1deg", "-.7deg", "1.4deg", "-1.2deg", ".8deg", "-1deg", "1.5deg", "-.5deg", "1.2deg")
 # What an agent's session shows for each step: done, running now, or still to come.
 STEP_KINDS = ("done", "run", "next")
 # Line glyphs for the window's own controls, drawn in the ink's stroke (see .fleet-tool svg).
@@ -107,13 +105,6 @@ def poster(size, sizes, attrs):
     return f'<img src="{src}" srcset="{srcset}" sizes="{sizes}" width="{size[0]}" height="{size[1]}" {attrs}>'
 
 
-def visit_slip(index, house):
-    """A slip in the margin that takes the visitor straight to that house."""
-    style = f'--paper:{escape(house["paper"])};--tilt:{SLIP_TILTS[index % len(SLIP_TILTS)]}'
-    return (f'<li><button class="fleet-slip" type="button" data-fleet-visit="{escape(house["id"])}" style="{style}">'
-            f'{escape(house["short"])}<span class="sr-only">, {escape(house["name"])} at {escape(house["place"])}</span></button></li>')
-
-
 def map_place(house):
     """One house on the glen's map, pinned where it stands (map.js places it): a click goes there."""
     return (f'<li><button class="fleet-map__place" type="button" data-fleet-go="{escape(house["id"])}" style="--paper:{escape(house["paper"])}">'
@@ -122,15 +113,30 @@ def map_place(house):
 
 
 def glen_map(data):
-    """The map of the glen, opened from the window's tools (or M): every house on it, to go to in one step."""
+    """The map of the glen, opened from the small map in the window's corner (or M): every house on it, to go to in one step."""
     places = "".join(map_place(house) for house in data["houses"])
     return f'''<dialog class="fleet-map" id="fleet-map" data-fleet-map aria-labelledby="fleet-map-title" aria-describedby="fleet-map-count">
 <div class="fleet-map__head"><h2 class="fleet-map__title" id="fleet-map-title">Map of the glen</h2><p class="fleet-map__count" id="fleet-map-count" data-fleet-map-count></p>
 <button class="fleet-tool fleet-map__close" type="button" data-fleet-map-close aria-label="Close the map">{CLOSE_ICON}</button></div>
 <div class="fleet-map__chart"><canvas class="fleet-map__canvas" data-fleet-map-canvas aria-hidden="true"></canvas>
-<ul class="fleet-map__places" aria-label="Places to go">{places}</ul></div>
-<p class="fleet-map__caption" data-fleet-map-caption aria-hidden="true">Choose a place to go there.</p>
+<ul class="fleet-map__places" aria-label="Places to go">{places}</ul>
+<span class="fleet-map__you" data-fleet-map-you aria-hidden="true" hidden>You</span></div>
+<div class="fleet-map__foot"><p class="fleet-map__caption" data-fleet-map-caption aria-hidden="true">Choose a place to go there.</p>
+<p class="fleet-map__legend" aria-hidden="true"><span class="fleet-map__key is-found">Found</span><span class="fleet-map__key">Not yet visited</span><span class="fleet-map__key is-way">Your way</span></p></div>
 </dialog>'''
+
+
+def mini_map(data):
+    """The glen in small, in the window's corner: where the visitor is, what they've found, and the way into the map.
+    map.js draws it; the whole card is one button that opens the map, where any house is a click away."""
+    total = len(data["houses"])
+    return (f'<button class="fleet-mini" type="button" data-fleet-map-open aria-haspopup="dialog" aria-expanded="false" aria-controls="fleet-map" aria-keyshortcuts="M">'
+            f'<span class="fleet-mini__fold"><span class="fleet-mini__chart"><span class="fleet-mini__sheet">'
+            f'<canvas class="fleet-mini__canvas" data-fleet-mini width="448" height="384" aria-hidden="true"></canvas>'
+            f'<span class="fleet-mini__cue" aria-hidden="true">Open the map</span></span></span></span>'
+            f'<span class="fleet-mini__foot">{MAP_ICON}<span class="fleet-mini__label">Map</span>'
+            f'<span class="fleet-mini__count" data-fleet-mini-count aria-hidden="true">0/{total}</span>'
+            f'<span class="sr-only" data-fleet-mini-found>, 0 of {total} places found</span><kbd aria-hidden="true">M</kbd></span></button>')
 
 
 def island(data):
@@ -156,7 +162,6 @@ def write_arrival(out, data, house_size):
 
 
 def render_agentfleet(data, size, house_size, out):
-    slips = "".join(visit_slip(index, house) for index, house in enumerate(data["houses"]))
     window = poster(size, SIZES, f'class="fleet-poster" data-fleet-window alt="{escape(data["posterAlt"])}" loading="lazy" fetchpriority="high" decoding="async"')
     write_arrival(out, data, house_size)
     window += f'<script src="{ARRIVAL}"></script>'
@@ -167,18 +172,17 @@ def render_agentfleet(data, size, house_size, out):
 {window}<span class="fleet-ring" id="fleet-ring" aria-hidden="true"></span>
 <div class="fleet-tags" data-fleet-tags></div>
 <div class="fleet-tools" data-fleet-tools>
-<button class="fleet-tool fleet-tool--map" type="button" data-fleet-map-open aria-haspopup="dialog" aria-expanded="false" aria-controls="fleet-map" aria-keyshortcuts="M">{MAP_ICON}<span class="fleet-tool__label">Map</span><kbd aria-hidden="true">M</kbd></button>
-<button class="fleet-tool fleet-tool--full" type="button" data-fleet-full aria-keyshortcuts="F">{FULL_ICON}<span data-fleet-full-label>Full screen</span><kbd aria-hidden="true">F</kbd></button>
+<button class="fleet-tool fleet-tool--full" type="button" data-fleet-full aria-keyshortcuts="F" title="Full screen">{FULL_ICON}<span class="sr-only" data-fleet-full-label>Full screen</span><kbd aria-hidden="true">F</kbd></button>
 <div class="fleet-zoom" role="group" aria-label="Zoom">
 <button class="fleet-tool" type="button" data-fleet-zoom="-1" aria-label="Zoom out" aria-keyshortcuts="-">{ZOOM_OUT_ICON}</button>
 <button class="fleet-tool" type="button" data-fleet-zoom="1" aria-label="Zoom in" aria-keyshortcuts="+">{ZOOM_IN_ICON}</button>
 </div>
+{mini_map(data)}
 </div>
 <div class="fleet-margin">
 <div class="fleet-heading"><h1 id="fleet-title" data-fleet-region>The glen</h1><p class="fleet-whereabouts"><span>The glen</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
 <div class="fleet-controls">
-<div class="fleet-visit"><p class="fleet-visit__label" id="fleet-visit-label">Drop in on</p><ul class="fleet-visit__list" aria-labelledby="fleet-visit-label">{slips}</ul></div>
-<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go. Press E to ride, row or say hello, M for the map, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> or click to walk</span><span><kbd>E</kbd> to ride, row or say hello</span><span><kbd>M</kbd> for the map</span></span></span><span class="fleet-how__touch">Tap where you’d like to go, or tap a name to say hello.</span></p>
+<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go. Press E to ride, row or say hello, M for the map, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> or click to walk</span><span><kbd>E</kbd> to ride, row or say hello</span><span><kbd>M</kbd> for the map</span><span><kbd>F</kbd> for full screen</span></span></span><span class="fleet-how__touch">Tap where you’d like to go, tap a name to say hello, or open the map to travel.</span></p>
 </div>
 <p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead.</p>
 <noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead.</p></noscript>

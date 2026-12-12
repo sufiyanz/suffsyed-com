@@ -291,14 +291,14 @@ environment, so it never weighs on the home page or the reader.
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
 - **The stage never names the project.** Its heading is the live place name
   (`data-fleet-region`), and "agent(fleet)" stays in the tab title, breadcrumbs
-  and footer only; the home doorway says "Suff’s agents" (`doorwayTitle`). Beside the window sit paper tools: the map (M; see
-  below), full screen (F;
+  and footer only; the home doorway says "Suff’s agents" (`doorwayTitle`). In the
+  window's bottom-right corner sit its paper tools, in one row: full screen (F;
   the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
-  the API is missing, with Escape to leave) and zoom (− and +, `aria-disabled` at
-  the limits). Full screen is all glen: the window becomes the whole screen and
+  the API is missing, with Escape to leave), zoom (− and +, `aria-disabled` at
+  the limits) and the small map (M; see below). Full screen is all glen: the window becomes the whole screen and
   `setWindow(…, bleed)` draws its painted edge 35% past it, so no corner or fade
-  shows, and the page's margin (heading, slips, keys) is hidden; only the tools,
-  the E slip, name tags and cards float over it. Going in and out must never cost
+  shows, and the page's margin (heading, keys) is hidden; only the tools and small
+  map, the E slip, name tags and cards float over it. Going in and out must never cost
   the glen: a request to leave within a second of the screen changing waits until
   it has settled (`fullCalm`; leaving mid-animation can make a host webview bounce
   and reload), the window is laid out again once the change settles and whenever
@@ -306,12 +306,11 @@ environment, so it never weighs on the home page or the reader.
   frame. The renderer's adaptive resolution remembers the pixel count at which
   frames last ran slow (`slowPx`), not a scale, so the sharper scale full screen
   gave up comes back as soon as the window is smaller. The window's focus ring appears
-  only after Tab (`.is-keyed`), never after a click into the glen or back from a
-  slip. Under the heading, ten "Drop in on" slips, one per house (a row to
-  swipe along at 700 px and below), travel to a house from anywhere in the glen:
-  `visit()` walks over when the house is close and the way is clear, and otherwise
-  lands the visitor a few steps from its first agent (a house far away is not
-  loaded yet) before walking up.
+  only after Tab (`.is-keyed`), never after a click into the glen or back from the
+  map. There is no row of places to drop in on: the map is the way from one place
+  to another, so the page's margin stays quiet and the eye stays on the glen.
+  `travel()` lands the visitor a few steps from a house's first agent (a house far
+  away is not loaded yet) before walking up.
 - **The card** (`openCard` in `world.js`): meeting an agent opens a note in its
   house's paper colour with the house, the place, who they are and the research
   session they are running, set out like a terminal's but on light note paper: the
@@ -340,16 +339,35 @@ environment, so it never weighs on the home page or the reader.
   units of it. It lives in `localStorage` (`fleet-trail`, saved a moment after the
   last change and on `pagehide`); `?fresh` starts a blank one that is never kept.
   The renderer takes the grid as a texture (`setSeen`) and the found houses
-  (`setFound`). `GlenMap` is a modal `<dialog>` inside the stage (so full screen
-  keeps it), opened by the Map tool or M and put away with Escape, the × or a
-  click outside. It draws the land at twice the trail's grain from `sample()`,
-  a few rows per idle slice so it is ready before it is asked for: a pencil plan
-  (shores, lanes, field walls and hedges ruled in, hill shading, hatching over
-  unwalked country) washed in the land's own colours wherever the trail has been,
-  the way walked dotted in ink, and the visitor's ring. All ten places are pinned
-  on it as buttons, found ones as paper slips and the rest as dashed pins; any of
-  them travels there (`world.travel`), and opening the map starts from the one the
-  visitor stands at. The count reads "n of 10 places found".
+  (`setFound`). `GlenMap` draws the land at twice the trail's grain from
+  `sample()`, a few rows per idle slice so it is ready before it is asked for: a
+  pencil plan (shores, lanes, field walls and hedges ruled in, hill shading,
+  hatching over unwalked country) washed in the land's own colours wherever the
+  trail has been (`paint`, shared by both sizes).
+  - The **small map** (`button.fleet-mini`, `drawMini`) is a tilted paper card at
+    the end of the tools row, `--fleet-mini-w` wide (wider in full screen). It
+    shows the whole glen live: the patch of ground the window is looking at,
+    pencilled in from where its corners fall (`r.unproject`); found houses as dots
+    in their own paper and the rest as dashed rings, with a ring round the one
+    the visitor is by; and the visitor as an ink dot with a pale wedge for the way
+    they face. It redraws only when something on it would change (`small.key`:
+    size, `trail.rev`, the visitor's pixel and heading, the house they're by), a
+    fraction of a millisecond a few times a second while walking. Its foot reads
+    "Map", the count ("n/10", which jumps when a place is found) and M; on hover
+    or focus a slip asks to "Open the map". While a card is open the chart folds
+    away to the foot, so the card and the map never crowd the corner.
+  - Clicking it (or M) opens the **map**, a modal `<dialog>` inside the stage (so
+    full screen keeps it), put away with Escape, the × or a click outside, with
+    focus going back to the glen. It adds the way walked dotted in ink and a
+    "You" stamp on the visitor. All ten places are pinned on it as buttons,
+    found ones as paper slips and the rest as dashed pins; any of them travels
+    there (`world.travel`), and opening the map starts from the one the visitor
+    stands at. Under it, a caption names the place under the pointer and how it
+    stands ("You're here", "Visited", "Not visited yet"), or else where the
+    visitor is, beside a legend (Found, Not yet visited, Your way). The count
+    reads "n of 10 places found".
+  - At 700 px and below the tools and small map sit in a grid at the top-right of
+    the painting, the map 124 px wide and without its hover slip or keys.
 - **Clouds** belong to the glen, not the window (`cloudAt`, `drawClouds` in
   `render.js`). The sky is a loose grid of 30-unit cells carried downwind, its
   course veering a little over the minutes; walking under them is real parallax,

@@ -13,7 +13,8 @@ export class Trail {
     Object.assign(this, BOX);
     this.data = new Uint8Array(BOX.w * BOX.h);
     this.steps = []; this.stamped = new Set(); this.found = new Set();
-    this.keep = keep; this.dirty = true; this.saveTimer = 0;
+    // dirty is the renderer's to clear; rev only ever counts up, for the map to tell when its wash is out of date.
+    this.keep = keep; this.dirty = true; this.rev = 0; this.saveTimer = 0;
     if (keep) this.load();
   }
   get progress() { return this.found.size / STATIONS.length; }
@@ -41,7 +42,7 @@ export class Trail {
       if (this.found.has(st.id) || Math.hypot(st.x - x, st.z - z) > FIND) continue;
       this.found.add(st.id);
       (found ??= []).push(st.id);
-      changed = true;
+      changed = true; this.rev++;
     }
     if (changed) this.save();
     return changed ? found ?? [] : null;
@@ -64,7 +65,7 @@ export class Trail {
         if (v > this.data[k]) this.data[k] = v;
       }
     }
-    this.dirty = true;
+    this.dirty = true; this.rev++;
     return true;
   }
   // How much of the ground at (x, z) has been seen, 0 to 1.
@@ -73,7 +74,7 @@ export class Trail {
     return a < 0 || b < 0 || a >= this.w || b >= this.h ? 0 : this.data[b * this.w + a] / 255;
   }
   forget() {
-    this.data.fill(0); this.steps = []; this.stamped.clear(); this.found.clear(); this.dirty = true;
+    this.data.fill(0); this.steps = []; this.stamped.clear(); this.found.clear(); this.dirty = true; this.rev++;
     this.save(true);
   }
 }
@@ -89,8 +90,12 @@ const MOOR = rgb(0.71, 0.67, 0.43), HEATHER = rgb(0.63, 0.51, 0.6), SHALLOW = rg
 const SEA_DEEP = rgb(0.24, 0.36, 0.48), SHORE = rgb(0.88, 0.81, 0.58);
 
 // The map lays out the glen as two sheets at twice the trail's grain: the land in its own colours, and the same land in
-// pencil. Opening it shows the pencil, washed over in colour wherever the visitor has been.
-const UP = 2, MW = BOX.w * UP, MH = BOX.h * UP, MCELL = BOX.cell / UP;
+// pencil. Both maps show the pencil, washed over in colour wherever the visitor has been: the big one, opened from the
+// small one in the window's corner (or M), and the small one itself, kept up as the visitor goes.
+const UP = 2, MW = BOX.w * UP, MH = BOX.h * UP, MCELL = BOX.cell / UP, SPAN_X = BOX.w * BOX.cell, SPAN_Z = BOX.h * BOX.cell;
+// The trail's soft edge as the wash's alpha, worked out once for every shade the trail can hold.
+const ALPHA = Uint8ClampedArray.from({ length: 256 }, (_, v) => (v ? ss(0.5, 0.85, v / 255) * 255 : 0));
+const INK = "40, 36, 44";
 export class GlenMap {
   constructor(world, root) {
     const $ = s => root.querySelector(s);
@@ -98,21 +103,25 @@ export class GlenMap {
     this.el = {
       dialog: $("[data-fleet-map]"), canvas: $("[data-fleet-map-canvas]"), count: $("[data-fleet-map-count]"),
       close: $("[data-fleet-map-close]"), open: $("[data-fleet-map-open]"), caption: $("[data-fleet-map-caption]"),
+      you: $("[data-fleet-map-you]"),
     };
+    // The small map: its canvas, its size in css px (kept by the resize observer), and what it last drew.
+    this.small = { canvas: $("[data-fleet-mini]"), count: $("[data-fleet-mini-count]"), found: $("[data-fleet-mini-found]"), w: 0, h: 0, key: "", shown: -1, at: 0 };
     this.places = [...root.querySelectorAll("[data-fleet-go]")];
     this.ok = !!(this.el.dialog && this.el.canvas && typeof this.el.dialog.showModal === "function");
-    this.row = 0; this.building = 0; this.offs = [];
+    this.row = 0; this.building = 0; this.offs = []; this.fresh = false; this.washRev = -1; this.flash = 0;
     if (!this.ok) { this.el.open?.setAttribute("hidden", ""); return; }
     const sheet = (w = MW, h = MH) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
     this.colour = sheet(); this.pencil = sheet(); this.wash = sheet(); this.mask = sheet(BOX.w, BOX.h);
     this.colourPx = this.colour.getContext("2d").createImageData(MW, MH);
     this.pencilPx = this.pencil.getContext("2d").createImageData(MW, MH);
+    this.maskPx = this.mask.getContext("2d").createImageData(BOX.w, BOX.h);
     this.heights = new Float32Array(MW * MH);
     for (const b of this.places) {
       const st = STATIONS.find(s => s.id === b.dataset.fleetGo);
       if (!st) continue;
-      b.style.left = `${((st.x - BOX.x0) / (BOX.w * BOX.cell)) * 100}%`;
-      b.style.top = `${((st.z - BOX.z0) / (BOX.h * BOX.cell)) * 100}%`;
+      b.style.left = `${((st.x - BOX.x0) / SPAN_X) * 100}%`;
+      b.style.top = `${((st.z - BOX.z0) / SPAN_Z) * 100}%`;
     }
   }
   get isOpen() { return !!this.el.dialog?.open; }
@@ -131,17 +140,27 @@ export class GlenMap {
       on(b, "pointerenter", show); on(b, "focus", show);
       on(b, "pointerleave", () => this.caption(null)); on(b, "blur", () => this.caption(null));
     }
-    this.ro = new ResizeObserver(() => { if (this.isOpen) this.draw(); });
+    const mini = this.small.canvas;
+    this.ro = new ResizeObserver(entries => {
+      for (const e of entries) {
+        if (e.target === mini) { this.small.w = e.contentRect.width; this.small.h = e.contentRect.height; this.drawMini(true); }
+        else if (this.isOpen) this.draw();
+      }
+    });
     this.ro.observe(this.el.canvas);
+    if (mini) this.ro.observe(mini);
   }
-  // Lay the two sheets down a few rows at a time, between frames, so the glen never stalls for them.
+  // Lay the two sheets down a few rows at a time, between frames, so the glen never stalls for them. The small map
+  // draws itself in as they come.
   build() {
     if (!this.ok || this.building || this.ready) return;
     const run = () => {
       this.building = 0;
       const t0 = performance.now();
       while (this.row < MH && performance.now() - t0 < 6) this.raster(this.row++);
+      this.fresh = true;
       if (this.isOpen) this.draw();
+      if (this.ready || t0 - this.small.at > 120) this.drawMini(true);
       if (this.row < MH) this.building = setTimeout(run, 16);
     };
     this.building = setTimeout(run, 0);
@@ -191,14 +210,15 @@ export class GlenMap {
     // Start from where the visitor stands, when they stand somewhere named.
     this.places.find(b => b.hasAttribute("aria-current"))?.focus({ preventScroll: true });
     w.held.clear(); w.target = null; w.wake();
-    this.draw();
     this.el.open?.setAttribute("aria-expanded", "true");
+    this.draw();
   }
   close() { if (this.isOpen) this.el.dialog.close(); }
   toggle() { if (this.isOpen) this.close(); else this.open(); }
   closed() {
     this.el.open?.setAttribute("aria-expanded", "false");
     this.world.wake();
+    this.drawMini(true);
   }
   // From the map straight to a house: put the map away and carry the visitor there, unless they're already by it.
   async go(id) {
@@ -208,9 +228,10 @@ export class GlenMap {
     if (Math.hypot(w.P.x - st.x, w.P.z - st.z) < 30) { w.reveal(); w.say(`You're already by ${h.place}.`); return; }
     await w.travel(id);
   }
-  // Which places are found and which one the visitor is at, in the words of the list and the count.
-  sync() {
-    const w = this.world, T = w.trail, here = w.hereId?.();
+  // Which places are found and which one the visitor is at, in the words of the list and the counts. A newly found
+  // place makes the small map's count jump (flash).
+  sync(flash = false) {
+    const w = this.world, T = w.trail, here = w.hereId?.(), n = T.found.size, all = STATIONS.length, S = this.small;
     for (const b of this.places) {
       const id = b.dataset.fleetGo, found = T.found.has(id);
       b.classList.toggle("is-found", found);
@@ -219,28 +240,44 @@ export class GlenMap {
       const state = b.querySelector("[data-fleet-go-state]");
       if (state) state.textContent = id === here ? ", you're here" : found ? "" : ", not visited yet";
     }
-    if (this.el.count) this.el.count.textContent = `${T.found.size} of ${STATIONS.length} places found`;
-  }
-  caption(id) {
-    const c = this.el.caption, h = id && this.world.houses.get(id);
-    if (!c) return;
-    c.textContent = h ? `${h.place} · ${h.name}` : "Choose a place to go there.";
-  }
-  draw() {
-    const cv = this.el.canvas, box = cv.getBoundingClientRect();
-    if (box.width < 2) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(box.width * dpr), H = Math.round(box.height * dpr);
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    const g = cv.getContext("2d"), T = this.world.trail, n = BOX.w * BOX.h;
-    this.pencil.getContext("2d").putImageData(this.pencilPx, 0, 0);
-    this.colour.getContext("2d").putImageData(this.colourPx, 0, 0);
-    // The colour shows through only where the trail has reached: the trail, as a soft mask, cut from the colour sheet.
-    const m = this.mask.getContext("2d"), img = m.createImageData(BOX.w, BOX.h), out = img.data;
-    for (let k = 0; k < n; k++) {
-      const v = T.data[k];
-      if (v) { out[k * 4 + 3] = ss(0.5, 0.85, v / 255) * 255; }
+    if (this.el.count) this.el.count.textContent = `${n} of ${all} places found`;
+    if (S.count) S.count.textContent = `${n}/${all}`;
+    if (S.found) S.found.textContent = `, ${n} of ${all} places found`;
+    const btn = this.el.open;
+    if (flash && btn && S.shown >= 0 && n > S.shown) {
+      btn.classList.remove("is-new"); void btn.offsetWidth; btn.classList.add("is-new");
+      clearTimeout(this.flash);
+      this.flash = setTimeout(() => btn.classList.remove("is-new"), 1800);
     }
-    m.putImageData(img, 0, 0);
+    S.shown = n;
+  }
+  // The line under the map: the place under the pointer and how it stands with the visitor, or else where they are.
+  caption(id) {
+    const c = this.el.caption, w = this.world, h = id && w.houses.get(id);
+    if (!c) return;
+    const here = w.hereId?.(), part = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
+    if (h) {
+      const state = id === here ? "You're here" : w.trail.found.has(id) ? "Visited" : "Not visited yet";
+      c.replaceChildren(part("b", h.place), ` · ${h.name} `, part("i", state));
+    } else {
+      const at = here && w.houses.get(here), where = at ? `You're by ${at.place}. ` : w.regionName ? `You're near ${w.regionName}. ` : "";
+      c.replaceChildren(where, "Choose a place to go there.");
+    }
+  }
+  // Bring the pencil and colour sheets and the wash up to date: the sheets as they're laid, the wash as the trail grows.
+  washed() {
+    const T = this.world.trail;
+    if (this.fresh) {
+      this.pencil.getContext("2d").putImageData(this.pencilPx, 0, 0);
+      this.colour.getContext("2d").putImageData(this.colourPx, 0, 0);
+      this.fresh = false; this.washRev = -1;
+    }
+    if (this.washRev === T.rev) return;
+    this.washRev = T.rev;
+    // The colour shows through only where the trail has reached: the trail, as a soft mask, cut from the colour sheet.
+    const out = this.maskPx.data, data = T.data;
+    for (let k = 0, n = data.length; k < n; k++) out[k * 4 + 3] = ALPHA[data[k]];
+    this.mask.getContext("2d").putImageData(this.maskPx, 0, 0);
     const wash = this.wash.getContext("2d");
     wash.save();
     wash.clearRect(0, 0, MW, MH);
@@ -249,19 +286,54 @@ export class GlenMap {
     wash.globalCompositeOperation = "source-in";
     wash.drawImage(this.colour, 0, 0);
     wash.restore();
-    g.save();
+  }
+  // The glen on paper, either size: the pencil, hatched over where it hasn't been walked, washed where it has.
+  paint(g, W, H, dpr, hatch) {
+    this.washed();
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
     g.fillStyle = `rgb(${PAPER})`; g.fillRect(0, 0, W, H);
     g.drawImage(this.pencil, 0, 0, W, H);
-    // Pencil hatching over the country not yet walked; the wash covers it where it has been.
     g.strokeStyle = "rgba(92, 92, 102, .08)"; g.lineWidth = Math.max(dpr * 0.8, 1);
     g.beginPath();
-    for (let d = -H; d < W; d += 7 * dpr) { g.moveTo(d, H); g.lineTo(d + H, 0); }
+    for (let d = -H; d < W; d += hatch * dpr) { g.moveTo(d, H); g.lineTo(d + H, 0); }
     g.stroke();
     g.drawImage(this.wash, 0, 0, W, H);
+  }
+  // A world point on a W × H drawing of the glen.
+  at(x, z, W, H) { return [((x - BOX.x0) / SPAN_X) * W, ((z - BOX.z0) / SPAN_Z) * H]; }
+  // The visitor: an ink dot in a paper ring, with a pale wedge for the way they face. Returns where it went, if on the map.
+  visitor(g, W, H, dpr, r) {
+    const P = this.world.P, [px, pz] = this.at(P.x, P.z, W, H);
+    if (!(px > 0 && px < W && pz > 0 && pz < H)) return null;
+    const R = r * dpr, face = Math.atan2(Math.cos(P.yaw), Math.sin(P.yaw)), TAU = Math.PI * 2;
+    const cone = g.createRadialGradient(px, pz, R * 0.6, px, pz, R * 3.4);
+    cone.addColorStop(0, `rgba(${INK}, .34)`); cone.addColorStop(1, `rgba(${INK}, 0)`);
+    g.fillStyle = cone;
+    g.beginPath(); g.moveTo(px, pz); g.arc(px, pz, R * 3.4, face - 0.48, face + 0.48); g.closePath(); g.fill();
+    g.fillStyle = "rgba(255, 252, 244, .92)";
+    g.beginPath(); g.arc(px, pz, R, 0, TAU); g.fill();
+    g.strokeStyle = `rgba(${INK}, .85)`; g.lineWidth = 1.5 * dpr;
+    g.beginPath(); g.arc(px, pz, R, 0, TAU); g.stroke();
+    g.fillStyle = `rgb(${INK})`;
+    g.beginPath(); g.arc(px, pz, R * 0.43, 0, TAU); g.fill();
+    return [px, pz];
+  }
+  draw() {
+    const cv = this.el.canvas, bw = cv.clientWidth, bh = cv.clientHeight;
+    clearTimeout(this.redraw);
+    if (bw < 2) return;
+    // The layout size, not the box on screen, which the dialog's opening scale shrinks for a moment.
+    const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(bw * dpr), H = Math.round(bh * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    // WebKit hands back no context while its canvas memory is short (just after a reload, say, before the last
+    // page's canvases are let go); try again in a moment. The places list works without the drawing.
+    const g = cv.getContext("2d"), T = this.world.trail;
+    if (!g) { if (this.isOpen) this.redraw = setTimeout(() => this.isOpen && this.draw(), 400); return; }
+    g.save();
+    this.paint(g, W, H, dpr, 7);
     // The way the visitor has come, dotted in ink from step to step (a jump, by map or by name, lifts the pen).
-    const sx = W / (BOX.w * BOX.cell), sz = H / (BOX.h * BOX.cell), st = T.steps;
-    g.strokeStyle = "rgba(40, 36, 44, .45)"; g.lineWidth = 1.4 * dpr; g.lineCap = "round"; g.setLineDash([0.1, 5 * dpr]);
+    const sx = W / SPAN_X, sz = H / SPAN_Z, st = T.steps;
+    g.strokeStyle = `rgba(${INK}, .45)`; g.lineWidth = 1.4 * dpr; g.lineCap = "round"; g.setLineDash([0.1, 5 * dpr]);
     g.beginPath();
     for (let k = 0; k + 1 < st.length; k += 2) {
       const X = ((st[k] + 0.5) * 4 - BOX.x0) * sx, Z = ((st[k + 1] + 0.5) * 4 - BOX.z0) * sz;
@@ -270,20 +342,65 @@ export class GlenMap {
     }
     g.stroke();
     g.setLineDash([]);
-    // The visitor, as an ink dot with a ring round it.
-    const P = this.world.P, px = ((P.x - BOX.x0) / (BOX.w * BOX.cell)) * W, pz = ((P.z - BOX.z0) / (BOX.h * BOX.cell)) * H;
-    if (px > 0 && px < W && pz > 0 && pz < H) {
-      g.fillStyle = "rgba(255, 252, 244, .9)";
-      g.beginPath(); g.arc(px, pz, 7 * dpr, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = "rgba(40, 36, 44, .85)"; g.lineWidth = 1.5 * dpr;
-      g.beginPath(); g.arc(px, pz, 7 * dpr, 0, Math.PI * 2); g.stroke();
-      g.fillStyle = "rgb(40, 36, 44)";
-      g.beginPath(); g.arc(px, pz, 3 * dpr, 0, Math.PI * 2); g.fill();
+    const v = this.visitor(g, W, H, dpr, 7);
+    g.restore();
+    const you = this.el.you;
+    if (you) {
+      you.hidden = !v;
+      if (v) { you.style.left = `${(v[0] / W) * 100}%`; you.style.top = `${(v[1] / H) * 100}%`; }
     }
+  }
+  // The small map in the window's corner. It's cheap, but it only draws when something on it would change: the trail,
+  // the visitor moving a pixel or turning, the house they're by, the sheets coming in, or its size.
+  drawMini(force = false) {
+    const S = this.small, cv = S.canvas, w = this.world;
+    if (!this.ok || !cv || S.w < 2 || this.isOpen) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(S.w * dpr), H = Math.round(S.h * dpr), P = w.P;
+    const [px, pz] = this.at(P.x, P.z, W, H), here = w.ready ? w.hereId?.() ?? "" : "";
+    const key = `${W}x${H}|${w.trail.rev}|${Math.round(px)},${Math.round(pz)}|${Math.round(P.yaw * 10)}|${here}|${this.row}`;
+    if (!force && key === S.key) return;
+    S.key = key; S.at = performance.now();
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const g = cv.getContext("2d"), TAU = Math.PI * 2;
+    // No context yet (see draw): forget the key, so the next tick tries again.
+    if (!g) { S.key = ""; return; }
+    g.save();
+    this.paint(g, W, H, dpr, 5);
+    // What the window is looking at, as a faint pencilled patch: where its corners fall on the ground.
+    const r = w.r, win = r?.win;
+    if (w.ready && win?.w) {
+      const pts = [[win.x, win.y], [win.x + win.w, win.y], [win.x + win.w, win.y + win.h], [win.x, win.y + win.h]]
+        .map(([x, y]) => r.unproject(x, y, (a, b) => w.ground(a, b)));
+      if (pts.every(q => q && Math.hypot(q[0] - P.x, q[1] - P.z) < 400)) {
+        g.beginPath();
+        pts.forEach((q, k) => { const [x, y] = this.at(q[0], q[1], W, H); if (k) g.lineTo(x, y); else g.moveTo(x, y); });
+        g.closePath();
+        g.fillStyle = `rgba(${INK}, .05)`; g.fill();
+        g.strokeStyle = `rgba(${INK}, .32)`; g.lineWidth = dpr; g.setLineDash([3 * dpr, 2.5 * dpr]); g.stroke(); g.setLineDash([]);
+      }
+    }
+    // The houses: found ones as a dot in their own paper, the rest only a dashed ring in pencil; the one the visitor
+    // is by gets a ring of its own.
+    for (const st of STATIONS) {
+      const [x, y] = this.at(st.x, st.z, W, H), found = w.trail.found.has(st.id), paper = w.houses.get(st.id)?.paper;
+      if (st.id === here) {
+        g.strokeStyle = `rgba(${INK}, .5)`; g.lineWidth = dpr;
+        g.beginPath(); g.arc(x, y, 8.5 * dpr, 0, TAU); g.stroke();
+      }
+      g.beginPath(); g.arc(x, y, (found ? 4.2 : 3.6) * dpr, 0, TAU);
+      if (found) {
+        g.fillStyle = paper || "#fff"; g.fill();
+        g.strokeStyle = `rgba(${INK}, .9)`; g.lineWidth = 1.2 * dpr; g.stroke();
+      } else {
+        g.fillStyle = "rgba(246, 241, 229, .7)"; g.fill();
+        g.strokeStyle = "rgba(92, 92, 102, .6)"; g.lineWidth = dpr; g.setLineDash([1.6 * dpr, 1.6 * dpr]); g.stroke(); g.setLineDash([]);
+      }
+    }
+    if (w.ready) this.visitor(g, W, H, dpr, 4.5);
     g.restore();
   }
   dispose() {
-    clearTimeout(this.building);
+    clearTimeout(this.building); clearTimeout(this.flash); clearTimeout(this.redraw);
     for (const off of this.offs) off();
     this.ro?.disconnect();
   }
