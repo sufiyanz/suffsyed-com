@@ -418,6 +418,47 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 .fleet-study__signed { padding-bottom: 6px; font: 400 10.5px/1.3 var(--font-technical); letter-spacing: .08em; text-transform: uppercase; color: var(--site-muted); }
 .fleet-study__routine { margin: 8px 0 0; padding: 0; list-style: none; font: 400 11.5px/1.5 var(--font-technical); color: var(--site-muted); }
 .fleet-study__routine li + li { margin-top: 3px; }
+
+/* A piece of the real work, picked up off a table: the thing itself first, then the agents' part, then whose it is. */
+/* Its tag is in the editorial italic, with a dot of ink, so it reads as a title rather than someone's name. */
+.fleet-tag--work {
+  padding-left: 24px; font: italic 400 14px/17px var(--font-editorial);
+  background: radial-gradient(circle at 12px 50%, var(--site-ink) 0 2.5px, #0000 3px) no-repeat;
+}
+.fleet-tag--work::before { rotate: 1.2deg; }
+.fleet-work__items { display: grid; gap: 14px; margin: 18px 0 0; padding: 0; list-style: none; }
+.fleet-work__items li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: start; }
+.fleet-work__items--report { counter-reset: chapter; gap: 10px; }
+.fleet-work__items--report li { grid-template-columns: 3ch minmax(0, 1fr); gap: 6px; counter-increment: chapter; }
+.fleet-work__items--report li::before {
+  content: counter(chapter, decimal-leading-zero); padding-top: 3px;
+  font: 400 11px/1.4 var(--font-technical); letter-spacing: .04em; color: var(--site-muted);
+}
+.fleet-work__cover { display: block; width: 72px; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 1px; box-shadow: 0 0 0 1px #2927201a; }
+.fleet-work__title {
+  font: 400 17px/1.25 var(--font-editorial); color: var(--site-ink); letter-spacing: -.005em; text-wrap: balance;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: #29272059;
+}
+.fleet-work__title:hover { color: var(--site-ink); text-decoration-color: currentColor; }
+.fleet-work__line { margin: 4px 0 0; font: 400 13px/1.45 var(--font-body); color: var(--site-muted); text-wrap: pretty; }
+.fleet-work__app { margin: 18px 0 0; }
+.fleet-work__figure { margin: 0; }
+.fleet-work__shot { display: block; width: 100%; height: auto; border-radius: 3px; box-shadow: 0 0 0 1px #29272021, 0 10px 22px -16px #292720b3; }
+.fleet-work__figure figcaption { margin: 8px 0 0; font: 400 11.5px/1.5 var(--font-technical); color: var(--site-muted); text-wrap: pretty; }
+.fleet-work__quote { margin: 14px 0 0; font: 400 19px/1.3 var(--font-editorial); letter-spacing: -.01em; text-wrap: pretty; }
+.fleet-work__from { margin: 8px 0 0; font: 400 13px/1.45 var(--font-body); color: var(--site-muted); }
+.fleet-work__from cite { font-style: italic; }
+.fleet-work__prints { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0 0; padding: 0; list-style: none; }
+.fleet-work__prints li { padding: 6px 6px 14px; background: #fbfaf6; box-shadow: 0 1px 0 #2927201a, 0 6px 12px -9px #292720a6; }
+.fleet-work__prints li:nth-child(odd) { rotate: -1deg; }
+.fleet-work__prints li:nth-child(even) { rotate: .8deg; }
+.fleet-work__prints img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.fleet-work__credits { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.fleet-work__credits li { display: grid; min-width: 0; }
+.fleet-work__credits .fleet-card__doing { white-space: normal; text-wrap: pretty; }
+.fleet-work__by { margin: 18px 0 0; font: italic 400 17px/1.35 var(--font-editorial); text-wrap: pretty; }
+.fleet-work__post { margin: 14px 0 0; font: 400 11.5px/1.5 var(--font-technical); color: var(--site-muted); text-wrap: pretty; }
+.fleet-work__post .fleet-study__ride { display: inline; min-height: 0; font-size: 13px; }
 /* The study on the map: a square pin, red while something waits there. */
 .fleet-map__place--study .fleet-map__pin { border-radius: 2px; border: 2px solid var(--site-ink); background: #fbf6ea; }
 .fleet-map__place--study.is-waiting .fleet-map__pin { background: #a8322c; box-shadow: 0 0 0 3px #fbf8f0b3, 0 0 0 6px #a8322c33; }

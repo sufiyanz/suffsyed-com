@@ -31,6 +31,16 @@ const K = {
   coal: C("#ff8a3d"), ember: C("#ff6a2a"), cloth: C("#f3ecdc"), check: C("#b24b4b"), tea: C("#a0612e"), coffee: C("#5a3a22"),
   water: C("#bcd7e6"), bug: C("#e8f58a"), sage: C("#7a8f6a"), cream: C("#efe6cf"), rope: C("#cdb98f"), sandstone: C("#b9997c"), turf: C("#8fae5c"),
 };
+// The real work left about the houses (content/agentfleet.json), by house: set once by the world before it builds.
+let WORKS = new Map();
+export function furnish(works = []) { WORKS = new Map(works.map(w => [w.house, w])); }
+// A picture's top, middle and bottom, a little washed towards the paper so it sits in the painting.
+const wash = (hex, k = 0.2) => { const c = C(hex), q = K.paper; return [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k, c[2] + (q[2] - c[2]) * k]; };
+// Three bands of a picture laid flat, its top towards -z.
+function picture(p, x, y, z, w, d, tones, k = 0.2) {
+  tones.forEach((t, j) => p.add(BOX, x, y, z - d / 3 + (j * d) / 3, w, 0.002, d / 3 + 0.001, wash(t, k)));
+}
+
 const HEATHER = ["#9c6b9e", "#b07aa8", "#8a5c8c"].map(C);
 const LEAVES = ["#5f9e3a", "#6aa646", "#58933a", "#73ad4c"].map(C);
 const BLOSSOM = ["#f2a7c6", "#f5b3cf", "#ec9cbf"].map(C);
@@ -69,14 +79,14 @@ export class Parts {
     for (let m = 0; m < MESHES; m++) { this.arrays.push(new Float32Array(cap * PART_FLOATS)); this.counts.push(0); }
     this.glowData = new Float32Array(8 * GLOW_FLOATS); this.glows = 0;
     this.blobData = new Float32Array(8 * 16); this.blobs = 0;
-    this.lamps = []; this.smoke = []; this.solids = []; this.rooms = []; this.wheels = []; this.sweeps = [];
+    this.lamps = []; this.smoke = []; this.solids = []; this.rooms = []; this.wheels = []; this.sweeps = []; this.spots = [];
     this.ox = 0; this.oz = 0; this.tg = 0;
     this.stack = []; this.sp = 0;
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.s = 1; this.A = [0, 0, 0, 0];
   }
   reset(ox = 0, oz = 0) {
     this.counts.fill(0); this.glows = 0; this.blobs = 0;
-    this.lamps.length = 0; this.smoke.length = 0; this.solids.length = 0; this.rooms.length = 0; this.wheels.length = 0; this.sweeps.length = 0;
+    this.lamps.length = 0; this.smoke.length = 0; this.solids.length = 0; this.rooms.length = 0; this.wheels.length = 0; this.sweeps.length = 0; this.spots.length = 0;
     this.ox = ox; this.oz = oz;
     return this.frame(ox, 0, oz);
   }
@@ -178,6 +188,8 @@ export class Parts {
     return this;
   }
   solid(lx, lz, r) { const w = this.world(lx, 0, lz); this.solids.push([w[0], w[2], r * this.s]); return this; }
+  // Where a piece of real work lies, so the visitor can be shown it.
+  spot(id, lx, ly, lz) { const w = this.world(lx, ly, lz); this.spots.push({ id, x: w[0], y: w[1], z: w[2] }); return this; }
   block(lx, lz, hw, hd, yaw = 0) {
     const w = this.world(lx, 0, lz), q = this.q, fwd = 2 * Math.atan2(q[1], q[3]);
     this.solids.push([w[0], w[2], hw * this.s, hd * this.s, fwd + yaw]);
@@ -1744,6 +1756,26 @@ function table(p, x, z, yaw, w, d, top = K.plank, h = 0.84) {
   p.add(BOX, 0, h, 0, w, 0.08, d, top);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(BOX, sx * (w / 2 - 0.12), h / 2, sz * (d / 2 - 0.1), 0.08, h, 0.08, K.wood);
   p.block(0, 0, w / 2, d / 2);
+}
+// A platinum laptop open on Flow (Mac OS 9.2 manners): its orientation pane, the terminal at the centre, cards to
+// the right. The screen faces local +z; push yaw turns it to the room.
+function laptop(p, x, y, z, yaw, s = 1) {
+  const shell = C("#cfcac0"), glow = (lx, ly, w, h, col) => p.add(BOX, lx, ly, 0.0075, w, h, 0.003, col, GLOW, 0, 1);
+  p.push(x, y, z, yaw, 0, 0, s);
+  p.add(BOX, 0, 0.009, 0, 0.36, 0.018, 0.25, shell);
+  p.add(BOX, 0, 0.0185, -0.03, 0.31, 0.002, 0.11, C("#3b3b3d"));
+  p.add(BOX, 0, 0.0185, 0.075, 0.09, 0.002, 0.06, shade(shell, 0.85));
+  p.push(0, 0.018, -0.12, 0, -0.32);
+  p.add(BOX, 0, 0.125, 0, 0.36, 0.25, 0.012, shell);
+  glow(0, 0.236, 0.33, 0.014, C("#f4f2ee"));
+  glow(-0.118, 0.118, 0.085, 0.215, C("#e9e1cf"));
+  glow(0.005, 0.118, 0.155, 0.215, C("#1f2622"));
+  glow(0.122, 0.118, 0.082, 0.215, C("#f3ecd6"));
+  for (let k = 0; k < 6; k++) glow(-0.118 - 0.012 + ((k * 3) % 4) * 0.004, 0.2 - k * 0.028, 0.05 - (k % 3) * 0.008, 0.008, k === 1 ? C("#3c6bd0") : C("#8c8577"));
+  for (let k = 0; k < 9; k++) glow(-0.04 + ((k * 5) % 4) * 0.012, 0.205 - k * 0.021, 0.07 - ((k * 7) % 5) * 0.01, 0.007, k % 3 ? C("#9fd39a") : C("#e9dfc4"));
+  for (const [ly, h, col] of [[0.18, 0.06, C("#ffffff")], [0.105, 0.05, C("#ffffff")], [0.045, 0.035, C("#3c6bd0")]]) glow(0.122, ly, 0.066, h, col);
+  p.pop();
+  p.pop();
 }
 function bench(p, x, z, yaw) {
   p.frame(x, ground(x, z), z, yaw, 1, x);
@@ -3452,6 +3484,26 @@ const BUILD = {
     wingback(p, ...H(-1.05, -2.3), f - m * (HALF - 0.35), C("#6b2e2a"));
     table(p, ...H(-2.2, 0.2), f, 3.0, 1.0, dark);
     dress(p, "story");
+    const report = WORKS.get("manor");
+    if (report) {
+      // The End of Design, bound, at one end of the long table; its chapters fanned out at the other.
+      const R = 0.885;
+      p.push(1.27, R, 0.27, -0.12, 0, 0, 1.2);
+      p.add(BOX, 0, 0.024, 0, 0.25, 0.046, 0.33, K.cream);
+      p.add(BOX, -0.112, 0.025, 0, 0.035, 0.05, 0.335, crimson);
+      p.add(BOX, 0.015, 0.048, -0.08, 0.15, 0.003, 0.045, K.ink);
+      for (const [z, w] of [[-0.02, 0.12], [0.005, 0.09]]) p.add(BOX, 0.015 - (0.15 - w) / 2, 0.048, z, w, 0.002, 0.008, shade(K.ink, 2.2));
+      p.add(BOX, 0.06, 0.004, 0.19, 0.012, 0.004, 0.08, crimson, MATTE, 0, 0, 0.15);
+      p.pop();
+      report.items.forEach((it, k) => {
+        p.push(-1.38 + k * 0.055, R + 0.003 + k * 0.004, 0.3 - Math.abs(k - 2) * 0.02, -0.3 + k * 0.15);
+        p.add(BOX, 0, 0, 0, 0.17, 0.005, 0.24, K.paper);
+        picture(p, 0, 0.004, -0.02, 0.15, 0.15, it.tones);
+        p.add(BOX, 0, 0.004, 0.085, 0.12, 0.002, 0.012, K.ink);
+        p.pop();
+      });
+      p.spot(report.id, 1.27, R + 0.05, 0.27);
+    }
     for (const x of [-3.0, -1.4]) chair(p, ...H(x, 1.15), f + PI);
     I(3);
     for (const x of [-3.2, -1.2]) {
@@ -3867,6 +3919,13 @@ const BUILD = {
     }
     p.add(BOX, -3.3, 0.9, 1.95, 0.66, 0.004, 0.5, C("#3c5f8f"), MATTE, 0, 0, 0.06);
     for (let k = 0; k < 4; k++) p.add(BOX, -3.3 + (k - 1.5) * 0.13, 0.903, 1.95 + ((k * 5) % 3 - 1) * 0.08, 0.1 + (k % 2) * 0.08, 0.002, 0.008, K.paper, MATTE, 0, 0, 0.06);
+    const app = WORKS.get("smithy");
+    if (app) {
+      // Flow, open on a laptop on top of the drawing it was built from: the spec under the prototype.
+      laptop(p, -3.25, 0.904, 1.98, 0.2, 1.45);
+      p.glow(-3.25, 1.1, 2.1, 0.7, C("#cfe0ff"), 0.3);
+      p.spot(app.id, -3.25, 1.0, 1.98);
+    }
     p.seg(-2.2, 0.93, 2.22, -1.9, 0.93, 2.25, 0.06, C("#3c5f8f"));
     p.add(BOX, -2.6, 0.915, 1.95, 0.2, 0.04, 0.72, C("#c9a77a"));
     for (let k = 0; k < 4; k++) p.add(TORUS, -2.45 + (k % 2) * 0.32, 0.925, 1.7 + k * 0.16, 0.07, 0.07, 0.4, C("#e8cf9e"), MATTE, 0, 0, k, HALF);
@@ -4107,8 +4166,21 @@ const BUILD = {
     p.add(CYL, m * 0.35, 0.97, -0.72, 0.07, 0.006, 0.07, K.coffee);
     for (const x of [-0.35, 0.95]) chair(p, ...H(x, -0.12), f + PI);
     // Two marble café tables by the windows, and the day's papers by the door.
+    const issue = WORKS.get("press");
     for (const [x, z, s] of [[-3.0, 1.6, 1], [0.9, 1.9, 2]]) {
-      bistro(p, ...H(x, z), f, s);
+      bistro(p, ...H(x, z), f, issue && s === 1 ? 4 : s);
+      if (issue && s === 1) {
+        // The day's future(memo), left open on the window table beside a coffee for whoever sits down next.
+        issue.items.forEach((it, k) => {
+          p.push((k - 1) * 0.1, 0.772 + k * 0.004, -0.08 + Math.abs(k - 1) * 0.015, (k - 1) * 0.16);
+          p.add(BOX, 0, 0, 0, 0.21, 0.004, 0.29, k % 2 ? K.paper : C("#f1e3c4"));
+          p.add(BOX, 0, 0.003, -0.115, 0.17, 0.002, 0.03, K.ink);
+          picture(p, 0, 0.003, -0.025, 0.17, 0.11, it.tones);
+          for (const [z, w] of [[0.06, 0.17], [0.08, 0.17], [0.1, 0.12]]) p.add(BOX, (w - 0.17) / 2, 0.003, z, w, 0.002, 0.008, shade(K.ink, 2.4));
+          p.pop();
+        });
+        p.spot(issue.id, 0, 0.8, -0.08);
+      }
       chair(p, ...H(x - 0.62, z), f + m * HALF);
       chair(p, ...H(x + 0.62, z), f - m * HALF);
     }
@@ -4785,7 +4857,19 @@ const BUILD = {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(BOX, -2.5 + sx * 0.58, 0.41, 0.75 + sz * 0.34, 0.06, 0.82, 0.06, C("#d9d4c8"));
     p.add(BOX, -2.5, 0.86, 0.75, 1.3, 0.08, 0.8, C("#d9d4c8"));
     p.add(BOX, -2.5, 0.905, 0.75, 1.18, 0.012, 0.68, C("#eef4f6"), GLOW, 0, 1);
-    [[-2.75, 0.62, 0.2], [-2.3, 0.88, -0.15], [-2.6, 1.0, 0.05], [-2.15, 0.6, 0.4]].forEach(([x, z, r]) => {
+    const prints = WORKS.get("painter"), negatives = [[-2.75, 0.62, 0.2], [-2.3, 0.88, -0.15], [-2.6, 1.0, 0.05], [-2.15, 0.6, 0.4]];
+    if (prints) {
+      // light(works): four prints laid out on the glass, nothing to do with any of the agents here.
+      prints.items.forEach((it, k) => {
+        p.push(-2.9 + k * 0.22, 0.914 + k * 0.002, 0.88 + (k % 2) * 0.06, k % 2 ? 0.08 : -0.06);
+        p.add(BOX, 0, 0, 0, 0.25, 0.004, 0.2, K.cream);
+        // Lit from beneath, the dark frames open up.
+        picture(p, 0, 0.003, 0, 0.21, 0.16, it.tones, 0.42);
+        p.pop();
+      });
+      p.spot(prints.id, -2.6, 0.95, 0.9);
+    }
+    (prints ? [negatives[0], negatives[3]] : negatives).forEach(([x, z, r]) => {
       p.add(BOX, x, 0.914, z, 0.46, 0.004, 0.07, C("#3a2e28"), MATTE, 0, 0, r);
       for (let k = -2; k <= 2; k++) p.add(BOX, x + Math.cos(r) * k * 0.085, 0.917, z - Math.sin(r) * k * 0.085, 0.06, 0.003, 0.045, C("#8a7a68"), MATTE, 0, 0, r);
     });

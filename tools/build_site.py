@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 from PIL import Image
 
 from agentfleet import (CARD as FLEET_CARD, OPT_IN as FLEET_OPT_IN, PATH as FLEET_PATH, POSTER as FLEET_POSTER, load_fleet,
-                        preloads as fleet_preloads, render_agentfleet, render_doorway, write_house_windows, write_posters)
+                        furnish_works, preloads as fleet_preloads, render_agentfleet, render_doorway, write_house_windows, write_posters)
 from corpus import connect, measure, reading_plate
 from foundation_home import render_foundation
 from library import preload_papers, render_library
@@ -346,6 +346,7 @@ def main():
             shutil.copyfile(source, target)
     write_share_card(OUT / rows[0]["cover"].lstrip("/"), OUT / DEFAULT_CARD.lstrip("/"))
     fleet = load_fleet(ROOT)
+    furnish_works(fleet, ROOT, OUT, rows, data)
     fleet_size = write_posters(OUT)
     house_size = write_house_windows(OUT, fleet["houses"])
     write_share_card(OUT / FLEET_POSTER.lstrip("/"), OUT / FLEET_CARD.lstrip("/"), margin=0)

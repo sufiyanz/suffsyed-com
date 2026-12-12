@@ -1,7 +1,7 @@
 // agent(fleet): a walkable glen. Streams the land around the visitor, moves them about and paints each frame.
 import { Renderer, sky, makeClouds, GLOW_FLOATS } from "./render.js";
 import { buildChunk, sample, CHUNK, WATER_Y, spawnStation, spawnPoint, stationById, regionName, rng, STUDY } from "./land.js";
-import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, studyLayout, BIKES, walkStride } from "./models.js";
+import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, studyLayout, BIKES, walkStride, furnish } from "./models.js";
 import { Life, RIDES, WIND, local, slopeAt, strideFor } from "./life.js";
 import { Trail, GlenMap } from "./map.js";
 import { Errands } from "./errands.js";
@@ -119,9 +119,21 @@ function readErrands(root) {
     return e && typeof e === "object" ? e : {};
   } catch { return {}; }
 }
-// The study card and a courier's card share the box an agent's card uses; their ids say which is up.
+// And the real work left lying about the houses, for the visitor to pick up and read.
+function readWorks(root) {
+  try {
+    const list = JSON.parse(root.querySelector("[data-fleet-works]")?.textContent || "[]");
+    return Array.isArray(list) ? list.filter(w => w && w.id && w.house) : [];
+  } catch { return []; }
+}
+// The study card, a courier's card and a piece of work's share the box an agent's card uses; their ids say which is up.
 const STUDY_CARD = "study";
 const isErrand = id => typeof id === "string" && id.startsWith("errand-");
+const isWork = id => typeof id === "string" && id.startsWith("work-");
+const workCard = id => `work-${id}`;
+// How close to a piece of work E picks it up, and how far off its card is put down again.
+const WORK_REACH = 1.9, WORK_KEEP = 6;
+const VERB = { issue: "Read", report: "Read", app: "Look at", photos: "Look at" };
 const seedOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const quiet = n => { n.setAttribute("aria-hidden", "true"); return n; };
@@ -149,6 +161,10 @@ export class World {
     // Every house's agents in one list, each knowing their house and their slot in its yard.
     this.houses = new Map(readHouses(root).map(h => [h.id, h]));
     this.roster = [...this.houses.values()].flatMap(h => (h.agents ?? []).map((a, slot) => ({ ...a, station: h.id, slot, house: h })));
+    // The work in the rooms: the houses lay it out as they're built, and each leaves a spot to find it by.
+    this.works = new Map(readWorks(root).map(w => [w.id, w]));
+    furnish([...this.works.values()]);
+    this.spots = [];
     this.r = new Renderer(this.el.canvas);
     this.opts = opts;
     // Where the visitor has been, kept between visits: the storybook paints it in, and the map washes it in colour.
@@ -160,7 +176,7 @@ export class World {
     this.built = new Map(); this.grids = new Map(); this.queue = [];
     this.cx = NaN; this.cz = NaN; this.ox = 0; this.oz = 0; this.near = NEAR; this.view = null;
     this.dirty = false; this.pending = 0; this.nearDirty = false;
-    this.solids = new Solids(); this.bridges = []; this.rooms = []; this.room = null; this.cutK = 0; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
+    this.solids = new Solids(); this.bridges = []; this.rooms = []; this.room = null; this.cutK = 0; this.leanK = 0; this.leanAt = null; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
     this.merged = new Merged(); this.dyn = new Parts(1024);
     this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
     this.gs = {}; this.bodyList = []; this.pt = {};
@@ -264,9 +280,10 @@ export class World {
   // Gather the dressed chunks around the visitor into one set, rebased on their chunk.
   merge() {
     const ox = this.cx * CHUNK, oz = this.cz * CHUNK, list = [], solids = [];
-    this.bridges = []; this.lamps = []; this.rooms = [];
+    this.bridges = []; this.lamps = []; this.rooms = []; this.spots = [];
     for (const { chunk, statics } of this.built.values()) {
       solids.push(statics.solids);
+      for (const s of statics.spots) if (this.works.has(s.id)) this.spots.push(s);
       this.bridges.push(...statics.bridges);
       this.rooms.push(...statics.rooms);
       if (this.ring(chunk) > this.near) continue;
@@ -307,15 +324,17 @@ export class World {
       if (P.mode !== "walk") { this.target = null; return STILL; }
       T.x = T.ride.x; T.z = T.ride.z;
     }
-    const foot = P.mode === "walk", stop = T.stop ?? (foot ? 0.25 : 1.2);
+    const foot = P.mode === "walk";
     // On foot, find the way round whatever's in between before setting off (a drag steers by hand).
-    if (foot && !T.drag && !T.path) this.plan(T, stop, false);
+    if (foot && !T.drag && !T.path) this.plan(T, T.stop ?? 0.25, false);
+    const stop = T.stop ?? (foot ? 0.25 : 1.2);
     const d = Math.hypot(T.x - P.x, T.z - P.z);
     if (T.ride && d < RIDES[T.ride.k]) { this.target = null; this.mount(T.ride); return STILL; }
     if (d < stop) {
       this.target = null;
       if (T.agent) this.approach(T.agent, T.run);
       else if (T.study) this.openStudy();
+      else if (T.work) this.openWork(T.work);
       return STILL;
     }
     // Make for the next corner of the way, and cut it once the one after is in sight.
@@ -342,9 +361,10 @@ export class World {
       // giving up.
       if (foot && !T.drag && T.tries < 2) { T.tries++; this.plan(T, stop, true); T.best = Infinity; T.since = 0; return STILL; }
       // Stuck short of someone (a wall, a fence) but within earshot: they still come over to talk.
-      const a = T.agent && this.agent(T.agent);
+      const a = T.agent && this.agent(T.agent), sp = T.work && this.spot(T.work);
       this.target = null;
       if (a && a.near < 6) this.openCard(a);
+      else if (sp && Math.hypot(sp.x - P.x, sp.z - P.z) < WORK_KEEP - 2) this.openWork(T.work);
       return STILL;
     }
     if (!foot) return [(wx - P.x) / dw, (wz - P.z) / dw, clamp((d - stop) / 3 + 0.15, 0, 1), false];
@@ -365,7 +385,12 @@ export class World {
     const P = this.P, r = MODES.walk.r;
     T.path = []; T.k = 0; T.look = 0; T.tries ??= 0;
     // Somewhere no one can stand (a roof, a hedge, a wall): the nearest spot beside it that someone could.
-    if (!T.agent && !T.ride && !this.stand(T.x, T.z, r, crowd)) { const [x, z] = this.free(T.x, T.z); T.x = x; T.z = z; }
+    if (!T.agent && !T.ride && !this.stand(T.x, T.z, r, crowd)) {
+      const [x, z] = this.free(T.x, T.z);
+      // Work on a table: step right up to its edge, not the usual distance short of it.
+      if (T.work) T.stop = stop = Math.max(0.2, stop - Math.hypot(x - T.x, z - T.z));
+      T.x = x; T.z = z;
+    }
     const short = Math.max(stop - 0.3, 0);
     if (this.line(P.x, P.z, T.x, T.z, short, crowd)) return;
     const span = Math.max(Math.abs(T.x - P.x), Math.abs(T.z - P.z)) + 2 * PLAN.margin;
@@ -575,6 +600,8 @@ export class World {
       const m = this.life.rideNear(P.x, P.z);
       if (m) return [MOUNT[m.k], () => this.mount(m)];
       if (this.byStudy()) return [E.waiting().length ? "Read what’s waiting for you" : "Look in at your study", () => this.openStudy()];
+      const s = this.spotNear(P.x, P.z, WORK_REACH);
+      if (s && this.card !== workCard(s.id)) { const w = this.works.get(s.id); return [`${VERB[w.kind] ?? "Look at"} ${w.title}`, () => this.openWork(s.id)]; }
       const c = E.hit(P.x, P.z, 2.6);
       return c && this.card !== c.id ? [`Ask ${c.name} what’s in the parcel`, () => this.openErrand(c)] : null;
     }
@@ -607,13 +634,17 @@ export class World {
         const c = this.errands.courier(this.card), end = c?.chain.state === "done" ? c.chain.stops[c.chain.stops.length - 1]?.st : null;
         const near = c && (this.errands.along === c || (!c.gone && Math.hypot(c.x - P.x, c.z - P.z) < 22) || (end && Math.hypot(end.x - P.x, end.z - P.z) < 24));
         if (!near) this.closeCard();
+      } else if (isWork(this.card)) {
+        const sp = this.spot(this.card.slice(5));
+        if (!sp || Math.hypot(sp.x - P.x, sp.z - P.z) > WORK_KEEP) this.closeCard();
       } else {
         const a = this.agent(this.card);
         if (!a || a.near > 6) this.closeCard();
       }
     } else if (near && near.near < (P.mode === "walk" ? 3.2 : 4.2) && this.still > 0.35 && !this.dismissed.has(near.id)) {
       // On the way over to someone, their neighbours let you pass; on the way to another house, no one stops you.
-      if (!this.frozen && (this.target?.agent ?? near.id) === near.id) this.openCard(near);
+      // Nor on the way to pick up a piece of work.
+      if (!this.frozen && !this.target?.work && (this.target?.agent ?? near.id) === near.id) this.openCard(near);
     } else if (!this.frozen && !this.target && P.mode === "walk" && this.still > 0.5 && !this.dismissed.has(STUDY_CARD) && this.byStudy()) {
       // Pause on the study's step and what's in the tray is laid out for you.
       this.openStudy();
@@ -911,6 +942,111 @@ export class World {
     return b;
   }
 
+  // ---- the work in the rooms ----
+  spot(id) { return this.spots.find(s => s.id === id) ?? null; }
+  // The nearest piece of work within reach of a point, on the same floor.
+  spotNear(x, z, reach) {
+    let best = null, bd = reach;
+    for (const s of this.spots) {
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d < bd && Math.abs(s.y - this.P.y) < 2.2) { bd = d; best = s; }
+    }
+    return best;
+  }
+  // Walk over to a piece of work, or pick it up if it's already in reach.
+  goWork(id, run = false) {
+    const s = this.spot(id);
+    if (!s) return;
+    this.dismissed.delete(workCard(id));
+    if (Math.hypot(s.x - this.P.x, s.z - this.P.z) < WORK_REACH && this.P.mode === "walk") { this.openWork(id); return; }
+    this.endRide(true);
+    this.target = { x: s.x, z: s.z, stop: 1.3, work: id, run, best: Infinity, since: 0 };
+    this.started = true;
+  }
+  // A piece of work, picked up and read: where it lay, what it is, who in the house had a hand in it, and whose it is.
+  openWork(id) {
+    const w = this.works.get(id), h = w && this.houses.get(w.house), box = this.el.card;
+    if (!w || !h || !box) return;
+    const key = workCard(id);
+    if (this.card !== key) { this.closeCard(); this.card = key; }
+    this.dismissed.delete(key);
+    this.leanAt = this.spot(id);
+    const paper = make("div", `fleet-card__paper fleet-work fleet-work--${w.kind}`), house = make("p", "fleet-card__house");
+    house.append(make("span", "fleet-card__house-name", h.name), ...dot(), w.where);
+    paper.append(this.closeButton(w.kind === "photos" ? "Put them down" : "Put it down"), house, make("h2", "fleet-card__name", w.title));
+    if (w.dek && w.kind !== "app") paper.append(make("p", "fleet-card__role", w.dek));
+    paper.append(this.workBody(w));
+    // Who in the house had a hand in it, each a short walk away.
+    if (w.credits?.length) {
+      const list = make("ul", "fleet-work__credits");
+      for (const [aid, text] of w.credits) {
+        const r = this.roster.find(o => o.id === aid);
+        if (!r) continue;
+        const li = make("li"), go = make("button", "fleet-card__mate", r.name);
+        go.type = "button"; go.dataset.key = `mate-${aid}`;
+        go.addEventListener("click", () => { this.approach(aid); this.el.canvas.focus({ preventScroll: true }); });
+        li.append(go, make("span", "fleet-card__doing", text));
+        list.append(li);
+      }
+      paper.append(make("p", "fleet-card__label", w.kind === "photos" ? "No agents" : "The agents’ part"), list);
+    }
+    paper.append(make("p", "fleet-work__by", w.by));
+    // Some of it is on its way round the houses right now, in a courier's satchel.
+    const ch = w.errand && this.errands.chain(w.errand);
+    if (ch && ch.state !== "done") {
+      const c = ch.courier, line = make("p", "fleet-work__post");
+      line.append(c && !c.gone ? `${c.name} is carrying ${ch.title.charAt(0).toLowerCase() + ch.title.slice(1)} round the houses: ${ch.status || "on the way"}.` : `${ch.title}: ${ch.status || "on its way"}.`);
+      if (ch.state === "waiting") {
+        const go = make("button", "fleet-study__ride", "Go to your study");
+        go.type = "button"; go.dataset.key = "study";
+        go.addEventListener("click", () => { this.goStudy(); this.el.canvas.focus({ preventScroll: true }); });
+        line.append(" ", go);
+      }
+      paper.append(line);
+    }
+    if (w.link?.href) { const l = make("a", "fleet-card__link", w.link.label ?? "Read it"); l.href = w.link.href; paper.append(l); }
+    this.showCard(paper, h.paper, ((id.length * 7) % 5 - 2) * 0.5, true);
+    this.say(`${w.title}, ${lower(w.where)}. ${w.by}`);
+  }
+  // What's on the page itself: a cover and a line for each memo, the report's chapters, the app at work, the prints.
+  workBody(w) {
+    const pic = (it, cls, size) => {
+      const img = make("img", cls);
+      img.src = it.img; img.alt = it.alt ?? ""; img.loading = "lazy"; img.decoding = "async"; img.width = size[0]; img.height = size[1];
+      if (it.tones) img.style.background = `linear-gradient(${it.tones.join(", ")})`;
+      return img;
+    };
+    if (w.kind === "app") {
+      const box = make("div", "fleet-work__app");
+      if (w.figure?.img) {
+        const fig = make("figure", "fleet-work__figure");
+        fig.append(pic(w.figure, "fleet-work__shot", [640, 400]));
+        if (w.figure.caption) fig.append(make("figcaption", null, w.figure.caption));
+        box.append(fig);
+      }
+      for (const t of w.lines ?? []) box.append(make("blockquote", "fleet-work__quote", t));
+      if (w.dek) { const from = make("p", "fleet-work__from"); from.append("From ", make("cite", null, w.dek)); box.append(from); }
+      return box;
+    }
+    if (w.kind === "photos") {
+      const grid = make("ul", "fleet-work__prints");
+      for (const it of w.items ?? []) { const li = make("li"); li.append(pic(it, null, [320, 240])); grid.append(li); }
+      return grid;
+    }
+    const list = make(w.kind === "report" ? "ol" : "ul", `fleet-work__items fleet-work__items--${w.kind}`);
+    for (const it of w.items ?? []) {
+      const li = make("li"), a = make("a", "fleet-work__title", it.title);
+      a.href = it.href;
+      if (w.kind === "issue") li.append(pic({ ...it, alt: "" }, "fleet-work__cover", [320, 200]));
+      const text = make("div", "fleet-work__text");
+      text.append(a);
+      if (it.line) text.append(make("p", "fleet-work__line", it.line));
+      li.append(text);
+      list.append(li);
+    }
+    return list;
+  }
+
   // ---- the study and the errands ----
   // The study's card: what's in the tray waiting for the say-so, and how the rest of the day's work is getting on.
   openStudy(tell = true) {
@@ -1098,6 +1234,27 @@ export class World {
       if (show) up.push({ a, el, x: pt.x, y: pt.y });
       else if (!el.hidden) el.hidden = true;
     }
+    // The work in the room the visitor is standing in (or right beside them) gets a tag of its own.
+    const P = this.P, inside = this.cutK > 0.5 ? this.room : null;
+    for (const s of this.spots) {
+      const key = workCard(s.id), d = Math.hypot(s.x - P.x, s.z - P.z), wk = this.works.get(s.id);
+      if (!(d < 3 || (inside && d < 9 && this.roomAt(s.x, s.z, 0.2) === inside)) || this.card === key || P.mode !== "walk") continue;
+      let el = this.tagEls.get(key);
+      if (!el) {
+        el = make("button", "fleet-tag fleet-tag--work", wk.title);
+        el.type = "button"; el.hidden = true; el.lift = 0;
+        el.style.setProperty("--paper", this.houses.get(wk.house)?.paper ?? "#efe6d2");
+        el.setAttribute("aria-label", `${VERB[wk.kind] ?? "Look at"} ${wk.title}, ${lower(wk.where)}`);
+        el.addEventListener("click", () => { this.goWork(s.id); this.el.canvas.focus({ preventScroll: true }); });
+        box.append(el);
+        this.tagEls.set(key, el);
+      }
+      seen.add(key);
+      this.r.project(s.x, s.y + 0.25, s.z, pt);
+      const show = this.winScale > 0.98 && pt.w > 0 && pt.x > w.x + mx && pt.x < w.x + w.w - mx && pt.y > w.y + Math.max(30, f) && pt.y < w.y + w.h - f;
+      if (show) up.push({ a: { near: d + 1 }, el, x: pt.x, y: pt.y });
+      else if (!el.hidden) el.hidden = true;
+    }
     // Nearest first: each tag keeps its own place unless a nearer one is there already.
     up.sort((p, q) => p.a.near - q.a.near);
     const placed = [], over = [this.toolsAway ? null : this.toolsBox, this.cardBox].filter(Boolean);
@@ -1246,6 +1403,15 @@ export class World {
       const c = this.errands.hit(x, z, 1.6);
       if (c) { this.openErrand(c); return; }
       if (Math.hypot(x - STUDY.x, z - STUDY.z) < 4.5) { this.goStudy(run); return; }
+      // A piece of work sits up on a table, so it's found where it shows on the screen rather than on the floor under it.
+      let work = null, wd = Math.max(26, 0.45 * this.r.ppu);
+      for (const s of this.spots) {
+        if (Math.hypot(s.x - this.P.x, s.z - this.P.z) > 14) continue;
+        this.r.project(s.x, s.y, s.z, this.pt);
+        const d = this.pt.w > 0 ? Math.hypot(this.pt.x - sx, this.pt.y - sy) : Infinity;
+        if (d < wd) { wd = d; work = s; }
+      }
+      if (work) { this.goWork(work.id, run); return; }
       if (this.P.mode === "walk") {
         let ride = null, rd = 1.4;
         for (const m of this.life.each()) if (RIDES[m.k]) { const d = Math.hypot(m.x - x, m.z - z); if (d < rd) { rd = d; ride = m; } }
@@ -1296,6 +1462,7 @@ export class World {
       const [hx, hz, k] = this.r.hold(P.x, P.z);
       tx += (hx - tx) * 0.6 * k; tz += (hz - tz) * 0.6 * k;
     }
+    if (this.leanAt) { const k = 0.75 * this.leanK; tx += (this.leanAt.x - tx) * k; tz += (this.leanAt.z - tz) * k; }
     if (snap) { c.x = tx; c.y = P.y; c.z = tz; return; }
     c.x = damp(c.x, tx, 3, dt); c.z = damp(c.z, tz, 3, dt); c.y = damp(c.y, P.y, 3, dt);
   }
@@ -1409,7 +1576,11 @@ export class World {
     }
     if (this.dirty && (!this.queue.length || this.pending >= 4 || this.nearDirty)) { this.merge(); busy = true; }
     this.busy = busy;
-    this.r.zoom = damp(this.r.zoom, this.zoomTo * (1 + 0.22 * this.cutK), 6, dt);
+    // Picking up a piece of work, the window leans in over the visitor's shoulder to look at it too.
+    const lean = this.leanAt && this.card === workCard(this.leanAt.id) ? 1 : 0;
+    this.leanK = this.reduced.matches ? lean : damp(this.leanK, lean, 2.5, dt);
+    if (!lean && this.leanK < 0.002) { this.leanK = 0; this.leanAt = null; }
+    this.r.zoom = damp(this.r.zoom, this.zoomTo * (1 + 0.22 * this.cutK) * (1 + 0.85 * this.leanK), 6, dt);
     this.r.lift = this.reduced.matches ? this.liftTo : damp(this.r.lift, this.liftTo, 4, dt);
     this.r.slide = this.reduced.matches ? this.slideTo : damp(this.r.slide, this.slideTo, 4, dt);
     this.bodyList = this.life.bodies(this.P.x, this.P.z, 8, this.bodyList);
@@ -1748,6 +1919,9 @@ if (root) {
       travelStudy: async () => { w.paused = false; w.wake(); await w.travelStudy(); return w.state(); },
       study: () => { w.openStudy(); return w.state(); },
       errand: id => { w.openErrand(w.errands.courier(id)); return w.state(); },
+      spots: () => w.spots.map(s => ({ ...s })),
+      work: id => { w.openWork(id); return w.card; },
+      goWork: (id, run) => { w.paused = false; w.wake(); w.goWork(id, run); return w.target && { ...w.target, path: undefined }; },
     };
   }, e => {
     if (debug) window.__fleet = { ready: true, error: String(e?.message ?? e) };

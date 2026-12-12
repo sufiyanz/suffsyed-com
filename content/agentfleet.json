@@ -1547,5 +1547,121 @@
         ]
       }
     ]
-  }
+  },
+  "works": [
+    {
+      "id": "papers",
+      "house": "press",
+      "kind": "issue",
+      "where": "Open on a window table, by a coffee",
+      "title": "The day’s future(memo)",
+      "dek": "Three memos the coffee house is still arguing about, left open on the window table for whoever sits down next.",
+      "essays": [
+        "what-most-people-are-oblivious-to",
+        "qubit-teams-the-future-built-by-two-people-using-ai",
+        "ai-doesnt-create-slop-humans-do"
+      ],
+      "credits": [
+        [
+          "topic-scout",
+          "Kept each one in the notebook until it was ready to be written"
+        ],
+        [
+          "draft-editor",
+          "Edited them for clarity, then for rhythm"
+        ],
+        [
+          "reader-insights",
+          "Listened for what readers came back for"
+        ]
+      ],
+      "by": "The words are Suff’s.",
+      "errand": "oblivious",
+      "link": {
+        "href": "/futurememo/",
+        "label": "Read future(memo)"
+      }
+    },
+    {
+      "id": "end-of-design",
+      "house": "manor",
+      "kind": "report",
+      "where": "Bound, on the long table",
+      "page": "the-end-of-design-report",
+      "theme": "Design",
+      "credits": [
+        [
+          "deck-architect",
+          "Set the chapters in order"
+        ],
+        [
+          "qa-sparring-partner",
+          "Asked every chapter the hard questions first"
+        ],
+        [
+          "one-pager-compressor",
+          "Made forty pages that also fit on one"
+        ]
+      ],
+      "by": "The argument is Suff’s.",
+      "errand": "end-of-design",
+      "link": {
+        "href": "/the-end-of-design-report/",
+        "label": "Open the report"
+      }
+    },
+    {
+      "id": "flow",
+      "house": "smithy",
+      "kind": "app",
+      "where": "Open on the fitter’s bench",
+      "title": "Flow",
+      "essay": "how-i-invented-claude-cowork-before-anthropic",
+      "lines": [
+        "p-3ca567a8ec",
+        "p-862bcddda6",
+        "p-b949fdc016",
+        "p-21d2b15ace"
+      ],
+      "figure": "/assets/img/33953e50ad82.webp",
+      "credits": [
+        [
+          "spec-to-prototype",
+          "Turned the idea into something you could click"
+        ],
+        [
+          "ui-polisher",
+          "Gave it Mac OS 9.2 manners"
+        ],
+        [
+          "bug-hunter",
+          "Went looking for trouble in every pane"
+        ]
+      ],
+      "by": "The idea, and the six hours, were Suff’s.",
+      "link": {
+        "href": "/futurememo/how-i-invented-claude-cowork-before-anthropic/",
+        "label": "Read how Flow was made"
+      }
+    },
+    {
+      "id": "lightworks",
+      "house": "painter",
+      "kind": "photos",
+      "where": "Laid out on the light table",
+      "title": "light(works)",
+      "photos": [
+        0,
+        1,
+        10,
+        15
+      ],
+      "credits": [],
+      "by": "The agents here plan shots and cut film all day, but no agent touched these. They’re the one thing in the glen made without one.",
+      "link": {
+        "href": "/lightworks/",
+        "label": "See all the photographs"
+      }
+    }
+  ]
 }

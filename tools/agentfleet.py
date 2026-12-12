@@ -59,6 +59,7 @@ def load_fleet(root):
         if kinds != sorted(kinds, key=STEP_KINDS.index):
             raise ValueError(f'agent(fleet) {agent["id"]} lists its steps out of order')
     check_errands(data.get("errands"), {agent["id"] for agent in agents})
+    check_works(data.get("works"), houses, data.get("errands"))
     return data
 
 
@@ -87,6 +88,111 @@ def check_errands(errands, known):
                 raise ValueError(f"agent(fleet) errand {name} can only start out waiting if it needs the say-so")
         elif not (isinstance(boot, dict) and 0 < boot.get("leg", 1) < len(stops) and 0 <= boot.get("at", 0) < 1):
             raise ValueError(f"agent(fleet) errand {name} starts somewhere it doesn't go")
+
+
+# What can be laid out in a house: newspapers, a bound report, an app open on a laptop, prints on a light table.
+WORK_KINDS = ("issue", "report", "app", "photos")
+
+
+def check_works(works, houses, errands):
+    """Real pieces of work left about the houses, each crediting only the agents who live where it lies."""
+    if not works:
+        return
+    ids = [work["id"] for work in works]
+    if len(ids) != len(set(ids)):
+        raise ValueError("agent(fleet) work ids must be unique")
+    homes = {house["id"]: {agent["id"] for agent in house["agents"]} for house in houses}
+    chains = {chain["id"] for chain in (errands or {}).get("chains", [])}
+    for work in works:
+        name = work["id"]
+        if work["kind"] not in WORK_KINDS:
+            raise ValueError(f"agent(fleet) work {name} must be one of {', '.join(WORK_KINDS)}")
+        if work["house"] not in homes:
+            raise ValueError(f'agent(fleet) work {name} lies in an unknown house {work["house"]}')
+        if sum(1 for other in works if other["house"] == work["house"]) > 1:
+            raise ValueError(f'agent(fleet) house {work["house"]} has room for one piece of work')
+        for agent, _ in work["credits"]:
+            if agent not in homes[work["house"]]:
+                raise ValueError(f"agent(fleet) work {name} credits {agent}, who doesn’t work in that house")
+        if work.get("errand") and work["errand"] not in chains:
+            raise ValueError(f'agent(fleet) work {name} mentions an unknown errand {work["errand"]}')
+        if not work.get("by") or not work.get("link", {}).get("href"):
+            raise ValueError(f"agent(fleet) work {name} needs a line on whose it is and a link to the real thing")
+
+
+def tones(path):
+    """An image's top, middle and bottom as three colours, for painting it small in the world."""
+    with Image.open(path) as im:
+        bands = im.convert("RGB").resize((1, 3), Image.Resampling.BOX)
+        return ["#%02x%02x%02x" % bands.getpixel((0, y)) for y in range(3)]
+
+
+def thumb(out, src, width=640):
+    """A smaller copy of an image for a card, made alongside the build's other responsive copies if it isn't there."""
+    source = Path(out) / src.lstrip("/")
+    target = Path(out) / "assets/responsive" / f"{source.stem}-{width}.webp"
+    if not target.exists():
+        with Image.open(source) as im:
+            if im.width <= width:
+                return src
+            im.resize((width, round(im.height * width / im.width)), Image.Resampling.LANCZOS).save(target, "WEBP", quality=82, method=6)
+    return f"/assets/responsive/{target.name}"
+
+
+def first_sentence(text):
+    match = re.match(r"(.+?[.!?])(\s|$)", text.strip())
+    return match.group(1) if match else text.strip()
+
+
+def furnish_works(data, root, out, rows, corpus):
+    """Fill each piece of work in from the writing and photographs it points at, so the card shows the real thing."""
+    from bs4 import BeautifulSoup
+    essays = {row["slug"]: row for row in rows}
+    pages = {page["slug"]: page for page in corpus["pages"]}
+    gallery = corpus["gallery"]
+
+    def essay(slug, name):
+        if slug not in essays:
+            raise ValueError(f"agent(fleet) work {name} points at an unknown essay {slug}")
+        row = essays[slug]
+        return {"title": row["title"], "href": row["url"], "date": row["publicationDate"], "line": first_sentence(row["description"]),
+                "img": thumb(out, row["cover"], 320), "alt": row["coverAlt"], "tones": tones(Path(out) / row["cover"].lstrip("/"))}
+
+    for work in data.get("works", []):
+        name, kind = work["id"], work["kind"]
+        if kind == "issue":
+            work["items"] = [essay(slug, name) for slug in work.pop("essays")]
+        elif kind == "report":
+            page = pages[work.pop("page")]
+            dek = BeautifulSoup((Path(root) / "content/pages" / f'{page["slug"]}.html').read_text(), "html.parser").select_one(".dek")
+            chapters = sorted((row for row in rows if row["theme"] == work["theme"]), key=lambda row: row["publicationDate"])
+            work.update(title=page["title"], dek=" ".join(dek.get_text().split()) if dek else page["description"],
+                        items=[essay(row["slug"], name) for row in chapters])
+        elif kind == "app":
+            slug = work.pop("essay")
+            if slug not in essays:
+                raise ValueError(f"agent(fleet) work {name} points at an unknown essay {slug}")
+            body = BeautifulSoup((Path(root) / "content/essays" / f"{slug}.html").read_text(), "html.parser")
+            lines = []
+            for pid in work["lines"]:
+                para = body.find(id=pid)
+                if para is None:
+                    raise ValueError(f"agent(fleet) work {name} quotes a paragraph {pid} the essay doesn’t have")
+                lines.append(" ".join(para.get_text().split()))
+            figure = next((f for f in body.find_all("figure") if f.img and f.img.get("src") == work["figure"]), None)
+            if figure is None:
+                raise ValueError(f"agent(fleet) work {name} shows a figure the essay doesn’t have")
+            caption = " ".join(figure.figcaption.get_text().split()) if figure.figcaption else ""
+            work.update(lines=lines, dek=essays[slug]["title"], figure={"img": thumb(out, work["figure"]), "alt": caption, "caption": caption})
+        elif kind == "photos":
+            items = []
+            for index in work.pop("photos"):
+                if not 0 <= index < len(gallery):
+                    raise ValueError(f"agent(fleet) work {name} lays out a photograph that isn’t in light(works)")
+                photo = gallery[index]
+                items.append({"img": thumb(out, photo["src"], 320), "alt": photo["alt"], "tones": tones(Path(out) / photo["src"].lstrip("/"))})
+            work.update(items=items, dek=corpus.get("galleryIntroduction") or work.get("dek", ""))
+    return data
 
 
 def write_posters(out):
@@ -175,7 +281,7 @@ def island(data):
     """Everything the world needs to set the agents about their work, as JSON for world.js to read."""
     keep = ("id", "name", "short", "count", "place", "paper", "link", "lately")
     houses = [{**{k: house[k] for k in keep if k in house}, "agents": house["agents"]} for house in data["houses"]]
-    blocks = [("houses", houses)] + ([("errands", data["errands"])] if data.get("errands") else [])
+    blocks = [("houses", houses)] + [(name, data[name]) for name in ("errands", "works") if data.get(name)]
     return "".join(f'<script type="application/json" data-fleet-{name}>'
                    + json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
                    for name, value in blocks)

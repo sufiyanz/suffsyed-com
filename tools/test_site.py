@@ -200,6 +200,26 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(len(house["agents"]), 3)
             for agent in house["agents"]:
                 self.assertRegex("".join(kind[0] for kind, _ in agent["session"]["steps"]), r"^d*rn*$")
+        # The real work left about the rooms: at most one piece per house, each saying whose it is and linking to the real
+        # thing, filled in from the essays and photographs at build time so every picture and link it shows exists.
+        works = json.loads(world.select_one("script[data-fleet-works]").string)
+        self.assertEqual(sorted(w["kind"] for w in works), ["app", "issue", "photos", "report"])
+        self.assertEqual(len({w["house"] for w in works}), len(works))
+        self.assertTrue({w["house"] for w in works} <= set(ids))
+        built = lambda href: (OUT / href.lstrip("/") / ("index.html" if href.endswith("/") else "")).is_file()
+        for work in works:
+            self.assertTrue(work["by"] and work["where"] and work["title"])
+            self.assertTrue(built(work["link"]["href"]), work["link"]["href"])
+            if work["kind"] == "app":
+                self.assertTrue(work["lines"] and all(work["lines"]))
+                self.assertTrue(built(work["figure"]["img"]))
+                continue
+            self.assertTrue(work["items"])
+            for item in work["items"]:
+                self.assertTrue(built(item["img"]))
+                self.assertEqual(len(item["tones"]), 3)
+                if "href" in item:
+                    self.assertTrue(built(item["href"]), item["href"])
 
     def test_motion_routes_and_anchors_are_explicit(self):
         home = self.pages[OUT / "index.html"]

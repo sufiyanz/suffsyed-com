@@ -438,6 +438,32 @@ environment, so it never weighs on the home page or the reader.
   - The small map and the map draw the study as an ink square, red with the
     count when something waits, and couriers as dots: red for say-so work, grey
     for routine. The small map's cache key includes the couriers' pixels.
+- **Work in the rooms** (the `works` block in `content/agentfleet.json`, at most
+  one per house). Each piece is real work left about the room, modelled small
+  enough to belong there and big enough to read from the camera. It is filled in
+  at build time (`furnish_works`) from the essays, pages and photographs it
+  points at, so nothing on its card is typed twice.
+  - The four pieces:
+    - The press's day of future(memo) is three memos open on the window table
+      by a coffee (`issue`).
+    - The manor's End of Design report is bound at the front of the long table,
+      with its chapters fanned at the far end (`report`).
+    - Flow is open on a laptop on the smithy bench, on top of the blue drawing
+      it was built from, its screen turned to the camera (`app`).
+    - The painter has light(works) prints on the light table, washed paler
+      because they're lit from beneath (`photos`).
+  - Each picture is painted as three bands of the image's top, middle and bottom
+    (`tones` in `tools/agentfleet.py`, `picture()` in `models.js`), washed
+    towards the paper.
+  - `p.spot()` records where each piece lies. The piece gets a small tag (which
+    walks there) when the visitor is within 3 m or in the same room; within
+    1.9 m, E offers "Read …" or "Look at …". An agent met on the way doesn't
+    interrupt, and walking 6 m off puts it down.
+  - The card says where the piece lies, what it is, which agents had a hand in
+    it, whose it is (`by`), and links to the real thing.
+  - While a piece's card is open the camera leans in (`leanK`): the zoom grows
+    by up to 85% and the view slides three quarters of the way to the piece,
+    easing back when the card closes (at once under reduced motion).
 - **Clouds** belong to the glen, not the window (`cloudAt`, `drawClouds` in
   `render.js`). The sky is a loose grid of 30-unit cells carried downwind, its
   course veering a little over the minutes; walking under them is real parallax,
