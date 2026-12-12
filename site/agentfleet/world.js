@@ -1438,6 +1438,29 @@ export class World {
     }
     return [x, z];
   }
+  // The spot nearest (tx, tz) that someone on foot could walk to from (x, z), searched over a grid out to R metres.
+  // A café's tables and chairs or a stall and its fence can close off a pocket a visitor fits in but never walks out of.
+  reach(x, z, tx, tz, R = 14) {
+    const r = MODES.walk.r, h = 0.25, c = Math.ceil(R / h), n = 2 * c + 1;
+    const at = k => [x + ((k % n) - c) * h, z + (((k / n) | 0) - c) * h];
+    const seen = new Uint8Array(n * n), q = new Int32Array(n * n);
+    const ok = (px, pz) => this.footing("walk", px, pz) != null && this.depth(px, pz, r) < 1e-3;
+    let head = 0, tail = 0, best = null, bd = Infinity;
+    seen[c * n + c] = 1; q[tail++] = c * n + c;
+    while (head < tail) {
+      const k = q[head++], [px, pz] = at(k), i = k % n, j = (k / n) | 0;
+      const d = Math.hypot(px - tx, pz - tz);
+      if (d < bd && ok(px, pz)) { bd = d; best = [px, pz]; }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = i + di, b = j + dj, m = b * n + a;
+        if (a < 0 || b < 0 || a >= n || b >= n || seen[m]) continue;
+        seen[m] = 1;
+        const [mx, mz] = at(m);
+        if (this.stand(mx, mz, r)) q[tail++] = m;
+      }
+    }
+    return best ?? [x, z];
+  }
   teleport(x, z, yaw = this.P.yaw) {
     const P = this.P;
     this.release();
@@ -1824,11 +1847,12 @@ export class World {
     this.teleport(L.gate[0] + Math.sin(out) * 2.2, L.gate[1] + Math.cos(out) * 2.2);
     this.paused = true; this.wake();
     await this.settle();
-    // Set down a few steps short of them, on the side the gate is, so the last of the way is a short walk up.
-    const near = this.agent(a.id);
-    let x = this.P.x, z = this.P.z;
+    // Set down a few steps short of them, on the side the gate is, so the last of the way is a short walk up, and
+    // always somewhere the gate can be walked to: never a nook between the tables they can't step out of.
+    const near = this.agent(a.id), [gx, gz] = this.free(this.P.x, this.P.z);
+    let x = gx, z = gz;
     if (near) { const d = Math.hypot(x - near.x, z - near.z) || 1; x = near.x + ((x - near.x) / d) * 4.4; z = near.z + ((z - near.z) / d) * 4.4; }
-    [x, z] = this.free(x, z);
+    [x, z] = this.reach(gx, gz, x, z);
     const who = near ?? st;
     this.teleport(x, z, Math.atan2(who.x - x, who.z - z));
     this.cam.bias = 0;
