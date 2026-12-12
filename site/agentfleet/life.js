@@ -3,7 +3,7 @@ import { MESH, MAT } from "./render.js";
 import { field, rng, WATER_Y, LANE, vCentre, hCentre, vSlope, hSlope, crossing, vOpen, hOpen } from "./land.js";
 import {
   person, bike, sheep, cow, pony, duck, collie, fox, hare, deer, heron, kettleCar, mossBus, boat, puff, lantern, millWheel, lookOf,
-  stationLayout, walkStride, PLAYER, BIKES, C,
+  stationLayout, walkStride, cairnStack, PLAYER, BIKES, C,
 } from "./models.js";
 
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
@@ -13,6 +13,7 @@ const ease = (a, b, k) => a + (b - a) * Math.min(k, 1);
 const seedOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const WARM = C("#ffcf7a"), TRIPOD = C("#3a3530"), CAMERA = C("#2b2a2e"), LENS = C("#8fb3c9"), EASEL = C("#a77b4f"), CANVAS = C("#f4ecd8");
 const WASHES = ["#7fa89a", "#e2b33c", "#d97aa0", "#3f6e9e", "#c8553d", "#a9c27a"].map(C);
+const GRAVEL = C("#e8e1d2"), GROOVE = C("#cfc6b3"), ROCK = C("#8d8a83");
 // The ground beside someone, unless it's lower than where they are (a bank), when their own height will do.
 const besideY = (env, x, z, y) => Math.max(env.ground(x, z), y - 0.25);
 export const WIND = [1, -0.3];
@@ -204,12 +205,23 @@ function stalk(m, dt) {
 }
 
 // The agents who keep no house: what each is at by day, what they sit down to after dark, and how high their head is.
-const AFTER_DARK = { kite: "sit", bubbles: "sit", net: "sit", camera: "sit", paint: "sit", read: "sitread" };
-const SEATED = new Set(["sit", "fish", "sitread"]);
+const AFTER_DARK = {
+  kite: "sit", bubbles: "sit", net: "sit", camera: "sit", paint: "sit", read: "sitread",
+  falcon: "sit", rake: "sit", cairn: "sit", juggle: "sit", skim: "sit", birds: "stargaze",
+};
+const SEATED = new Set(["sit", "fish", "sitread", "music", "tea", "knit", "cairn"]);
+// Who goes down to the water's edge (BANK), and who is as happy on a bank as anywhere (BANK_OK).
+const BANK = new Set(["fish", "skim"]), BANK_OK = new Set(["sit", "read", "music", "paint", "knit", "tea", "camera", "birds"]);
 const STROLL = new Set(["net", "bubbles"]);
 // Now and then one of them puts down what they're doing and wanders a few steps, never far from where they started.
 function stroll(a, dt, P, env, dark) {
   const w = a.wander, R = w.R, near = a.near < 4.5;
+  if (a.pose === "dance" && w.state === "stay") {
+    // Turning slowly round on the spot, and round to face whoever has stopped to watch.
+    if (near) a.yaw += clamp(wrap(Math.atan2(P.x - a.x, P.z - a.z) - a.yaw), -1.5 * dt, 1.5 * dt);
+    else a.yaw += a.spin * dt;
+    a.attendYaw = 0;
+  }
   if (w.state === "stay") {
     w.timer -= dt;
     if (w.timer <= 0 && !near && !dark && STROLL.has(a.pose)) {
@@ -380,15 +392,36 @@ export class Life {
   }
   // Someone with no house, out at their pastime on the spot a chunk left for one: a bank for whoever fishes, open
   // grass for anyone else. Each is only in one place at a time.
+  // Each part of the land has its own folk (the glen's and the sands'), and each spot its own one of them: who is where is
+  // laid out over the chunks so that neighbours differ, and whoever is out on one spot is skipped for the next.
+  pool(sand, bank) {
+    const P = (this.pools ??= new Map()), key = `${sand ? "s" : "g"}${bank ? "b" : "o"}`;
+    if (P.has(key)) return P.get(key);
+    const folk = this.env.folk ?? [], fits = d => {
+      const work = d.style?.work ?? "sit";
+      return bank ? BANK.has(work) || BANK_OK.has(work) : !BANK.has(work);
+    };
+    const here = folk.filter(d => (d.haunt === "sands") === sand), list = here.filter(fits);
+    const pick = list.length ? list : folk.filter(fits).length ? folk.filter(fits) : folk;
+    const out = pick.slice().sort((a, b) => seedOf(a.id) - seedOf(b.id));
+    P.set(key, out);
+    return out;
+  }
   wanderer(src) {
-    const folk = this.env.folk ?? [], n = folk.length, env = this.env, s = seedOf(src.id);
+    const env = this.env, folk = this.pool(!!src.sand, !!src.bank), n = folk.length, s = seedOf(src.id);
+    const ci = Math.floor(src.x / 32), cj = Math.floor(src.z / 32), w = Math.max(1, Math.floor(Math.sqrt(n)));
+    const start = (((ci + w * cj) % n) + n) % n;
     for (let k = 0; k < n; k++) {
-      const data = folk[(s + k) % n], work = data.style?.work ?? "sit";
-      if (this.out.has(data.id) || (work === "fish") !== !!src.bank) continue;
+      const data = folk[(start + k) % n], work = data.style?.work ?? "sit";
+      if (this.out.has(data.id)) continue;
       this.out.add(data.id);
       const R = rng(s ^ seedOf(data.id)), look = lookOf(data), pose = work === "read" ? "sitread" : work;
       const a = { id: data.id, data, look, x: src.x, z: src.z, yaw: src.yaw, pose, attend: 0, attendYaw: 0, near: Infinity, wanders: true };
-      if (pose === "fish") {
+      if (src.bank && !BANK.has(pose)) {
+        // Sat by the water, looking out over it.
+        const W = (x, z) => env.at(x, z).W, gx = W(a.x + 0.5, a.z) - W(a.x - 0.5, a.z), gz = W(a.x, a.z + 0.5) - W(a.x, a.z - 0.5);
+        if (Math.hypot(gx, gz) > 1e-4) a.yaw = Math.atan2(-gx, -gz);
+      } else if (BANK.has(pose)) {
         // Down to the water's edge, facing out over it.
         const W = (x, z) => env.at(x, z).W;
         for (let i = 0; i < 12; i++) {
@@ -402,6 +435,8 @@ export class Life {
       a.y = env.ground(a.x, a.z);
       a.dip = WATER_Y - a.y;
       a.wander = { R, home: [a.x, a.z], tx: a.x, tz: a.z, state: "stay", timer: 5 + R() * 25, spd: 0, amp: 0, gait: R() * TAU };
+      a.yaw0 = a.yaw;
+      a.spin = (0.45 + 0.25 * R()) * (R() < 0.5 ? -1 : 1);
       this.shape(a, pose);
       return a;
     }
@@ -589,6 +624,15 @@ export class Life {
     });
     const lie = pose === "stargaze";
     p.blob(a.x, a.y, a.z, a.seated || lie ? 0.46 : 0.36, lie ? 0.9 : a.seated ? 0.5 : 0.36, a.yaw, 0.5);
+    if (a.pose === "rake") {
+      // Their garden of raked gravel, its furrows running across, with one stone set in it, left as it is after dark.
+      p.frame(a.x, a.y, a.z, a.yaw0, 1, 0);
+      p.add(MESH.CYL, 0, -0.06, 1.35, 3.4, 0.08, 3.0, GRAVEL);
+      for (let k = 0; k < 8; k++) p.add(MESH.BOX, 0, 0.02, 0.1 + k * 0.33, 2.9 - Math.abs(k - 3.5) * 0.22, 0.012, 0.05, GROOVE);
+      p.add(MESH.LUMP, 0.9, 0.12, 2.2, 0.34, 0.24, 0.28, ROCK, MAT.STONE);
+      p.add(MESH.LUMP, 1.18, 0.06, 2.0, 0.14, 0.1, 0.12, ROCK, MAT.STONE);
+    }
+    if (a.pose === "cairn" && pose !== "cairn") { p.frame(a.x, a.y, a.z, a.yaw0, 1, 0); cairnStack(p, 0.12, 0.6, (a.look.phase * 10) | 0); }
     if (pose === "camera" || pose === "paint") {
       p.frame(a.x, a.y, a.z, a.yaw, 1, 0);
       if (pose === "camera") {
@@ -608,8 +652,8 @@ export class Life {
       }
     }
     if (night > 0.04) {
-      const [x, z] = local(a, a.seated || lie ? 0.55 : 0.5, lie ? -0.6 : 0.2);
-      lantern(p, x, besideY(this.env, x, z, a.y) + 0.36, z, a.yaw, night);
+      const o = a.pose === "dance" ? { x: a.x, z: a.z, yaw: a.yaw0 } : a, [x, z] = local(o, a.seated || lie ? 0.55 : a.pose === "dance" ? 1.4 : 0.5, lie ? -0.6 : 0.2);
+      lantern(p, x, besideY(this.env, x, z, a.y) + 0.36, z, o.yaw, night);
     }
   }
   car(p, c, t, night) {

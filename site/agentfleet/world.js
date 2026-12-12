@@ -180,7 +180,7 @@ export class World {
     this.roster = [...this.houses.values()].flatMap(h => (h.agents ?? []).map((a, slot) => ({ ...a, station: h.id, slot, house: h })));
     // The wanderers borrow a house's paper for their cards, and say where they came from in place of a house.
     const papers = [...this.houses.values()].map(h => h.paper).filter(Boolean);
-    this.folk = readWanderers(root).map(w => ({ ...w, house: { name: "Wanders the glen", paper: papers[seedOf(w.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: w.lived } }));
+    this.folk = readWanderers(root).map(w => ({ ...w, house: { name: w.haunt === "sands" ? "Wanders the sands" : "Wanders the glen", paper: papers[seedOf(w.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: w.lived } }));
     // The work in the rooms: the houses lay it out as they're built, and each leaves a spot to find it by.
     this.works = new Map(readWorks(root).map(w => [w.id, w]));
     furnish([...this.works.values()]);

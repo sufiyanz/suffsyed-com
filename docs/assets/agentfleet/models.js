@@ -5855,6 +5855,15 @@ function hat(p, kind, c) {
     p.add(BALL, 0, 0.36, 0, 0.085, 0.085, 0.085, shade(c, 1.35), WOOL);
   } else if (kind === "hood") {
     p.add(BALL, 0, 0.05, -0.08, 0.31, 0.3, 0.31, c);
+  } else if (kind === "wrap") {
+    // A desert head-wrap, wound round and its loose end left down the back of the neck.
+    p.add(BALL, 0, 0.1, -0.02, 0.31, 0.24, 0.31, c);
+    p.add(TORUS, 0, 0.1, 0, 0.6, 0.6, 1.1, shade(c, 0.86), MATTE, 0, 0, 0, HALF);
+    p.add(BOX, 0.07, -0.13, -0.27, 0.19, 0.38, 0.04, c, MATTE, 0, 0, 0.12, -0.22);
+  } else if (kind === "straw") {
+    // A wide sugegasa of woven straw, its crown a shallow cone.
+    p.add(CONE, 0, 0.12, 0, 1.0, 0.3, 1.0, c);
+    p.add(CYL, 0, 0.13, 0, 0.58, 0.05, 0.58, shade(c, 0.82));
   }
 }
 
@@ -5864,7 +5873,7 @@ export function lookOf(agent) {
   const l = agent.look ?? {}, s = agent.style ?? {}, hex = v => (v ? C(v) : null);
   return {
     jumper: C(l.jumper ?? "#c8553d"), trousers: C(l.trousers ?? "#4a4a52"), hair: C(l.hair ?? "#5a3d2b"), skin: C(l.skin ?? "#e8b48f"),
-    hatCol: hex(l.hat), hat: s.hat ?? null, shoe: C("#3a2e26"), knit: true, work: s.work ?? "stand",
+    hatCol: hex(l.hat), hat: s.hat ?? null, shoe: C("#3a2e26"), knit: !l.robe, robe: !!l.robe, instr: s.instr ?? null, work: s.work ?? "stand",
     book: hex(s.book), apron: hex(s.apron), satchel: hex(s.satchel), kettle: agent.station === "curio",
     phase: (strHash(agent.id ?? "") % 1000) / 100,
   };
@@ -5885,6 +5894,32 @@ const BETA = [0.55, 0.32], SWEEP = [0.3, 0.36];
 // Metres of ground covered per stride (one step with each foot) at a given run blend, so feet never skate.
 export function walkStride(run = 0) {
   return (2 * (SWEEP[0] + (SWEEP[1] - SWEEP[0]) * run)) / (BETA[0] + (BETA[1] - BETA[0]) * run);
+}
+const sstep = (a, b, x) => { const u = Math.min(Math.max((x - a) / (b - a), 0), 1); return u * u * (3 - 2 * u); };
+const JUGGLE = ["#c8382e", "#f2cc3a", "#3f6e9e"].map(C), FALCON = C("#7a5a40"), BREAST = C("#eadfc8"), LENSES = C("#8fb3c9");
+const OUD = C("#9a5a30"), TRAY = C("#c9a24a"), GLASS_TEA = C("#b5562a"), DATES = C("#5a2e1e"), PEBBLE = C("#8a8780");
+// The falcon's fist, and where the bird is over a long cycle: out from the fist and up into two wide circles, then back
+// down to it to rest a while. The fourth number is how far into the flight it is (0 on the fist).
+const FIST = [-0.42, 1.25, 0.42], FAL = [0, 0, 0, 0], FAL2 = [0, 0, 0, 0];
+function falconAt(t, ph, out) {
+  const c = (t * 0.045 + ph) % 1, f = c / 0.72, fly = c < 0.72 ? sstep(0, 0.1, f) * (1 - sstep(0.88, 1, f)) : 0;
+  const a = f * TAU * 2 + ph * 3, R = 5.5, H = 4.6 + 0.8 * Math.sin(a * 1.5);
+  out[0] = FIST[0] + (R * Math.sin(a) - FIST[0]) * fly;
+  out[1] = FIST[1] + 0.1 + (H - FIST[1]) * fly;
+  out[2] = FIST[2] + (3 + R * Math.cos(a) - FIST[2]) * fly;
+  out[3] = c < 0.72 ? fly : 0;
+  return out;
+}
+// A cairn of five stones in the frame, the top one `lift` above where it rests and turned by `spin`; `held` leaves it out.
+const CAIRN = [[0.08, 0.2, 0.1, 0.18], [0.24, 0.16, 0.08, 0.15], [0.38, 0.13, 0.065, 0.12], [0.5, 0.1, 0.055, 0.09], [0.6, 0.08, 0.05, 0.07]];
+export function cairnStack(p, lx, lz, seed = 0, lift = 0, spin = 0, held = false) {
+  CAIRN.forEach(([y, rx, ry, rz], i) => {
+    if (held && i === 4) return;
+    const top = i === 4, c = shade(i % 2 ? K.rock : PEBBLE, 0.92 + 0.12 * (((seed * 7 + i * 3) % 5) / 5));
+    p.add(LUMP, lx, y + (top ? lift : 0), lz, rx, ry, rz, c, STONE, 0, 0, (seed + i * 1.7) % TAU + (top ? spin : 0));
+  });
+  for (let k = 0; k < 3; k++) p.add(LUMP, lx + 0.4 * Math.cos(seed + k * 2.1), 0.03, lz + 0.3 * Math.sin(seed + k * 2.1), 0.06, 0.035, 0.05, PEBBLE, STONE);
+  return p;
 }
 // A person facing local +z with their feet at the frame origin. A vehicle seats them through `o.rig`.
 export function person(p, x, y, z, yaw, look, o = {}) {
@@ -6030,6 +6065,92 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     lean = 0.02; nod = -0.1; turn = 0.15 * Math.sin(t * 0.4 + ph);
     set6(HAND, 0.1, 1.38 + 0.04 * blow, 0.36 - 0.03 * blow, -0.2, 1.0, 0.3);
     prop = "bubbles";
+  } else if (pose === "music") {
+    // Cross-legged with an instrument across the lap (a lute, unless it's a flute or a shamisen), swaying with the tune.
+    const k = t * 0.5 + ph, strum = Math.sin(t * 5.2 + ph) * (0.5 + 0.5 * Math.sin(t * 0.7 + ph));
+    hy = 0.17; hz = -0.04; lean = 0.12 + 0.05 * Math.sin(k); nod = 0.22; turn = 0.15 * Math.sin(k * 0.6);
+    KNEE[0] = 0.9; KNEE[1] = 0.45; KNEE[2] = 0.5;
+    set6(FOOT, -0.12, 0.07, 0.3, 0.12, 0.07, 0.34);
+    if (L.instr === "flute") { lean = 0.2; nod = 0.04; turn = 0.1; set6(HAND, 0.3, 0.98 + 0.01 * strum, 0.36, 0.08, 0.99, 0.33); }
+    else set6(HAND, 0.1 + 0.03 * strum, 0.5 + 0.025 * strum, 0.36, -0.36, 0.64, 0.34);
+    prop = "music";
+  } else if (pose === "falcon") {
+    // A gloved fist held up for a falcon that circles high and wide most of the while, then glides home to it.
+    const fly = falconAt(t, ph, FAL)[3];
+    lean = 0.02; nod = -0.05 - 0.45 * fly; turn = Math.max(-1.1, Math.min(1.1, Math.atan2(FAL[0], FAL[2] + 0.5))) * fly;
+    set6(FOOT, 0.14, 0.12, 0.06, -0.14, 0.12, -0.06);
+    set6(HAND, 0.32, hy + 0.04, 0.1, FIST[0], FIST[1] - 0.03 * fly, FIST[2]);
+    prop = "falcon";
+  } else if (pose === "rake") {
+    // Drawing a rake through a patch of pale gravel, one long stroke and then the next, in no hurry at all.
+    const k = t * 0.45 + ph, sx = 0.55 * Math.sin(k), pull = 0.12 * Math.cos(k * 2);
+    lean = 0.28; nod = 0.45; hz = -0.02; turn = sx * 0.25;
+    set6(FOOT, 0.16, 0.12, 0.02, -0.14, 0.12, -0.12);
+    const hx = sx, hz0 = 1.25 + pull, tx = 0.1, ty = 1.25, tz = 0.05, at = u => [hx + (tx - hx) * u, 0.04 + (ty - 0.04) * u, hz0 + (tz - hz0) * u];
+    const a = at(0.7), b = at(0.9);
+    set6(HAND, a[0], a[1], a[2], b[0], b[1], b[2]);
+    pz = hx; q = hz0; prop = "rake";
+  } else if (pose === "cairn") {
+    // Crouched by a cairn of their own making, settling the top stone this way and that until it stays.
+    const c = (t * 0.07 + ph) % 1, hold = c < 0.55 ? 1 : c < 0.62 ? 1 - (c - 0.55) / 0.07 : c > 0.92 ? (c - 0.92) / 0.08 : 0;
+    const lift = c < 0.5 ? 0.07 + 0.04 * Math.sin(c * TAU * 3) : c < 0.58 ? 0.07 * (1 - (c - 0.5) / 0.08) : 0;
+    hy = 0.34; hz = -0.12; lean = 0.42 - 0.22 * (1 - hold); nod = 0.5 - 0.15 * (1 - hold);
+    KNEE[0] = 0.3; KNEE[1] = 0.5; KNEE[2] = 1;
+    set6(FOOT, 0.17, 0.1, 0.12, -0.17, 0.1, 0.08);
+    const ty = 0.6 + lift, mix = (r, v) => r + (v - r) * hold;
+    set6(HAND, mix(0.22, 0.2), mix(0.44, ty), mix(0.36, 0.6), mix(-0.2, 0.04), mix(0.44, ty), mix(0.34, 0.6));
+    pz = lift; q = c < 0.5 ? 0.5 * Math.sin(c * TAU * 2) : 0; prop = "cairn";
+  } else if (pose === "tea") {
+    // Cross-legged at a brass tray with a pot and two small glasses, one of them always poured for whoever comes by.
+    const c = (t * 0.09 + ph) % 1, sip = c < 0.12 ? sstep(0, 0.12, c) : c < 0.3 ? 1 : c < 0.42 ? 1 - sstep(0.3, 0.42, c) : 0;
+    hy = 0.17; hz = -0.06; lean = 0.08; nod = 0.25 - 0.4 * sip; turn = 0.2 * Math.sin(t * 0.17 + ph) * (1 - sip);
+    KNEE[0] = 0.9; KNEE[1] = 0.45; KNEE[2] = 0.5;
+    set6(FOOT, -0.12, 0.07, 0.3, 0.12, 0.07, 0.34);
+    set6(HAND, 0.18 - 0.12 * sip, 0.44 + 0.52 * sip, 0.38 - 0.08 * sip, -0.2, 0.42, 0.3);
+    prop = "tea";
+  } else if (pose === "knit") {
+    // Sat in the grass knitting, the scarf already long enough to trail over the knees and away across the ground.
+    const k = t * 3.2 + ph, n = Math.sin(k), m = Math.cos(k);
+    hy = 0.17; hz = -0.04; lean = 0.22; nod = 0.5; turn = 0.06 * Math.sin(t * 0.2 + ph);
+    KNEE[0] = 0.15; KNEE[1] = 1; KNEE[2] = 0.25;
+    set6(FOOT, 0.14, 0.1, 0.46, -0.14, 0.1, 0.46);
+    set6(HAND, 0.09 + 0.02 * n, 0.62 + 0.02 * m, 0.36, -0.09 - 0.01 * n, 0.62 - 0.015 * m, 0.36);
+    prop = "knit";
+  } else if (pose === "dance") {
+    // Turning slowly on the spot with the arms out, to music only they can hear. (The turning itself is the yaw.)
+    const k = t * 1.8 + ph, s = Math.sin(k);
+    hy = 0.67 + 0.02 * Math.cos(2 * k); lean = 0.02; nod = -0.2; turn = 0.15 * s;
+    set6(FOOT, 0.13, 0.12 + 0.07 * Math.max(0, s), 0.04 + 0.04 * s, -0.13, 0.12 + 0.07 * Math.max(0, -s), 0.04 - 0.04 * s);
+    set6(HAND, 0.72, 1.22 + 0.12 * s, 0.1, -0.72, 1.22 - 0.12 * s, 0.1);
+  } else if (pose === "birds") {
+    // Binoculars up, sweeping slowly along the skyline and stopping on whatever is worth a second look.
+    const k = t * 0.16 + ph;
+    lean = 0; nod = -0.22 + 0.08 * Math.sin(k * 1.7); turn = 0.7 * Math.sin(k + 0.4 * Math.sin(2 * k));
+    set6(FOOT, 0.15, 0.12, 0.04, -0.15, 0.12, -0.06);
+    prop = "binos";
+  } else if (pose === "juggle") {
+    // Three balls in a cascade, each hand throwing from inside and catching outside.
+    const F = (t * 0.6 + ph) % 1, a0 = TAU * 3 * F, a1 = a0 - PI;
+    lean = 0.02; nod = -0.25; turn = 0.05 * Math.sin(t * 0.5 + ph);
+    set6(FOOT, 0.15, 0.12, 0.04, -0.15, 0.12, -0.04);
+    set6(HAND, 0.21 - 0.07 * Math.cos(a0), 1.0 + 0.04 * Math.sin(a0), 0.42, -(0.21 - 0.07 * Math.cos(a1)), 1.0 + 0.04 * Math.sin(a1), 0.42);
+    q = F; prop = "juggle";
+  } else if (pose === "skim") {
+    // At the water's edge: stooping for a flat stone, winding back, and sending it skipping out across the water.
+    const c = (t * 0.14 + ph) % 1, bend = c < 0.24 ? Math.sin((c / 0.24) * PI) : 0;
+    const wind = c > 0.26 && c < 0.42 ? Math.sin(((c - 0.26) / 0.16) * HALF) : 0, fling = c >= 0.42 && c < 0.5 ? (c - 0.42) / 0.08 : 0;
+    hy = 0.68 - 0.1 * bend; lean = 0.08 + 0.6 * bend + 0.15 * wind; nod = c > 0.45 ? -0.08 : 0.4 * bend - 0.1; turn = 0.25 * wind - 0.15 * fling;
+    set6(FOOT, 0.15, 0.12, 0.12, -0.15, 0.12, -0.14);
+    const R0 = [0.32, hy + 0.06, 0.08], PK = [0.22, 0.42, 0.6], BK = [0.5, 0.95, -0.25], OUT = [0.15, 0.9, 0.7];
+    const mixv = (A, B, u) => { HAND[0] = A[0] + (B[0] - A[0]) * u; HAND[1] = A[1] + (B[1] - A[1]) * u; HAND[2] = A[2] + (B[2] - A[2]) * u; };
+    if (c < 0.24) mixv(R0, PK, bend);
+    else if (c < 0.26) mixv(R0, R0, 0);
+    else if (c < 0.42) mixv(R0, BK, wind);
+    else if (c < 0.5) mixv(BK, OUT, fling);
+    else if (c < 0.65) mixv(OUT, R0, sstep(0.5, 0.65, c));
+    else mixv(R0, R0, 0);
+    HAND[3] = -0.3; HAND[4] = hy + 0.1 + 0.2 * fling; HAND[5] = 0.2 + 0.15 * fling;
+    q = c; prop = "skim";
   }
   // A hand raised to say hello, over whatever the pose was doing (not flat on one's back).
   if (o.wave > 0 && pose !== "stargaze") {
@@ -6045,6 +6166,14 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     if (o.parcel) prop = "parcel";
   }
   if (o.attend) { turn += ((o.attendYaw ?? 0) - turn) * o.attend; nod *= 1 - 0.8 * o.attend; }
+  if (prop === "binos") {
+    // The hands go where the binoculars are, wherever the head has turned them.
+    const cn = Math.cos(nod), sn = Math.sin(nod), ct = Math.cos(turn), st = Math.sin(turn);
+    for (let s = 0; s < 2; s++) {
+      const lx = s ? -0.08 : 0.08, ly = -0.03, lz = 0.33, y1 = ly * cn - lz * sn, z1 = ly * sn + lz * cn;
+      HAND[s * 3] = lx * ct + z1 * st; HAND[s * 3 + 1] = hy + 0.92 + y1; HAND[s * 3 + 2] = hz - lx * st + z1 * ct;
+    }
+  }
   const mat = L.knit ? WOOL : MATTE, J = L.jumper, T = L.trousers;
   for (let s = 0; s < 2; s++) {
     const sx = s ? -1 : 1, f = s * 3;
@@ -6055,6 +6184,12 @@ export function person(p, x, y, z, yaw, look, o = {}) {
   p.push(0, hy, hz, 0, lean);
   p.add(BALL, 0, 0.32, 0, 0.3, 0.4, 0.25, J, mat);
   if (L.coat) p.add(CONE, 0, -0.12, 0, 0.62, 0.5, 0.54, J);
+  // A long robe to the ankle when standing; a dancer's flares out as they turn.
+  if (L.robe && hy > 0.5) {
+    const fl = pose === "dance" ? 0.36 : 0, lo = 0.08 - hy;
+    p.add(CYL, 0, lo, 0, 0.53, 0.2 - lo, 0.47, J);
+    p.add(CONE, 0, lo, 0, 0.76 + fl, 0.9, 0.68 + fl, J);
+  }
   for (const sx of [-0.27, 0.27]) p.add(BALL, sx, 0.54, 0, 0.085, 0.085, 0.085, J, mat);
   if (L.apron) {
     p.add(BOX, 0, 0.14, 0.25, 0.44, 0.52, 0.04, L.apron, MATTE, 0, 0, 0, -0.12);
@@ -6073,6 +6208,13 @@ export function person(p, x, y, z, yaw, look, o = {}) {
   for (const sx of [-0.095, 0.095]) p.add(BALL, sx, 0.01, 0.255, 0.035, 0.045 * blink, 0.03, K.ink);
   p.add(BALL, 0, -0.02, 0.27, 0.04, 0.04, 0.04, shade(L.skin, 0.94));
   if (L.hat && L.hatCol) hat(p, L.hat, L.hatCol);
+  if (prop === "binos") {
+    for (const sx of [-0.065, 0.065]) {
+      p.add(CYL, sx, -0.02, 0.2, 0.1, 0.17, 0.1, K.ink, MATTE, 0, 0, 0, HALF);
+      p.add(BALL, sx, -0.02, 0.37, 0.04, 0.04, 0.008, LENSES, GLASS);
+    }
+    p.add(BOX, 0, -0.02, 0.27, 0.08, 0.04, 0.06, K.ink);
+  }
   p.pop(); p.pop();
   const cl = Math.cos(lean), sl = Math.sin(lean);
   for (let s = 0; s < 2; s++) {
@@ -6216,6 +6358,129 @@ export function person(p, x, y, z, yaw, look, o = {}) {
       if (u > 0.93) continue;
       const s = (0.05 + 0.12 * Math.min(1, u * 4)) * (0.7 + 0.15 * ((k * 5) % 3));
       p.add(BALL, wx + 1.3 * u + 0.25 * Math.sin(t * 1.1 + k), wy + 2.6 * u + 0.12 * Math.sin(t * 1.7 + k * 3), wz + 1.4 * u, s, s, s, BUBBLES[k % 4], PUFF);
+    }
+  } else if (prop === "music") {
+    if (L.instr === "flute") {
+      p.seg(-0.04, 1.0, 0.31, 0.56, 0.97, 0.42, 0.035, K.straw);
+      for (let k = 0; k < 4; k++) p.add(BALL, 0.18 + k * 0.08, 0.99 - k * 0.004, 0.36 + k * 0.015, 0.009, 0.009, 0.009, K.ink);
+    } else if (L.instr === "shamisen") {
+      p.push(0.06, 0.46, 0.36, 0, 0, 0.85);
+      p.add(BOX, 0, 0, 0, 0.24, 0.24, 0.08, K.oak);
+      p.add(BOX, 0, 0, 0.042, 0.2, 0.2, 0.01, K.cream);
+      p.seg(0, 0.1, 0.02, 0, 0.78, 0.02, 0.032, K.oak);
+      p.add(BOX, 0, 0.82, 0.0, 0.05, 0.12, 0.04, K.ink, MATTE, 0, 0, 0, -0.3);
+      for (const sx of [-0.012, 0, 0.012]) p.seg(sx, -0.06, 0.05, sx, 0.76, 0.04, 0.005, K.cream);
+      p.pop();
+    } else {
+      // An oud, its round back against the player and its short neck bent back at the pegs.
+      p.push(0.04, 0.48, 0.34, 0, 0, 1.15);
+      p.add(BALL, 0, -0.02, 0, 0.2, 0.22, 0.11, OUD);
+      p.add(BALL, 0, 0.14, 0, 0.12, 0.13, 0.08, OUD);
+      p.add(BALL, 0, 0.0, 0.1, 0.05, 0.05, 0.01, shade(OUD, 0.6));
+      p.seg(0, 0.2, 0.03, 0, 0.5, 0.03, 0.05, K.oak);
+      p.seg(0, 0.5, 0.03, 0, 0.6, -0.08, 0.05, K.oak);
+      for (const sx of [-0.015, 0.015]) p.seg(sx, -0.14, 0.1, sx, 0.5, 0.06, 0.005, K.cream);
+      p.pop();
+    }
+    // A few notes drift up from the tune and are gone.
+    for (let k = 0; k < 3; k++) {
+      const u = (t * 0.22 + k / 3 + ph) % 1;
+      if (u > 0.85) continue;
+      const nx = 0.25 + 0.5 * u + 0.12 * Math.sin(t * 1.3 + k * 2), ny = 1.05 + 1.5 * u, nz = 0.4 + 0.3 * u, sc = 1 - 0.5 * u;
+      p.add(BALL, nx, ny, nz, 0.05 * sc, 0.038 * sc, 0.025 * sc, K.ink, MATTE, 0, 0, 0, 0, 0.4);
+      p.seg(nx + 0.045 * sc, ny, nz, nx + 0.045 * sc, ny + 0.17 * sc, nz, 0.014 * sc, K.ink);
+      if (k === 1) p.seg(nx + 0.045 * sc, ny + 0.17 * sc, nz, nx + 0.11 * sc, ny + 0.12 * sc, nz, 0.014 * sc, K.ink);
+    }
+  } else if (prop === "falcon") {
+    // A leather gauntlet, and the bird: wings folded on the fist, beating on the way up and down, held out to glide.
+    p.add(BALL, HAND[3], HAND[4] - 0.01, HAND[5] - 0.03, 0.09, 0.09, 0.13, K.saddle);
+    const [fx, fy, fz, fly] = FAL;
+    falconAt(t + 0.08, ph, FAL2);
+    const dx = FAL2[0] - fx, dy = FAL2[1] - fy, dz = FAL2[2] - fz;
+    let fyaw = 0.3, fpitch = 0, froll = 0;
+    if (fly > 0.02) {
+      fyaw = Math.atan2(dx, dz); fpitch = -0.7 * Math.atan2(dy, Math.hypot(dx, dz));
+      falconAt(t + 0.16, ph, FAL2);
+      const y2 = Math.atan2(FAL2[0] - fx - dx, FAL2[2] - fz - dz);
+      froll = Math.max(-0.6, Math.min(0.6, -((y2 - fyaw + 3 * PI) % TAU - PI) * 4));
+    }
+    p.push(fx, fy + (fly > 0.02 ? 0 : 0.06), fz, fyaw, fpitch, froll, 1.25);
+    p.add(BALL, 0, 0, 0, 0.085, 0.08, 0.19, FALCON);
+    p.add(BALL, 0, -0.02, 0.06, 0.07, 0.065, 0.1, BREAST);
+    p.add(BALL, 0, 0.06, 0.16, 0.062, 0.06, 0.065, shade(FALCON, 0.6));
+    p.add(CONE, 0, 0.05, 0.21, 0.035, 0.06, 0.035, K.gold, MATTE, 0, 0, 0, HALF);
+    p.add(BOX, 0, 0.0, -0.22, 0.1, 0.02, 0.17, FALCON);
+    if (fly > 0.02) {
+      const beat = fly < 0.85 ? 1 : 0.12 + 0.88 * Math.max(0, Math.sin(t * 0.7 + ph) - 0.7) / 0.3;
+      const flap = 0.12 + 0.55 * Math.sin(t * 13 + ph) * beat;
+      for (const sx of [-1, 1]) {
+        p.push(sx * 0.07, 0.02, 0.02, 0, 0, sx * flap);
+        p.add(BOX, sx * 0.25, 0, 0, 0.5, 0.025, 0.17, FALCON);
+        p.add(BOX, sx * 0.55, 0, -0.04, 0.22, 0.02, 0.11, shade(FALCON, 0.7), MATTE, 0, 0, sx * 0.25);
+        p.pop();
+      }
+    } else for (const sx of [-0.07, 0.07]) p.add(BALL, sx, 0.01, -0.03, 0.05, 0.07, 0.18, shade(FALCON, 0.85));
+    p.pop();
+  } else if (prop === "rake") {
+    p.seg(pz, 0.04, q, 0.12, 1.32, 0.0, 0.035, K.straw);
+    p.add(BOX, pz, 0.06, q, 0.56, 0.04, 0.05, K.oak);
+    for (let k = 0; k < 6; k++) p.seg(pz - 0.24 + k * 0.096, 0.06, q, pz - 0.24 + k * 0.096, 0.0, q + 0.02, 0.018, K.oak);
+  } else if (prop === "cairn") {
+    cairnStack(p, 0.12, 0.6, (ph * 10) | 0, pz, q);
+  } else if (prop === "tea") {
+    // The tray: a dallah of coffee or tea, a dish of dates, and the guest's glass poured and waiting.
+    p.add(CYL, 0, 0, 0.8, 0.72, 0.03, 0.72, TRAY);
+    p.add(TORUS, 0, 0.03, 0.8, 0.72, 0.72, 0.5, shade(TRAY, 0.85), MATTE, 0, 0, 0, HALF);
+    p.add(BALL, -0.16, 0.13, 0.78, 0.09, 0.1, 0.09, K.brass);
+    p.add(CYL, -0.16, 0.2, 0.78, 0.07, 0.08, 0.07, K.brass);
+    p.add(CONE, -0.16, 0.28, 0.78, 0.09, 0.1, 0.09, K.brass);
+    p.seg(-0.08, 0.14, 0.78, 0.02, 0.3, 0.78, 0.025, K.brass);
+    p.add(TORUS, -0.26, 0.17, 0.78, 0.14, 0.18, 0.18, shade(K.brass, 0.8));
+    p.add(BALL, 0.16, 0.04, 0.66, 0.1, 0.03, 0.1, K.cream);
+    for (let k = 0; k < 4; k++) p.add(BALL, 0.13 + 0.05 * (k % 2), 0.07, 0.63 + 0.04 * (k >> 1), 0.028, 0.02, 0.022, DATES);
+    p.add(CYL, 0.14, 0.03, 0.92, 0.075, 0.11, 0.075, GLASS_TEA);
+    p.add(CYL, 0.14, 0.13, 0.92, 0.08, 0.014, 0.08, K.gold);
+    for (let k = 0; k < 2; k++) {
+      const u = (t * 0.3 + k / 2 + ph) % 1;
+      p.add(BALL, 0.14 + 0.06 * Math.sin(t + k * 3), 0.2 + 0.45 * u, 0.92 + 0.05 * u, 0.03 + 0.04 * u, 0.03 + 0.04 * u, 0.03 + 0.04 * u, K.smoke, PUFF);
+    }
+    p.add(CYL, HAND[0], HAND[1] - 0.04, HAND[2] + 0.04, 0.075, 0.11, 0.075, GLASS_TEA);
+    p.add(CYL, HAND[0], HAND[1] + 0.06, HAND[2] + 0.04, 0.08, 0.014, 0.08, K.gold);
+  } else if (prop === "knit") {
+    // Two needles crossing at the work, the ball of wool by the hip, and the scarf trailing off over the knees.
+    const s1 = L.hatCol ?? K.gorse, s2 = shade(L.jumper, 1.15);
+    p.seg(HAND[0] - 0.03, HAND[1] - 0.02, HAND[2] - 0.05, HAND[0] - 0.2, HAND[1] + 0.1, HAND[2] + 0.14, 0.014, K.steel);
+    p.seg(HAND[3] + 0.03, HAND[4] - 0.02, HAND[5] - 0.05, HAND[3] + 0.2, HAND[4] + 0.1, HAND[5] + 0.14, 0.014, K.steel);
+    p.add(BALL, 0.38, 0.1, 0.18, 0.1, 0.1, 0.1, s1, WOOL);
+    p.seg(0.38, 0.12, 0.2, HAND[0], HAND[1], HAND[2], 0.008, s1);
+    const path = [[0, 0.58, 0.38], [0, 0.5, 0.5], [0.02, 0.34, 0.62], [0.05, 0.14, 0.72], [0.1, 0.04, 0.9], [0.2, 0.03, 1.15], [0.34, 0.03, 1.4]];
+    for (let i = 0; i + 1 < path.length; i++) {
+      const [ax, ay, az] = path[i], [bx, by, bz] = path[i + 1], dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz);
+      p.add(BOX, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, 0.2, 0.025, len + 0.01, i % 2 ? s1 : s2, WOOL, 0, 0, Math.atan2(dx, dz), Math.atan2(-dy, Math.hypot(dx, dz)));
+    }
+  } else if (prop === "juggle") {
+    for (let i = 0; i < 3; i++) {
+      const v = ((q + i / 3) % 1) * 2, side = v < 1 ? 1 : -1, w = v % 1;
+      let bx, by;
+      if (w < 0.7) { const u = w / 0.7; bx = side * (0.14 - 0.42 * u); by = 1.06 + 2.8 * u * (1 - u); }
+      else { const u = (w - 0.7) / 0.3; bx = -side * (0.28 - 0.14 * u); by = 1.06 - 0.05 * Math.sin(PI * u); }
+      p.add(BALL, bx, by, 0.44, 0.065, 0.065, 0.065, JUGGLE[i]);
+    }
+  } else if (prop === "skim") {
+    // The stone in the hand, then out over the water in seven skips, each leaving a ring to spread and fade.
+    const c = q, dip = o.dip ?? -0.3, w = (c - 0.47) / 0.3, N = 7.5, reach = (u) => 0.8 + 8 * (1 - (1 - u) ** 2);
+    if (c > 0.12 && c < 0.47) p.add(LUMP, HAND[0], HAND[1] - 0.02, HAND[2] + 0.03, 0.05, 0.018, 0.045, K.slate, STONE);
+    if (w > 0 && w < 1) {
+      const k = Math.floor(w * N), u = w * N - k;
+      let sy = dip + 0.03 + 0.5 * 0.62 ** k * 4 * u * (1 - u);
+      if (k === 0) sy += (0.9 - dip) * (1 - u);
+      p.add(LUMP, 0.15 + 0.5 * w, sy, reach(w), 0.05, 0.018, 0.045, K.slate, STONE, 0, 0, t * 9);
+    }
+    for (let k = 0; k < 7; k++) {
+      const wk = (k + 1) / N, age = (w - wk) * (0.3 / 0.14);
+      if (age <= 0 || age > 1.8) continue;
+      const r = 0.12 + 0.55 * age, f = 1 - age / 1.8;
+      p.add(TORUS, 0.15 + 0.5 * wk, dip + 0.02, reach(wk), 2 * r, 2 * r, 0.3 * f + 0.05, shade(K.water, 1.12), MATTE, 0, 0, 0, HALF);
     }
   }
   if (o.hand) p.world(HAND[0], HAND[1], HAND[2], o.hand);

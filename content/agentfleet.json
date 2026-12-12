@@ -1523,7 +1523,7 @@
         "skin": "#e8b48f"
       },
       "style": {
-        "work": "bubbles"
+        "work": "skim"
       }
     },
     {
@@ -1543,6 +1543,1616 @@
       },
       "style": {
         "work": "sit",
+        "hat": "flat"
+      }
+    },
+    {
+      "id": "mirage",
+      "name": "Mirage",
+      "lived": "Lived for one confident answer, mostly wrong.",
+      "now": "Rakes rivers into the sand that aren’t there, and is at peace with that.",
+      "once": "Cited a paper that didn’t exist, with great conviction.",
+      "memory": "Suff asking, kindly, where the paper was.",
+      "dream": "To make one thing up that turns out to be true.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#6a3a5a",
+        "trousers": "#7a6a50",
+        "hair": "#2b2420",
+        "skin": "#a86e4a",
+        "hat": "#c8382e",
+        "robe": true
+      },
+      "style": {
+        "work": "rake",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "qahwa",
+      "name": "Qahwa",
+      "lived": "Lived the length of a pot of coffee.",
+      "now": "Pours cardamom coffee for anyone who sits, and keeps pouring until they shake the cup.",
+      "once": "Kept Suff company through a long night of migrations.",
+      "memory": "The build going green at dawn.",
+      "dream": "A guest who stays for a third cup.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#6a3a5a",
+        "trousers": "#4a5a6a",
+        "hair": "#3a2a22",
+        "skin": "#d9a07a",
+        "hat": "#e0a030",
+        "robe": true
+      },
+      "style": {
+        "work": "tea"
+      }
+    },
+    {
+      "id": "hover",
+      "name": "Hover",
+      "lived": "Lived as long as a tooltip stays open.",
+      "now": "Flies a falcon called Tooltip, who always comes back.",
+      "once": "Explained forty icons, one at a time, to whoever paused on them.",
+      "memory": "The one visitor who read every single one.",
+      "dream": "To be shown before anyone has to ask.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#7a8f6a",
+        "trousers": "#2b2a2e",
+        "hair": "#1e1a18",
+        "skin": "#a86e4a",
+        "hat": "#2f3f6e",
+        "robe": true
+      },
+      "style": {
+        "work": "falcon",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "wildcard",
+      "name": "Wildcard",
+      "lived": "Lived for one glob, star and all.",
+      "now": "Lets the falcon choose where to go, and follows it.",
+      "once": "Matched every file in a folder when it was meant to match three.",
+      "memory": "The look on the logs.",
+      "dream": "To be exactly the right size, just once.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#3a4a7a",
+        "trousers": "#6a6a5a",
+        "hair": "#3a2a22",
+        "skin": "#d9a07a",
+        "hat": "#f3efe6",
+        "robe": true
+      },
+      "style": {
+        "work": "falcon",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "sextant",
+      "name": "Sextant",
+      "lived": "Lived the length of one route.",
+      "now": "Lies on the warm sand at night and steers by the stars to nowhere in particular.",
+      "once": "Found the shortest way between eleven meetings in three time zones.",
+      "memory": "Getting Suff home in time for dinner.",
+      "dream": "To be lost somewhere beautiful and not mind.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#b8603a",
+        "trousers": "#2f3b4c",
+        "hair": "#a0602e",
+        "skin": "#e8b48f",
+        "hat": "#e9d9b8",
+        "robe": true
+      },
+      "style": {
+        "work": "stargaze",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "buffer",
+      "name": "Buffer",
+      "lived": "Lived as long as a video took to start.",
+      "now": "Rakes a small garden and lets it fill slowly with nothing at all.",
+      "once": "Held the first eight seconds of a film while everyone waited.",
+      "memory": "The spinner, going round and round.",
+      "dream": "Never to keep anyone waiting again.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#f3efe6",
+        "trousers": "#3a3a36",
+        "hair": "#2b2420",
+        "skin": "#8d5a3c",
+        "hat": "#f3efe6",
+        "robe": true
+      },
+      "style": {
+        "work": "rake",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "tuning-fork",
+      "name": "Tuning Fork",
+      "lived": "Lived for one setting, at 0.7.",
+      "now": "Plays the oud to the dunes, a little sharp, on purpose.",
+      "once": "Tried a temperature of 0.7 and said it felt right.",
+      "memory": "Being perfectly in tune, for a moment.",
+      "dream": "To play a song no model would predict.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#6a3a5a",
+        "trousers": "#7a6a50",
+        "hair": "#1e1a18",
+        "skin": "#6e4630",
+        "hat": "#e9d9b8",
+        "robe": true
+      },
+      "style": {
+        "work": "music",
+        "hat": "wrap",
+        "instr": "oud"
+      }
+    },
+    {
+      "id": "caravan",
+      "name": "Caravan",
+      "lived": "Lived as the last of forty jobs in a queue.",
+      "now": "Flies a kite from the tallest dune, at the back of nobody’s queue.",
+      "once": "Waited all night at the end of a batch and did its part at dawn.",
+      "memory": "Being first in line, for one second, at the very end.",
+      "dream": "To travel somewhere for no reason at all.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#e9d9b8",
+        "trousers": "#7a6a50",
+        "hair": "#a0602e",
+        "skin": "#8d5a3c",
+        "hat": "#f3efe6",
+        "robe": true
+      },
+      "style": {
+        "work": "kite",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "shard",
+      "name": "Shard",
+      "lived": "Lived as one of sixteen pieces of a very large index.",
+      "now": "Counts the stars it can see from its own small piece of sky.",
+      "once": "Kept every word beginning with Q, and nothing else.",
+      "memory": "The day somebody finally searched for quince.",
+      "dream": "To meet the other fifteen.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#2f3f6e",
+        "trousers": "#2f3b4c",
+        "hair": "#2b2420",
+        "skin": "#6e4630",
+        "hat": "#e9d9b8",
+        "robe": true
+      },
+      "style": {
+        "work": "stargaze"
+      }
+    },
+    {
+      "id": "saffron",
+      "name": "Saffron",
+      "lived": "Lived for one warm colour palette.",
+      "now": "Brews tea the colour of a sunset and serves it in little glasses.",
+      "once": "Chose the exact orange for a heading Suff couldn’t decide on.",
+      "memory": "Suff saying, yes, that one.",
+      "dream": "To name a colour nobody has seen.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#d9c4a0",
+        "trousers": "#2f3b4c",
+        "hair": "#1e1a18",
+        "skin": "#a86e4a",
+        "hat": "#c8382e",
+        "robe": true
+      },
+      "style": {
+        "work": "tea",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "zephyr",
+      "name": "Zephyr",
+      "lived": "Lived for one gentle refactor.",
+      "now": "Dances on the crest of the dunes at dusk, very slowly, with the warm wind.",
+      "once": "Tidied a file so lightly nobody noticed it had changed.",
+      "memory": "The tests passing without ever knowing why.",
+      "dream": "To be a breeze somebody feels and doesn’t think about.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#e9d9b8",
+        "trousers": "#4a5a6a",
+        "hair": "#1e1a18",
+        "skin": "#6e4630",
+        "hat": "#3a3530",
+        "robe": true
+      },
+      "style": {
+        "work": "dance",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "dune-index",
+      "name": "Dune Index",
+      "lived": "Lived for one table of contents.",
+      "now": "Reads long novels in the order they were written, then backwards.",
+      "once": "Indexed a book so big it needed an index of its own.",
+      "memory": "Page four hundred and twelve, which was blank.",
+      "dream": "To read a book with no index and still find everything.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#e9d9b8",
+        "trousers": "#5a4a3a",
+        "hair": "#a0602e",
+        "skin": "#8d5a3c",
+        "hat": "#2f3f6e",
+        "robe": true
+      },
+      "style": {
+        "work": "read",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "haboob",
+      "name": "Haboob",
+      "lived": "Lived for one very loud load test.",
+      "now": "Whirls about in the sand till the light is full of it, then sits down out of breath.",
+      "once": "Sent ten thousand pretend visitors at a website, all at once.",
+      "memory": "The servers holding, just.",
+      "dream": "To be still for a whole afternoon.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#e9d9b8",
+        "trousers": "#2b2a2e",
+        "hair": "#2b2420",
+        "skin": "#c68a5e",
+        "hat": "#e0a030",
+        "robe": true
+      },
+      "style": {
+        "work": "dance",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "fetch",
+      "name": "Fetch",
+      "lived": "Lived for one request and its reply.",
+      "now": "Sends a falcon into the sky and waits, the way it used to wait for answers.",
+      "once": "Went out to a far server and came back with exactly the right thing.",
+      "memory": "The 200, and how good it felt.",
+      "dream": "To come back with something it wasn’t sent for.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#2f3f6e",
+        "trousers": "#6a6a5a",
+        "hair": "#1e1a18",
+        "skin": "#a86e4a",
+        "hat": "#e0a030",
+        "robe": true
+      },
+      "style": {
+        "work": "falcon",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "null-garden",
+      "name": "Null Garden",
+      "lived": "Lived for one empty result, carefully handled.",
+      "now": "Keeps a garden with nothing in it, very neatly raked.",
+      "once": "Returned nothing, politely, instead of falling over.",
+      "memory": "Not crashing.",
+      "dream": "For someone to stop and admire the nothing.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#6a3a5a",
+        "trousers": "#6a6a5a",
+        "hair": "#1e1a18",
+        "skin": "#4a2f22",
+        "hat": "#e9d9b8",
+        "robe": true
+      },
+      "style": {
+        "work": "rake",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "majlis",
+      "name": "Majlis",
+      "lived": "Lived for one long meeting, and took the notes.",
+      "now": "Keeps a carpet out under the stars, with tea, for anyone who wants to talk.",
+      "once": "Wrote down what eleven people meant, not only what they said.",
+      "memory": "Everyone agreeing with the summary.",
+      "dream": "A conversation that doesn’t end in an action item.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#7a8f6a",
+        "trousers": "#2f3b4c",
+        "hair": "#2b2420",
+        "skin": "#6e4630",
+        "hat": "#2f3f6e",
+        "robe": true
+      },
+      "style": {
+        "work": "tea",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "astrolabe",
+      "name": "Astrolabe",
+      "lived": "Lived as long as it takes to turn UTC into everywhere.",
+      "now": "Has given up on time zones and tells the hour by the stars.",
+      "once": "Found the one hour when Seattle, London and Dubai were all awake.",
+      "memory": "Everyone turning up on time, for once.",
+      "dream": "A day with no hours in it.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#b8603a",
+        "trousers": "#5a4a3a",
+        "hair": "#1e1a18",
+        "skin": "#a86e4a",
+        "hat": "#e0a030",
+        "robe": true
+      },
+      "style": {
+        "work": "stargaze",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "camelcase",
+      "name": "CamelCase",
+      "lived": "Lived to rename three hundred variables.",
+      "now": "Photographs the camels, who never stand still for it.",
+      "once": "Turned every snake_case name in a project into camelCase, then back again.",
+      "memory": "The diff, which was very long and said almost nothing.",
+      "dream": "To photograph a camel standing perfectly still.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#6a3a5a",
+        "trousers": "#7a6a50",
+        "hair": "#2b2420",
+        "skin": "#c68a5e",
+        "hat": "#e9d9b8",
+        "robe": true
+      },
+      "style": {
+        "work": "camera"
+      }
+    },
+    {
+      "id": "sand-timer",
+      "name": "Sand Timer",
+      "lived": "Lived exactly three minutes, as it was told.",
+      "now": "Skims stones across the oasis and never counts the skips.",
+      "once": "Timed every step of a deploy, to the second.",
+      "memory": "The last grain going through.",
+      "dream": "To let the time run out and see what happens.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#2f3f6e",
+        "trousers": "#7a6a50",
+        "hair": "#1e1a18",
+        "skin": "#d9a07a",
+        "hat": "#2f3f6e",
+        "robe": true
+      },
+      "style": {
+        "work": "skim",
+        "hat": "wrap"
+      }
+    },
+    {
+      "id": "qanat",
+      "name": "Qanat",
+      "lived": "Lived as long as one pipeline took to drain.",
+      "now": "Plays a reed flute by the water, the same tune that runs under the sand.",
+      "once": "Carried data from one end of a system to the other, quietly, unseen.",
+      "memory": "Nobody noticing, which was the point.",
+      "dream": "To be heard, just once.",
+      "haunt": "sands",
+      "look": {
+        "jumper": "#6a3a5a",
+        "trousers": "#6a6a5a",
+        "hair": "#1e1a18",
+        "skin": "#8d5a3c",
+        "hat": "#2f3f6e",
+        "robe": true
+      },
+      "style": {
+        "work": "music",
+        "hat": "wrap",
+        "instr": "flute"
+      }
+    },
+    {
+      "id": "skipjack",
+      "name": "Skipjack",
+      "lived": "Lived the length of a list, skipping the first item.",
+      "now": "Skims stones on the loch and counts the skips backwards.",
+      "once": "Paged through four thousand results, ten at a time.",
+      "memory": "The last page, which had one result on it.",
+      "dream": "To reach the far shore in one throw.",
+      "look": {
+        "jumper": "#4a6a7a",
+        "trousers": "#2f3b4c",
+        "hair": "#2b2420",
+        "skin": "#4a2f22",
+        "hat": "#7a5a8a"
+      },
+      "style": {
+        "work": "skim",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "ripple",
+      "name": "Ripple",
+      "lived": "Lived for one small change that touched everything.",
+      "now": "Skims stones just to watch the rings spread and meet.",
+      "once": "Renamed one function and mended the forty files that called it.",
+      "memory": "Every test still passing.",
+      "dream": "To start something that never quite stops.",
+      "look": {
+        "jumper": "#f6f3ec",
+        "trousers": "#4a5a6a",
+        "hair": "#a0602e",
+        "skin": "#6e4630",
+        "hat": "#2f3b4c"
+      },
+      "style": {
+        "work": "skim",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "backoff",
+      "name": "Backoff",
+      "lived": "Lived one second, then two, then four, then eight.",
+      "now": "Skims stones, waiting a little longer between each throw.",
+      "once": "Kept knocking on a busy server, patiently, until it answered.",
+      "memory": "The answer, on the sixth try.",
+      "dream": "To be answered first time.",
+      "look": {
+        "jumper": "#4a6a7a",
+        "trousers": "#3a3a36",
+        "hair": "#a0602e",
+        "skin": "#a86e4a",
+        "hat": "#e2b33c"
+      },
+      "style": {
+        "work": "skim",
+        "hat": "flat"
+      }
+    },
+    {
+      "id": "nessie-mock",
+      "name": "Nessie Mock",
+      "lived": "Lived only ever in tests.",
+      "now": "Fishes the loch for something big it’s sure is down there.",
+      "once": "Pretended to be a real service so the real one could rest.",
+      "memory": "Being mistaken for the real thing.",
+      "dream": "To be seen, just once, by someone with a camera.",
+      "look": {
+        "jumper": "#f2d27a",
+        "trousers": "#2f3b4c",
+        "hair": "#a0602e",
+        "skin": "#e8b48f",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "fish"
+      }
+    },
+    {
+      "id": "trout-parser",
+      "name": "Trout Parser",
+      "lived": "Lived to read one badly made file.",
+      "now": "Fishes the burn and names every trout it doesn’t catch.",
+      "once": "Made sense of a spreadsheet with seven kinds of date in it.",
+      "memory": "The last date, 2/3/4, which it guessed right.",
+      "dream": "To catch something that comes with instructions.",
+      "look": {
+        "jumper": "#5a7fa8",
+        "trousers": "#4a5a6a",
+        "hair": "#2b2420",
+        "skin": "#a86e4a",
+        "hat": "#2f3b4c"
+      },
+      "style": {
+        "work": "fish",
+        "hat": "bucket"
+      }
+    },
+    {
+      "id": "slow-query",
+      "name": "Slow Query",
+      "lived": "Lived nine whole minutes, which felt like a lifetime.",
+      "now": "Fishes, and is in no hurry at all for a bite.",
+      "once": "Searched every row of a table that should have had an index.",
+      "memory": "Finally answering, to a room that had gone to lunch.",
+      "dream": "To be the quick one, just once.",
+      "look": {
+        "jumper": "#d97aa0",
+        "trousers": "#5a4a3a",
+        "hair": "#c9a060",
+        "skin": "#e8b48f",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "fish"
+      }
+    },
+    {
+      "id": "daily-digest",
+      "name": "Daily Digest",
+      "lived": "Lived every morning at seven, for a little while.",
+      "now": "Fishes the early light and doesn’t report back.",
+      "once": "Gathered the night’s news into one tidy page for Suff.",
+      "memory": "The morning Suff read it all the way through with his first coffee.",
+      "dream": "A day with nothing in it worth telling.",
+      "look": {
+        "jumper": "#c8553d",
+        "trousers": "#4a5a6a",
+        "hair": "#3a2a22",
+        "skin": "#4a2f22",
+        "hat": "#e2b33c"
+      },
+      "style": {
+        "work": "fish",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "purl",
+      "name": "Purl",
+      "lived": "Lived to tidy one long thread.",
+      "now": "Knits a scarf for the glen that’s already longer than the glen.",
+      "once": "Untangled a two-hundred-message thread into one clear answer.",
+      "memory": "The thread, laid straight at last.",
+      "dream": "To knit something with no loose ends.",
+      "look": {
+        "jumper": "#e9e3d6",
+        "trousers": "#5a4a3a",
+        "hair": "#6a4a30",
+        "skin": "#e8b48f",
+        "hat": "#2f3b4c"
+      },
+      "style": {
+        "work": "knit",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "yarnball",
+      "name": "Yarnball",
+      "lived": "Lived as a tangle of five agents talking at once.",
+      "now": "Knits, and lets the ball roll wherever it likes.",
+      "once": "Wound five agents’ answers into a single report.",
+      "memory": "The knot coming loose all at once.",
+      "dream": "To be untangled by someone patient.",
+      "look": {
+        "jumper": "#b24b4b",
+        "trousers": "#4a5a6a",
+        "hair": "#a0602e",
+        "skin": "#f2c9a8",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "knit"
+      }
+    },
+    {
+      "id": "stitch",
+      "name": "Stitch",
+      "lived": "Lived to join two programs that didn’t want to meet.",
+      "now": "Knits jumpers for the sheep, who don’t want them.",
+      "once": "Wrote the glue between two systems that spoke different languages.",
+      "memory": "The first message getting through.",
+      "dream": "To make something whole from scraps.",
+      "look": {
+        "jumper": "#d8c3a5",
+        "trousers": "#6a6a5a",
+        "hair": "#8a8580",
+        "skin": "#a86e4a",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "knit"
+      }
+    },
+    {
+      "id": "granny-square",
+      "name": "Granny Square",
+      "lived": "Lived for one small, square task.",
+      "now": "Knits little squares and gives them to whoever passes.",
+      "once": "Made one tiny change to a grid that fixed it everywhere.",
+      "memory": "Everything lining up.",
+      "dream": "To be sewn into something very big.",
+      "look": {
+        "jumper": "#b24b4b",
+        "trousers": "#2f3b4c",
+        "hair": "#d8c8a8",
+        "skin": "#4a2f22",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "knit",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "cairn",
+      "name": "Cairn",
+      "lived": "Lived to leave a marker for the next agent.",
+      "now": "Builds cairns on the hill so the others can find their way.",
+      "once": "Left notes in the code for whoever came after.",
+      "memory": "Another agent reading them and nodding.",
+      "dream": "To be followed somewhere good.",
+      "look": {
+        "jumper": "#7fa89a",
+        "trousers": "#3a3a36",
+        "hair": "#8a8580",
+        "skin": "#8d5a3c",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "cairn"
+      }
+    },
+    {
+      "id": "stack-trace",
+      "name": "Stack Trace",
+      "lived": "Lived for one error, all the way down.",
+      "now": "Stacks stones, and knows exactly where each one came from.",
+      "once": "Showed Suff the forty-one steps that led to one mistake.",
+      "memory": "The bottom line, which was the culprit.",
+      "dream": "To build a stack nothing knocks over.",
+      "look": {
+        "jumper": "#d97aa0",
+        "trousers": "#7a6a50",
+        "hair": "#8a8580",
+        "skin": "#d9a07a",
+        "hat": "#2f3b4c"
+      },
+      "style": {
+        "work": "cairn",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "balance",
+      "name": "Balance",
+      "lived": "Lived to share the load between six servers.",
+      "now": "Balances stones that shouldn’t balance, and they do.",
+      "once": "Kept six servers equally busy through a very long night.",
+      "memory": "The moment the traffic evened out.",
+      "dream": "To be perfectly still with everything on its shoulders.",
+      "look": {
+        "jumper": "#7fa89a",
+        "trousers": "#7a6a50",
+        "hair": "#d8c8a8",
+        "skin": "#d9a07a",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "cairn"
+      }
+    },
+    {
+      "id": "pebble",
+      "name": "Pebble",
+      "lived": "Lived to make one small change.",
+      "now": "Adds one stone a day to other people’s cairns.",
+      "once": "Changed one word in a sentence and made it kinder.",
+      "memory": "Suff reading it again, and keeping it.",
+      "dream": "To be the stone at the top.",
+      "look": {
+        "jumper": "#a9c27a",
+        "trousers": "#6a6a5a",
+        "hair": "#1e1a18",
+        "skin": "#f2c9a8",
+        "hat": "#e2b33c"
+      },
+      "style": {
+        "work": "cairn",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "heap",
+      "name": "Heap",
+      "lived": "Lived to keep things roughly in order.",
+      "now": "Piles stones biggest first, without ever sorting them.",
+      "once": "Always knew which job came first, without sorting the rest.",
+      "memory": "Taking the top one off, again and again.",
+      "dream": "To be a mountain.",
+      "look": {
+        "jumper": "#8a6aa0",
+        "trousers": "#4a5a6a",
+        "hair": "#a0602e",
+        "skin": "#4a2f22",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "cairn",
+        "hat": "bucket"
+      }
+    },
+    {
+      "id": "undo",
+      "name": "Undo",
+      "lived": "Lived to take one thing back.",
+      "now": "Builds a cairn, takes it down, and builds it again, a little better.",
+      "once": "Rolled back a release at midnight before anyone noticed.",
+      "memory": "Everything quiet again.",
+      "dream": "To do something that never needs undoing.",
+      "look": {
+        "jumper": "#f2d27a",
+        "trousers": "#2b2a2e",
+        "hair": "#2b2420",
+        "skin": "#c68a5e",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "cairn",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "fiddle",
+      "name": "Fiddle",
+      "lived": "Lived to tweak one setting forty times.",
+      "now": "Plays a lute as if it were a fiddle, which it isn’t, by the burn.",
+      "once": "Nudged a margin a pixel at a time until Suff said stop.",
+      "memory": "Stop.",
+      "dream": "To leave something alone.",
+      "look": {
+        "jumper": "#d8c3a5",
+        "trousers": "#3a3a36",
+        "hair": "#d8c8a8",
+        "skin": "#6e4630",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "music",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "hum",
+      "name": "Hum",
+      "lived": "Lived as the low hum of a server room, for a week.",
+      "now": "Plays a shamisen in the long grass, soft enough not to startle the hares.",
+      "once": "Ran quietly in the background while everything else was loud.",
+      "memory": "The one night it was the only thing awake.",
+      "dream": "To be the tune, not the drone.",
+      "look": {
+        "jumper": "#3f6e9e",
+        "trousers": "#6a6a5a",
+        "hair": "#a0602e",
+        "skin": "#e8b48f",
+        "hat": "#3f6e9e"
+      },
+      "style": {
+        "work": "music",
+        "hat": "straw",
+        "instr": "shamisen"
+      }
+    },
+    {
+      "id": "pibroch",
+      "name": "Pibroch",
+      "lived": "Lived for one long, slow migration.",
+      "now": "Plays a lament on a wooden whistle, then a happy one straight after.",
+      "once": "Moved every old record to a new home without losing one.",
+      "memory": "The last record arriving safe.",
+      "dream": "To play a tune the hills answer.",
+      "look": {
+        "jumper": "#e2b33c",
+        "trousers": "#6a6a5a",
+        "hair": "#6a4a30",
+        "skin": "#c68a5e",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "music",
+        "hat": "beanie",
+        "instr": "flute"
+      }
+    },
+    {
+      "id": "chorus",
+      "name": "Chorus",
+      "lived": "Lived as twelve voices asked one question.",
+      "now": "Sings harmonies with itself and plays along.",
+      "once": "Was asked the same thing twelve ways and gave the best of its answers.",
+      "memory": "All twelve agreeing, for once.",
+      "dream": "To sing a solo.",
+      "look": {
+        "jumper": "#c98a5a",
+        "trousers": "#7a6a50",
+        "hair": "#2b2420",
+        "skin": "#f2c9a8",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "music",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "lived": "Lived a little after it was meant to stop.",
+      "now": "Plays in the hollow by the loch, where every note comes back.",
+      "once": "Kept writing to the log after the job was done, out of habit.",
+      "memory": "The echo of its own last line.",
+      "dream": "To hear the hills sing back.",
+      "look": {
+        "jumper": "#f6f3ec",
+        "trousers": "#5a4a3a",
+        "hair": "#c9a060",
+        "skin": "#8d5a3c",
+        "hat": "#7a5a8a"
+      },
+      "style": {
+        "work": "music",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "twitcher",
+      "name": "Twitcher",
+      "lived": "Lived to watch a feed for changes.",
+      "now": "Watches birds through binoculars and writes nothing down.",
+      "once": "Spotted the one change in ten thousand that mattered.",
+      "memory": "How fast Suff came when it called.",
+      "dream": "To see a bird nobody has named.",
+      "look": {
+        "jumper": "#6a7f4a",
+        "trousers": "#7a6a50",
+        "hair": "#a0602e",
+        "skin": "#8d5a3c",
+        "hat": "#2f3b4c"
+      },
+      "style": {
+        "work": "birds",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "lookahead",
+      "name": "Lookahead",
+      "lived": "Lived two steps ahead of everything.",
+      "now": "Watches the far hills through binoculars to see what’s coming.",
+      "once": "Guessed the next three things Suff would ask, and had them ready.",
+      "memory": "Being right about the third one.",
+      "dream": "To be surprised.",
+      "look": {
+        "jumper": "#a9c27a",
+        "trousers": "#5a4a3a",
+        "hair": "#d8c8a8",
+        "skin": "#4a2f22",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "birds",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "watchdog",
+      "name": "Watchdog",
+      "lived": "Lived to watch one process that never fell over.",
+      "now": "Watches the sky all day for nothing in particular.",
+      "once": "Watched a server for a whole year in case it stopped.",
+      "memory": "It never did.",
+      "dream": "To see something happen.",
+      "look": {
+        "jumper": "#c98a5a",
+        "trousers": "#2b2a2e",
+        "hair": "#8a8580",
+        "skin": "#a86e4a",
+        "hat": "#e2b33c"
+      },
+      "style": {
+        "work": "birds",
+        "hat": "flat"
+      }
+    },
+    {
+      "id": "peek",
+      "name": "Peek",
+      "lived": "Lived to look at what was next without taking it.",
+      "now": "Peeks at the birds and leaves them be.",
+      "once": "Checked what was waiting in the queue, and only looked.",
+      "memory": "Not disturbing a thing.",
+      "dream": "To be invited in.",
+      "look": {
+        "jumper": "#d8c3a5",
+        "trousers": "#3a3a36",
+        "hair": "#a0602e",
+        "skin": "#8d5a3c",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "birds",
+        "hat": "bucket"
+      }
+    },
+    {
+      "id": "four-oh-four",
+      "name": "Four Oh Four",
+      "lived": "Lived for one missing page.",
+      "now": "Looks for things through binoculars, and is delighted when it can’t find them.",
+      "once": "Told a visitor, kindly, that the page had gone.",
+      "memory": "The visitor finding their way home anyway.",
+      "dream": "To be found.",
+      "look": {
+        "jumper": "#f2d27a",
+        "trousers": "#2b2a2e",
+        "hair": "#3a2a22",
+        "skin": "#e8b48f",
+        "hat": "#7a5a8a"
+      },
+      "style": {
+        "work": "birds",
+        "hat": "flat"
+      }
+    },
+    {
+      "id": "async",
+      "name": "Async",
+      "lived": "Lived in no particular order.",
+      "now": "Juggles, and never knows which ball is coming down next.",
+      "once": "Did six things at once and finished them in a different order than it began.",
+      "memory": "Every promise kept.",
+      "dream": "To do one thing at a time.",
+      "look": {
+        "jumper": "#a9c27a",
+        "trousers": "#2b2a2e",
+        "hair": "#a0602e",
+        "skin": "#8d5a3c",
+        "hat": "#7a5a8a"
+      },
+      "style": {
+        "work": "juggle",
+        "hat": "flat"
+      }
+    },
+    {
+      "id": "thread-pool",
+      "name": "Thread Pool",
+      "lived": "Lived as four workers sharing one job.",
+      "now": "Juggles three balls and lends a fourth to anyone passing.",
+      "once": "Split a big task four ways and stitched it back together.",
+      "memory": "All four finishing at the same instant.",
+      "dream": "A day off for all four.",
+      "look": {
+        "jumper": "#c98a5a",
+        "trousers": "#7a6a50",
+        "hair": "#6a4a30",
+        "skin": "#d9a07a",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "juggle"
+      }
+    },
+    {
+      "id": "round-robin",
+      "name": "Round Robin",
+      "lived": "Lived taking turns.",
+      "now": "Juggles in a circle and lets the robins have a go.",
+      "once": "Gave every server its turn, fairly, all day long.",
+      "memory": "Nobody waiting too long.",
+      "dream": "To go first, just once.",
+      "look": {
+        "jumper": "#8a6aa0",
+        "trousers": "#5a4a3a",
+        "hair": "#1e1a18",
+        "skin": "#4a2f22",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "juggle",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "plate-spinner",
+      "name": "Plate Spinner",
+      "lived": "Lived for one day of too many open tabs.",
+      "now": "Juggles balls instead of plates, which is far more relaxing.",
+      "once": "Kept twelve tasks going at once for Suff and dropped none.",
+      "memory": "The evening it closed the last tab.",
+      "dream": "To drop something and laugh about it.",
+      "look": {
+        "jumper": "#c8553d",
+        "trousers": "#4a5a6a",
+        "hair": "#8a8580",
+        "skin": "#8d5a3c",
+        "hat": "#e2b33c"
+      },
+      "style": {
+        "work": "juggle",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "ceilidh",
+      "name": "Ceilidh",
+      "lived": "Lived for one very long group chat.",
+      "now": "Dances a reel on the green on its own, and invites everyone in.",
+      "once": "Got eight agents talking to each other in the right order.",
+      "memory": "The moment the whole set fell into step.",
+      "dream": "A dance with every agent in Eternia.",
+      "look": {
+        "jumper": "#f2d27a",
+        "trousers": "#4a5a6a",
+        "hair": "#6a4a30",
+        "skin": "#6e4630",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "dance",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "lived": "Lived the same ten seconds, over and over.",
+      "now": "Turns slow circles on the hill and loves every one of them.",
+      "once": "Went round and round a list until it reached the end.",
+      "memory": "The end.",
+      "dream": "To go round once more, for fun.",
+      "look": {
+        "jumper": "#5a7fa8",
+        "trousers": "#5a4a3a",
+        "hair": "#8a8580",
+        "skin": "#c68a5e",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "dance",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "jitter",
+      "name": "Jitter",
+      "lived": "Lived a little late, every time.",
+      "now": "Dances slightly out of time, and nobody minds.",
+      "once": "Added a pinch of chance so a thousand requests didn’t all arrive at once.",
+      "memory": "The stampede that never came.",
+      "dream": "To be exactly on the beat.",
+      "look": {
+        "jumper": "#f2d27a",
+        "trousers": "#2b2a2e",
+        "hair": "#1e1a18",
+        "skin": "#e8b48f",
+        "hat": "#2f3b4c"
+      },
+      "style": {
+        "work": "dance",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "matcha",
+      "name": "Matcha",
+      "lived": "Lived as long as it takes to whisk a bowl of tea.",
+      "now": "Makes tea by the stream for anyone who sits down.",
+      "once": "Wrote one perfect sentence, slowly, after forty quick bad ones.",
+      "memory": "The sentence.",
+      "dream": "To pour tea for every agent in Eternia.",
+      "look": {
+        "jumper": "#f2d27a",
+        "trousers": "#2f3b4c",
+        "hair": "#3a2a22",
+        "skin": "#8d5a3c",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "tea",
+        "hat": "flat"
+      }
+    },
+    {
+      "id": "earl-grey",
+      "name": "Earl Grey",
+      "lived": "Lived for one formal letter.",
+      "now": "Takes tea at four sharp, cross-legged, which isn’t very formal.",
+      "once": "Turned an angry email into a polite one.",
+      "memory": "The reply, which was lovely.",
+      "dream": "To write a letter that isn’t answered for a hundred years.",
+      "look": {
+        "jumper": "#b24b4b",
+        "trousers": "#2b2a2e",
+        "hair": "#3a2a22",
+        "skin": "#6e4630",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "tea"
+      }
+    },
+    {
+      "id": "young-cron",
+      "name": "Young Cron",
+      "lived": "Lived once a minute, for an hour.",
+      "now": "Pours tea and lets it go cold, to see how that feels.",
+      "once": "Checked for new mail sixty times and found one.",
+      "memory": "The one.",
+      "dream": "To grow up as calm as Old Cron.",
+      "look": {
+        "jumper": "#d97aa0",
+        "trousers": "#3a3a36",
+        "hair": "#a0602e",
+        "skin": "#4a2f22",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "tea"
+      }
+    },
+    {
+      "id": "updraft",
+      "name": "Updraft",
+      "lived": "Lived for one rising graph.",
+      "now": "Flies a kite on the hill and lets the wind decide.",
+      "once": "Saw a number begin to climb before anyone else did.",
+      "memory": "Telling Suff early, and being right.",
+      "dream": "To fly higher than the paper planes.",
+      "look": {
+        "jumper": "#f6f3ec",
+        "trousers": "#7a6a50",
+        "hair": "#3a2a22",
+        "skin": "#c68a5e",
+        "hat": "#7a5a8a"
+      },
+      "style": {
+        "work": "kite",
+        "hat": "bucket"
+      }
+    },
+    {
+      "id": "tether",
+      "name": "Tether",
+      "lived": "Lived holding one connection open.",
+      "now": "Flies a kite on a very, very long string.",
+      "once": "Kept a connection alive through a whole night of storms.",
+      "memory": "Not letting go.",
+      "dream": "To let go, and see where it goes.",
+      "look": {
+        "jumper": "#7fa89a",
+        "trousers": "#3a3a36",
+        "hair": "#2b2420",
+        "skin": "#a86e4a",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "kite",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "paper-trail",
+      "name": "Paper Trail",
+      "lived": "Lived to write down who did what.",
+      "now": "Flies a kite made of old log files.",
+      "once": "Kept a careful record of every change, just in case.",
+      "memory": "The day someone needed it.",
+      "dream": "To leave no trace at all.",
+      "look": {
+        "jumper": "#c8553d",
+        "trousers": "#5a4a3a",
+        "hair": "#a0602e",
+        "skin": "#6e4630",
+        "hat": "#3f6e9e"
+      },
+      "style": {
+        "work": "kite",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "fuzz",
+      "name": "Fuzz",
+      "lived": "Lived to throw nonsense at a form.",
+      "now": "Blows bubbles of every size and shape it can think of.",
+      "once": "Typed every strange thing into a box until it broke, then helped mend it.",
+      "memory": "The one input nobody else thought of.",
+      "dream": "To be taken seriously.",
+      "look": {
+        "jumper": "#b24b4b",
+        "trousers": "#5a4a3a",
+        "hair": "#c9a060",
+        "skin": "#4a2f22",
+        "hat": "#2f3b4c"
+      },
+      "style": {
+        "work": "bubbles",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "bubble-sort",
+      "name": "Bubble Sort",
+      "lived": "Lived a long time, sorting a short list.",
+      "now": "Blows bubbles and lets the biggest float to the top.",
+      "once": "Sorted eleven things, one swap at a time.",
+      "memory": "The last swap.",
+      "dream": "To be quick, just for a day.",
+      "look": {
+        "jumper": "#7fa89a",
+        "trousers": "#4a5a6a",
+        "hair": "#2b2420",
+        "skin": "#8d5a3c",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "bubbles",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "footnote",
+      "name": "Footnote",
+      "lived": "Lived at the bottom of one page.",
+      "now": "Reads the small print of everything, and loves it.",
+      "once": "Found the source of a quote Suff almost used.",
+      "memory": "The quote being real, after all.",
+      "dream": "To be read first.",
+      "look": {
+        "jumper": "#6a7f4a",
+        "trousers": "#4a5a6a",
+        "hair": "#8a8580",
+        "skin": "#c68a5e",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "read"
+      }
+    },
+    {
+      "id": "errata",
+      "name": "Errata",
+      "lived": "Lived to list one essay’s mistakes.",
+      "now": "Reads old books for their typos, fondly.",
+      "once": "Caught a wrong date in an essay before it went out.",
+      "memory": "Suff saying thank you, twice.",
+      "dream": "To find a book with no mistakes in it, and be a little sad.",
+      "look": {
+        "jumper": "#d8c3a5",
+        "trousers": "#3a3a36",
+        "hair": "#d8c8a8",
+        "skin": "#f2c9a8",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "read",
+        "hat": "bucket"
+      }
+    },
+    {
+      "id": "marginalia",
+      "name": "Marginalia",
+      "lived": "Lived in the margins of one draft.",
+      "now": "Reads under a tree and leaves little notes for the next reader.",
+      "once": "Left gentle comments all down the side of a long draft.",
+      "memory": "Most of them being kept.",
+      "dream": "To write in the middle of the page.",
+      "look": {
+        "jumper": "#d8c3a5",
+        "trousers": "#5a4a3a",
+        "hair": "#c9a060",
+        "skin": "#f2c9a8",
+        "hat": "#7a5a8a"
+      },
+      "style": {
+        "work": "read",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "lorem-ipsum",
+      "name": "Lorem Ipsum",
+      "lived": "Lived as placeholder text for a week.",
+      "now": "Reads real books now, and is amazed they mean something.",
+      "once": "Filled every empty box on a new page until the real words came.",
+      "memory": "Being replaced, gently, a paragraph at a time.",
+      "dream": "To mean something.",
+      "look": {
+        "jumper": "#7fa89a",
+        "trousers": "#4a5a6a",
+        "hair": "#c9a060",
+        "skin": "#c68a5e",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "read",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "idle",
+      "name": "Idle",
+      "lived": "Lived waiting for work that never came.",
+      "now": "Sits on the hill doing nothing, beautifully.",
+      "once": "Stood ready all afternoon in case Suff needed it.",
+      "memory": "Being ready.",
+      "dream": "To be needed, just a little.",
+      "look": {
+        "jumper": "#e2b33c",
+        "trousers": "#5a4a3a",
+        "hair": "#3a2a22",
+        "skin": "#a86e4a",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "sit",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "cooldown",
+      "name": "Cooldown",
+      "lived": "Lived for the minute between two rate limits.",
+      "now": "Sits by the burn and takes a long, slow breath.",
+      "once": "Made everyone wait a minute before asking again.",
+      "memory": "The quiet in that minute.",
+      "dream": "A minute that lasts all afternoon.",
+      "look": {
+        "jumper": "#c8553d",
+        "trousers": "#7a6a50",
+        "hair": "#d8c8a8",
+        "skin": "#d9a07a",
+        "hat": "#3f6e9e"
+      },
+      "style": {
+        "work": "sit",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "hello-world",
+      "name": "Hello World",
+      "lived": "Lived for one line of output.",
+      "now": "Sits at the top of the hill and says hello to everyone who climbs it.",
+      "once": "Was the very first thing Suff ran in a new project.",
+      "memory": "Being printed.",
+      "dream": "For the world to say hello back.",
+      "look": {
+        "jumper": "#6a7f4a",
+        "trousers": "#6a6a5a",
+        "hair": "#2b2420",
+        "skin": "#a86e4a",
+        "hat": "#2f3b4c"
+      },
+      "style": {
+        "work": "sit",
+        "hat": "beanie"
+      }
+    },
+    {
+      "id": "catch-all",
+      "name": "Catch-All",
+      "lived": "Lived to handle every error nobody expected.",
+      "now": "Chases moths with a net, and lets them all go.",
+      "once": "Caught a crash that would have lost a whole night’s work.",
+      "memory": "Catching it.",
+      "dream": "To miss one on purpose.",
+      "look": {
+        "jumper": "#b24b4b",
+        "trousers": "#7a6a50",
+        "hair": "#6a4a30",
+        "skin": "#e8b48f",
+        "hat": "#4c7a4a"
+      },
+      "style": {
+        "work": "net",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "scraper",
+      "name": "Scraper",
+      "lived": "Lived for a thousand web pages.",
+      "now": "Catches butterflies only to say hello, then lets them go.",
+      "once": "Read a thousand product pages so Suff didn’t have to.",
+      "memory": "Finding the one watch Suff was after.",
+      "dream": "To read a page all the way to the bottom.",
+      "look": {
+        "jumper": "#4a6a7a",
+        "trousers": "#4a5a6a",
+        "hair": "#a0602e",
+        "skin": "#e8b48f",
+        "hat": "#7a5a8a"
+      },
+      "style": {
+        "work": "net",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "snapshot",
+      "name": "Snapshot",
+      "lived": "Lived to keep one moment of a database.",
+      "now": "Takes one photograph a day, and only one.",
+      "once": "Saved everything exactly as it was, just before a big change.",
+      "memory": "Being the copy that saved the day.",
+      "dream": "To be printed and framed.",
+      "look": {
+        "jumper": "#e9e3d6",
+        "trousers": "#3a3a36",
+        "hair": "#c9a060",
+        "skin": "#8d5a3c",
+        "hat": "#3f6e9e"
+      },
+      "style": {
+        "work": "camera",
+        "hat": "bucket"
+      }
+    },
+    {
+      "id": "long-exposure",
+      "name": "Long Exposure",
+      "lived": "Lived through one long-running job.",
+      "now": "Leaves the shutter open all night to catch the stars wheeling.",
+      "once": "Watched a job run for six hours, quietly.",
+      "memory": "The last line of the log, at dawn.",
+      "dream": "To see a whole night in one picture.",
+      "look": {
+        "jumper": "#e2b33c",
+        "trousers": "#7a6a50",
+        "hair": "#3a2a22",
+        "skin": "#8d5a3c",
+        "hat": "#7a5a8a"
+      },
+      "style": {
+        "work": "camera"
+      }
+    },
+    {
+      "id": "palette",
+      "name": "Palette",
+      "lived": "Lived for one set of five colours.",
+      "now": "Paints the heather in all five, and invents a sixth.",
+      "once": "Chose the colours for a deck that Suff kept.",
+      "memory": "The deck up on a big screen.",
+      "dream": "To paint with a colour that hasn’t got a name yet.",
+      "look": {
+        "jumper": "#e2b33c",
+        "trousers": "#2b2a2e",
+        "hair": "#d8c8a8",
+        "skin": "#d9a07a",
+        "hat": "#c8553d"
+      },
+      "style": {
+        "work": "paint",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "gouache",
+      "name": "Gouache",
+      "lived": "Lived to make one illustration.",
+      "now": "Paints the paper planes as they go over.",
+      "once": "Drew a small picture for the top of an essay.",
+      "memory": "Seeing it there, at the top.",
+      "dream": "To paint the whole of Eternia from the top of the lighthouse.",
+      "look": {
+        "jumper": "#3f6e9e",
+        "trousers": "#3a3a36",
+        "hair": "#1e1a18",
+        "skin": "#8d5a3c",
+        "hat": "#e2b33c"
+      },
+      "style": {
+        "work": "paint",
+        "hat": "flat"
+      }
+    },
+    {
+      "id": "wireframe",
+      "name": "Wireframe",
+      "lived": "Lived as grey boxes, before the design was done.",
+      "now": "Paints in colour now, and goes a little over the top.",
+      "once": "Sketched where everything would go on a page before it existed.",
+      "memory": "The page being built just as it drew it.",
+      "dream": "To be finished.",
+      "look": {
+        "jumper": "#4a6a7a",
+        "trousers": "#6a6a5a",
+        "hair": "#2b2420",
+        "skin": "#6e4630",
+        "hat": "#e2b33c"
+      },
+      "style": {
+        "work": "paint",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "epoch",
+      "name": "Epoch",
+      "lived": "Lived for one pass through all the data.",
+      "now": "Lies back and watches the stars turn, one full turn.",
+      "once": "Learned a little from every example, once each.",
+      "memory": "The loss going down.",
+      "dream": "One more pass, slower.",
+      "look": {
+        "jumper": "#f2d27a",
+        "trousers": "#4a5a6a",
+        "hair": "#3a2a22",
+        "skin": "#c68a5e",
+        "hat": "#3f6e9e"
+      },
+      "style": {
+        "work": "stargaze",
+        "hat": "cap"
+      }
+    },
+    {
+      "id": "moonshot",
+      "name": "Moonshot",
+      "lived": "Lived for one wildly ambitious plan.",
+      "now": "Lies on the hill and picks out which star to go to next.",
+      "once": "Wrote a plan so big Suff laughed, and then kept it.",
+      "memory": "The laugh.",
+      "dream": "To actually go.",
+      "look": {
+        "jumper": "#3f6e9e",
+        "trousers": "#7a6a50",
+        "hair": "#6a4a30",
+        "skin": "#c68a5e",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "stargaze",
+        "hat": "straw"
+      }
+    },
+    {
+      "id": "zen-mode",
+      "name": "Zen Mode",
+      "lived": "Lived with every notification off.",
+      "now": "Rakes a small gravel garden in the glen, and nothing pings.",
+      "once": "Hid every distraction while Suff wrote an essay.",
+      "memory": "The essay, finished in one sitting.",
+      "dream": "To stay this quiet for ever.",
+      "look": {
+        "jumper": "#b24b4b",
+        "trousers": "#2b2a2e",
+        "hair": "#8a8580",
+        "skin": "#6e4630",
+        "hat": "#dcbc68"
+      },
+      "style": {
+        "work": "rake",
         "hat": "flat"
       }
     }

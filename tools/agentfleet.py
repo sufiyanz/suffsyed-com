@@ -28,7 +28,11 @@ OPT_IN = ("<style>@view-transition { navigation: auto; }"
           " @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }</style>")
 # The gentle notes on an agent's card: what it does now, what it once did for Suff, a memory it keeps, and what it dreams of.
 NOTES = ("now", "once", "memory", "dream")
-PASTIMES = ("kite", "bubbles", "fish", "sit", "stargaze", "read", "net", "camera", "paint")
+PASTIMES = ("kite", "bubbles", "fish", "sit", "stargaze", "read", "net", "camera", "paint",
+            "music", "falcon", "rake", "cairn", "tea", "knit", "dance", "birds", "juggle", "skim")
+# Where a wanderer haunts, if not the glen; and what a musician plays, if not the lute.
+HAUNTS = ("sands",)
+INSTRUMENTS = ("oud", "shamisen", "flute")
 # Line glyphs for the window's own controls, drawn in the ink's stroke (see .fleet-tool svg).
 ICON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">{}</svg>'
 FULL_ICON = ICON.format('<path class="fleet-tool__enter" d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4"/>'
@@ -70,6 +74,10 @@ def load_fleet(root):
             raise ValueError(f'agent(fleet) wanderer {w["id"]} needs: {", ".join(missing)}')
         if (w.get("style") or {}).get("work") not in PASTIMES:
             raise ValueError(f'agent(fleet) wanderer {w["id"]} needs a pastime, one of {", ".join(PASTIMES)}')
+        if "haunt" in w and w["haunt"] not in HAUNTS:
+            raise ValueError(f'agent(fleet) wanderer {w["id"]} haunts {w["haunt"]!r}, not one of {", ".join(HAUNTS)}')
+        if "instr" in (w.get("style") or {}) and w["style"]["instr"] not in INSTRUMENTS:
+            raise ValueError(f'agent(fleet) wanderer {w["id"]} plays an instrument that isn\'t one of {", ".join(INSTRUMENTS)}')
     arrival = data.get("arrival") or {}
     if not (arrival.get("title") and arrival.get("line")):
         raise ValueError("agent(fleet) needs an arrival title and line for the visitor's first moment in the glen")

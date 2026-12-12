@@ -767,7 +767,7 @@ export function chunkContent(chunk) {
   // The agents who keep no house are out at their pastimes: now and then one sits on a bank with a rod over the water,
   // more often they're out on the open grass. (Who it is, Life decides.)
   const rf = rng(hash3(cx + OFF, cz + OFF, 908));
-  if (rf() < 0.45) {
+  if (rf() < 0.6) {
     const bank = rf() < 0.35, TREES = new Set(["tree", "birch", "blossom", "pine", "maple", "bamboo"]);
     // Out under the open sky, with no canopy between them and the view, which looks on from the south.
     const sky = (x, z) => !out.some(o => TREES.has(o.k) && (Math.hypot(o.x - x, o.z - z) < 4.5 || (o.z > z && o.z - z < 9 && Math.abs(o.x - x) < 4)));
