@@ -17,6 +17,8 @@ const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 // How much of a sound reaches someone d metres off: all of it close by, falling away past ref.
 const near = (d, ref) => 1 / (1 + (Math.max(d, 0) / ref) ** 2);
 const rand = (a, b) => a + Math.random() * (b - a);
+// The pond chime opens on D or G and rises through A to D: notes the score's day and night scales share.
+const WATER_NOTES = [587, 784];
 const pick = a => a[(Math.random() * a.length) | 0];
 // What each house sounds like indoors: voices, cups, a clock, a typewriter, pages, the forge, a bell on the door.
 const ROOMS = {
@@ -402,6 +404,9 @@ export class Sound {
       this.hiss(d, t, { kind: "pink", dur: 0.05, g: 0.06 * k, filters: [["bandpass", 700, 0.8]] });
     } else if (kind === "gravel") {
       for (const [at, l] of [[0, 1], [0.022, 0.5], [0.05, 0.35]]) this.hiss(d, t + at, { dur: 0.09, a: 0.004, g: 0.07 * k * l, filters: [["bandpass", rand(2200, 3000), 0.7]] });
+    } else if (kind === "wade") {
+      this.hiss(d, t, { kind: "pink", dur: 0.32, a: 0.03, g: 0.13 * k, filters: [["bandpass", rand(420, 560), 0.9, 900]] });
+      this.tone(d, t + 0.05, { f: rand(700, 900), glide: [[0.06, 1400]], dur: 0.07, g: 0.025 * k });
     } else if (kind === "hoof") {
       this.tone(d, t, { f: 330, glide: [[0.05, 210]], dur: 0.06, g: 0.16 * k });
       this.hiss(d, t, { dur: 0.03, g: 0.08 * k, filters: [["bandpass", 1600, 1.2]] });
@@ -431,11 +436,15 @@ export class Sound {
         const first = Number.isNaN(this.stepAt);
         this.stepAt = k;
         if (!first && P.amp > 0.2) {
-          const kind = P.mode === "pony" ? "hoof" : this.surface, l = 0.55 + 0.6 * P.run;
+          const kind = P.mode === "pony" ? "hoof" : P.wet > 0.2 ? "wade" : this.surface, l = 0.55 + 0.6 * P.run;
           this.foot(this.here(P.mode === "pony" && this.surface === "grass" ? 0.6 : 1, k % 2 ? 0.08 : -0.08, 0.06, 1), t, kind, l);
         }
       }
     } else this.stepAt = NaN;
+    // Stepping into a pond, it rings softly as its colour starts to spread.
+    const wet = P.wet > 0.2;
+    if (wet && !this.wading) this.chime(this.here(0.7, 0, 0.45, 5), t, [pick(WATER_NOTES), 880, 1175], 0.07);
+    this.wading = wet;
     if (P.mode === "boat") {
       const k = Math.floor(P.row / TAU);
       if (k !== this.strokeAt) {

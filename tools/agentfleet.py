@@ -28,6 +28,7 @@ OPT_IN = ("<style>@view-transition { navigation: auto; }"
           " @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }</style>")
 # The gentle notes on an agent's card: what it does now, what it once did for Suff, a memory it keeps, and what it dreams of.
 NOTES = ("now", "once", "memory", "dream")
+PASTIMES = ("kite", "bubbles", "fish", "sit", "stargaze", "read", "net", "camera", "paint")
 # Line glyphs for the window's own controls, drawn in the ink's stroke (see .fleet-tool svg).
 ICON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">{}</svg>'
 FULL_ICON = ICON.format('<path class="fleet-tool__enter" d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4"/>'
@@ -58,6 +59,17 @@ def load_fleet(root):
         missing = [note for note in NOTES if not str(agent.get(note) or "").strip()]
         if missing:
             raise ValueError(f'agent(fleet) {agent["id"]} needs its notes: {", ".join(missing)}')
+    # The sub-agents who wander the glen belong to no house: each says how long it lived, and has a pastime.
+    wanderers = data.get("wanderers") or []
+    ids = [agent["id"] for agent in agents] + [w["id"] for w in wanderers]
+    if len(ids) != len(set(ids)):
+        raise ValueError("agent(fleet) wanderer ids must be unique, and differ from every house agent's")
+    for w in wanderers:
+        missing = [note for note in NOTES + ("name", "lived") if not str(w.get(note) or "").strip()]
+        if missing:
+            raise ValueError(f'agent(fleet) wanderer {w["id"]} needs: {", ".join(missing)}')
+        if (w.get("style") or {}).get("work") not in PASTIMES:
+            raise ValueError(f'agent(fleet) wanderer {w["id"]} needs a pastime, one of {", ".join(PASTIMES)}')
     arrival = data.get("arrival") or {}
     if not (arrival.get("title") and arrival.get("line")):
         raise ValueError("agent(fleet) needs an arrival title and line for the visitor's first moment in the glen")
@@ -321,7 +333,7 @@ def island(data):
     """Everything the world needs to set the agents about their work, as JSON for world.js to read."""
     keep = ("id", "name", "short", "count", "place", "paper", "link")
     houses = [{**{k: house[k] for k in keep if k in house}, "agents": house["agents"]} for house in data["houses"]]
-    blocks = [("houses", houses)] + [(name, data[name]) for name in ("errands", "works") if data.get(name)]
+    blocks = [("houses", houses)] + [(name, data[name]) for name in ("errands", "works", "wanderers") if data.get(name)]
     return "".join(f'<script type="application/json" data-fleet-{name}>'
                    + json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
                    for name, value in blocks)

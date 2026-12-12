@@ -220,7 +220,18 @@ environment, so it never weighs on the home page or the reader.
   so people arriving at different times meet different parts of the same world.
 - **Life** (`life.js`, `models.js`, `render.js`): agents at their stations, sheep,
   cows, ponies and collies, bikes and boats to borrow and chimney smoke, built
-  from eight instanced shapes and painted by a small WebGL2 renderer.
+  from eight instanced shapes and painted by a small WebGL2 renderer. Beyond the
+  houses, the `wanderers` in `content/agentfleet.json` (checked by
+  `tools/agentfleet.py`) are houseless agents out at their pastimes: kites,
+  bubbles, butterfly nets, sketching, reading, stargazing after dark. Each has a
+  card of its own. Foxes, hares, deer and herons keep to the
+  quiet ground; kettle cars and moss buses potter along the lanes. Overhead
+  (`air.js`) go butterflies, paper darts trailing a dashed pencil line, and
+  sky skiffs riding cloud cushions under an ensō sail, crewed by wanderers, with
+  chochin lit at night. The visitor can wade into the shallows of a pond or burn
+  (`footing("wade")` in `world.js`); the water answers with colour that blooms
+  out from their feet in slow rings and lingers after they step out (`uWade` in
+  the terrain shader), with a soft chime and splashing steps in `sound.js`.
 - **The land breathes** (`render.js`, `models.js` flora, `air.js`). Wind is one
   world-space wave (`uWind`, `uOrigin` in `PART_IN`) that every swaying part
   reads, so gusts roll across meadows instead of each tuft ticking alone; the

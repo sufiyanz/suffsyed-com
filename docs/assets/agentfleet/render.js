@@ -311,6 +311,7 @@ void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
 }
 uniform vec4 uArea[10];  // each yard: centre x, z, which yard, the house's facing
 uniform vec2 uWind; uniform float uSway;
+uniform vec4 uWade;  // where the visitor waded in, how strongly the pond still answers, how far the colour has spread
 uniform vec4 uStudy[2];  // Suff's study, whose worn patch is plain grass whatever house is nearest; its path
 float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 float dot2(vec2 p, vec2 c, float r, float px) { return 1. - smoothstep(r - px, r + px, distance(p, c)); }
@@ -784,6 +785,19 @@ void main() {
       float haar = smoothstep(.3, 1.05, vnoise(w * vec2(.08, .13) + uTime * vec2(.05, .02), 190u) + .3 * vnoise(w * .4 - uTime * .04, 191u) - .1);
       lc = mix(lc, vec3(.84, .87, .88), haar * .38 * (1. - .6 * uNight));
       wc = mix(wc, lc, lh2);
+    }
+    // A pond answers whoever wades in: colour blooms out from their feet in slow rings, and lingers after they go.
+    if (uWade.z > 0.) {
+      float d = length(w - uWade.xy), ragged = (vnoise(w * .45 + uTime * .05, 193u) - .5) * 2.2;
+      float bloom = uWade.z * (1. - smoothstep(uWade.w * .45, uWade.w, d + ragged));
+      if (bloom > 0.) {
+        float hue = fract(dot(uWade.xy, vec2(.013, .007)) + uTime * .025 - d * .055 + vnoise(w * .2 - uTime * .03, 194u) * .3);
+        vec3 tint = .58 + .38 * cos(6.2832 * (hue + vec3(0., .33, .67)));
+        float ring = smoothstep(.8, 1., sin(d * 2.2 - uTime * 2.)) * (1. - smoothstep(1.5, uWade.w, d)) * uSway;
+        wc = mix(wc, tint, bloom * .74 * (1. - .35 * uNight));
+        wc = mix(wc, vec3(.97, .97, .95), ring * bloom * .45);
+        wc += tint * bloom * uNight * .2;
+      }
     }
     g = mix(g, wc, wet); N = normalize(mix(N, vec3(0, 1, 0), wet));
   }
@@ -1382,7 +1396,7 @@ export class Renderer {
     this.indoors = false;
     this.glows = { data: new Float32Array(0), count: 0 };
     this.blobs = { count: 0 };
-    this.lights = new Float32Array(32); this.cut = new Float32Array(8);
+    this.lights = new Float32Array(32); this.cut = new Float32Array(8); this.wade = new Float32Array(4);
     this.clouds = null; this.puffs = new Float32Array(48); this.cloudA = {}; this.cloudB = {};
     this.origin = [0, 0];
     this.size = { W: 1, H: 1, dpr: 1 };
@@ -1886,7 +1900,7 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     const tp = this.prog.terrain;
     gl.useProgram(tp.p);
-    this.uni(tp, { ...common, ...light, ...motion, uOrigin: this.origin, uArea: AREAS, uStudy: STUDY_AT });
+    this.uni(tp, { ...common, ...light, ...motion, uOrigin: this.origin, uArea: AREAS, uStudy: STUDY_AT, uWade: this.wade });
     if (!this.indoors) for (const c of this.chunks.values()) {
       gl.uniform2f(tp.u.uChunk, c.ox - this.origin[0], c.oz - this.origin[1]);
       gl.bindVertexArray(c.vao);

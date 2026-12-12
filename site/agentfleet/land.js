@@ -764,6 +764,41 @@ export function chunkContent(chunk) {
       break;
     }
   }
+  // The agents who keep no house are out at their pastimes: now and then one sits on a bank with a rod over the water,
+  // more often they're out on the open grass. (Who it is, Life decides.)
+  const rf = rng(hash3(cx + OFF, cz + OFF, 908));
+  if (rf() < 0.45) {
+    const bank = rf() < 0.35, TREES = new Set(["tree", "birch", "blossom", "pine", "maple", "bamboo"]);
+    // Out under the open sky, with no canopy between them and the view, which looks on from the south.
+    const sky = (x, z) => !out.some(o => TREES.has(o.k) && (Math.hypot(o.x - x, o.z - z) < 4.5 || (o.z > z && o.z - z < 9 && Math.abs(o.x - x) < 4)));
+    for (let k = 0; k < 16; k++) {
+      const x = ox + 3 + rf() * 26, z = oz + 3 + rf() * 26, g = at(x, z);
+      if (!g || g.yard > 0.01 || g.sea < 34 || studyDist(x, z) < 11 || walkDist(x, z) < 2.2) continue;
+      if (bank ? g.W > 0.5 && g.W < 2.2 && g.lane > LANE_HALF + 1.5 && pondDist(x, z) > 2 : ok(x, z, 3, 2.5) && g.high < 0.75 && sky(x, z)) {
+        out.push({ k: "wanderer", x, z, yaw: rf() * 6.28, v: rf(), bank });
+        break;
+      }
+    }
+  }
+  // Wild things: hares on the fields, a fox about its business, red deer up on the hill, a heron in the shallows.
+  const wild = (seed, chance, kind, n, test, spread = 4) => {
+    const rw = rng(hash3(cx + OFF, cz + OFF, seed));
+    if (rw() > chance) return;
+    for (let t = 0; t < 8; t++) {
+      const x0 = ox + 4 + rw() * 24, z0 = oz + 4 + rw() * 24, g = at(x0, z0);
+      if (!g || !test(g, x0, z0)) continue;
+      for (let k = 0; k < n; k++) {
+        const a = rw() * 6.28, d = k ? 1 + rw() * spread : 0, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, gk = at(x, z);
+        if (inside(x, z) && gk && test(gk, x, z)) out.push({ k: kind, x, z, yaw: rw() * 6.28, home: [x0, z0], v: rw(), wild: true });
+      }
+      return;
+    }
+  };
+  const open = (g, x, z) => ok(x, z, 3, 3) && g.sea > 30;
+  wild(909, 0.32, "hare", 1 + Math.floor(hash3(cx + OFF, cz + OFF, 912) % 2), (g, x, z) => open(g, x, z) && g.high < 0.6);
+  wild(910, 0.08, "fox", 1, open);
+  wild(911, 0.3, "deer", 2 + (hash3(cx + OFF, cz + OFF, 913) % 3), (g, x, z) => open(g, x, z) && g.high > 0.2 && g.high < 0.75, 6);
+  wild(917, 0.3, "heron", 1, (g, x, z) => g.W < -0.25 && g.W > -1.3 && g.sea > 34 && g.lane > LANE_HALF + 1 && pondDist(x, z) > 2);
   bridgesFor(out, ox, oz);
   for (const st of STATIONS) if (inside(st.x, st.z)) out.push({ k: "station", id: st.id, x: st.x, z: st.z, yaw: st.yaw, st });
   if (inside(STUDY.x, STUDY.z)) out.push({ k: "study", x: STUDY.x, z: STUDY.z, yaw: STUDY.yaw, st: STUDY });

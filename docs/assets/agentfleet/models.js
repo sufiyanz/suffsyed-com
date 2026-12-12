@@ -2456,7 +2456,7 @@ function salonChair(p, x, z, yaw) {
   p.block(0, 0, 0.24, 0.24);
 }
 // A red deer standing still: a stag with his antlers up, or a hind grazing.
-function deer(p, x, z, yaw, stag) {
+function standingDeer(p, x, z, yaw, stag) {
   const s = stag ? 1 : 0.88, coat = C(stag ? "#80513a" : "#8f6446"), dark = shade(coat, 0.7);
   p.frame(x, ground(x, z), z, yaw, s, x);
   for (const [lx, lz] of [[-0.13, 0.42], [0.13, 0.46], [-0.13, -0.42], [0.13, -0.46]]) {
@@ -3733,8 +3733,8 @@ const BUILD = {
     p.add(BOX, 0, 1.0, 0.04, 0.02, 0.16, 0.18, K.brass, MATTE, 0, 0, 0, 0, 0.6);
     p.solid(0, 0, 0.25);
     bench(p, ...L.at(9.6, 2.4), f + 1.79);
-    deer(p, ...L.at(6.4, 7.6), f + 2.4, true);
-    deer(p, ...L.at(8.1, 8.3), f + 1.2, false);
+    standingDeer(p, ...L.at(6.4, 7.6), f + 2.4, true);
+    standingDeer(p, ...L.at(8.1, 8.3), f + 1.2, false);
     const tr = (lx, lz, s, v) => { const [x, z] = L.at(lx, lz); tree(p, { x, z, s, yaw: v * 7, v }); };
     tr(-8.6, -8.4, 1.35, 0.55); tr(9.0, -10.0, 1.2, 0.81);
     return h;
@@ -5494,6 +5494,7 @@ export const PLAYER = {
 
 const FOOT = [0, 0, 0, 0, 0, 0], HAND = [0, 0, 0, 0, 0, 0], KNEE = [0, 0.1, 1];
 const SPEAK = [[0.36, 1.05, 0.3], [0.3, 1.3, 0.38], [0.42, 1.2, 0.2]];
+const ROD = C("#c9b37a"), KITES = ["#c8382e", "#f2cc3a", "#3f6e9e", "#7fa89a", "#d97aa0"].map(C), BUBBLES = ["#bfe3f5", "#f2c9e4", "#d3efc0", "#f6e3a8"].map(C);
 const set6 = (a, x0, y0, z0, x1, y1, z1) => { a[0] = x0; a[1] = y0; a[2] = z0; a[3] = x1; a[4] = y1; a[5] = z1; };
 // A person's stride, walking then running: the share of it each foot spends planted, and how far a foot reaches
 // either side of the hip. The legs are short, so a stride is about a metre walking and two running.
@@ -5618,6 +5619,39 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     const ce = Math.cos(0.35), dx = Math.sin(pz) * ce, dy = Math.sin(0.35), dz = Math.cos(pz) * ce;
     set6(HAND, 0.12 + 0.32 * dx, 0.95 + 0.32 * dy, 0.15 + 0.32 * dz, 0.12 + 0.05 * dx, 0.95 + 0.05 * dy, 0.15 + 0.05 * dz);
     prop = "net";
+  } else if (pose === "sit" || pose === "fish" || pose === "sitread") {
+    // Sat on the grass with the knees up: looking about, a rod over the water, or a book on the knees.
+    const k = t * 0.19 + ph;
+    hy = 0.17; hz = -0.04; lean = pose === "sitread" ? 0.3 : 0.12;
+    nod = pose === "sitread" ? 0.45 : pose === "fish" ? 0.15 : 0.06 * Math.sin(k * 1.7);
+    turn = pose === "sit" ? 0.55 * Math.sin(k) : 0.08 * Math.sin(k);
+    KNEE[0] = 0.15; KNEE[1] = 1; KNEE[2] = 0.25;
+    set6(FOOT, 0.14, 0.1, 0.46, -0.14, 0.1, 0.46);
+    if (pose === "fish") { set6(HAND, 0.07, 0.6, 0.42, -0.05, 0.5, 0.26); prop = "rod"; }
+    else if (pose === "sitread") { set6(HAND, 0.15, 0.53, 0.36, -0.15, 0.53, 0.36); prop = "lapbook"; }
+    else set6(HAND, 0.16, 0.43, 0.24, -0.16, 0.43, 0.24);
+  } else if (pose === "stargaze") {
+    // Flat on the back with the knees up, hands folded, face to the sky.
+    hy = 0.13; hz = 0.2; lean = -1.38; nod = 0.1; turn = 0.3 * Math.sin(t * 0.13 + ph);
+    KNEE[0] = 0.1; KNEE[1] = 1; KNEE[2] = 0.2;
+    set6(FOOT, 0.16, 0.1, 0.62, -0.12, 0.1, 0.56);
+    set6(HAND, 0.1, 0.43, -0.1, -0.1, 0.43, -0.08);
+  } else if (pose === "kite") {
+    const k = t * 0.6 + ph;
+    lean = -0.06; nod = -0.55; turn = 0.12 * Math.sin(k * 0.7);
+    set6(FOOT, 0.14, 0.12, 0.1, -0.13, 0.12, -0.12);
+    set6(HAND, 0.12 + 0.04 * Math.sin(k), 1.28 + 0.05 * Math.sin(k * 1.3), 0.36, -0.08, 1.2, 0.3);
+    prop = "kite";
+  } else if (pose === "bubbles") {
+    const k = (t * 0.3 + ph) % 1, blow = k < 0.35 ? Math.sin((k / 0.35) * PI) : 0;
+    lean = 0.02; nod = -0.1; turn = 0.15 * Math.sin(t * 0.4 + ph);
+    set6(HAND, 0.1, 1.38 + 0.04 * blow, 0.36 - 0.03 * blow, -0.2, 1.0, 0.3);
+    prop = "bubbles";
+  }
+  // A hand raised to say hello, over whatever the pose was doing (not flat on one's back).
+  if (o.wave > 0 && pose !== "stargaze") {
+    const w = o.wave, s = Math.sin(t * 8);
+    HAND[0] += (0.42 + 0.1 * s - HAND[0]) * w; HAND[1] += (hy + 0.95 + 0.03 * s - HAND[1]) * w; HAND[2] += (0.12 - HAND[2]) * w;
   }
   // A parcel in both hands at the chest; `carry` from 0 to 1 holds it out to hand over, and `hold` eases the arms
   // between that and whatever the pose had them doing. Without `parcel` the hands are empty.
@@ -5752,6 +5786,54 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     p.add(TORUS, hx, hy2, hz2, 0.42, 0.42, 0.3, K.oak, MATTE, 0, 0, HALF + pz);
     p.add(CONE, hx, hy2, hz2, 0.4, 0.12 + 0.3 * Math.abs(q), 0.4, K.cloth, MATTE, 0, 0, pz + (q > 0 ? PI : 0), 0, -HALF);
     for (let k = 0; k < 3; k++) p.add(BALL, hx + 0.32 * Math.sin(t * 2.3 + k * 2.1), hy2 + 0.15 * Math.sin(t * 3.1 + k * 4), hz2 + 0.3 * Math.cos(t * 1.9 + k * 1.3), 0.02, 0.02, 0.02, K.bug, GLOW, 0, 1);
+  } else if (prop === "rod") {
+    // A bamboo rod out over the water; `o.dip` is the water's height below the angler. Now and then the float bobs under.
+    const bx = HAND[3] - 0.03, by = HAND[4] - 0.08, bz = HAND[5] - 0.12, tx = 0.28, ty = 1.85, tz = 2.7;
+    p.seg(bx, by, bz, (bx + tx) / 2, (by + ty) / 2, (bz + tz) / 2, 0.032, ROD);
+    p.seg((bx + tx) / 2, (by + ty) / 2, (bz + tz) / 2, tx, ty, tz, 0.016, ROD);
+    const u = (t * 0.11 + ph) % 1, dunk = u > 0.93 ? Math.sin(((u - 0.93) / 0.07) * PI) * 0.07 : 0;
+    const fx = tx + 0.08 * Math.sin(t * 0.37 + ph), fy = (o.dip ?? -0.3) + 0.015 * Math.sin(t * 2.3 + ph) - dunk, fz = tz + 0.35;
+    p.seg(tx, ty, tz, fx, fy + 0.04, fz, 0.008, K.cream);
+    p.add(BALL, fx, fy + 0.03, fz, 0.035, 0.03, 0.035, K.red);
+    p.add(BALL, fx, fy + 0.065, fz, 0.025, 0.02, 0.025, K.white);
+  } else if (prop === "lapbook") {
+    p.push(0, 0.57, 0.38, 0, -0.85);
+    p.add(BOX, 0, 0, 0, 0.36, 0.03, 0.26, L.book ?? K.red);
+    p.add(BOX, 0, 0.022, 0, 0.33, 0.02, 0.23, K.paper);
+    p.pop();
+  } else if (prop === "kite") {
+    // A paper diamond on a sagging line, well up and off downwind, its tail of bows snaking under it.
+    const k = t * 0.6 + ph, kx = 1 * Math.sin(k * 0.5), ky = 4.3 + 0.5 * Math.sin(k * 0.8), kz = 4.4 + 0.4 * Math.cos(k * 0.6);
+    const hx = HAND[0], hy2 = HAND[1], hz2 = HAND[2] + 0.04, col = pick(KITES, (ph * 0.37) % 1);
+    let lx = hx, ly = hy2, lz = hz2;
+    for (let i = 1; i <= 6; i++) {
+      const u = i / 6, nx = hx + (kx - hx) * u, ny = hy2 + (ky - hy2) * u - 0.9 * u * (1 - u), nz = hz2 + (kz - hz2) * u;
+      p.seg(lx, ly, lz, nx, ny, nz, 0.008, K.cream);
+      lx = nx; ly = ny; lz = nz;
+    }
+    // Laid well back on the wind, so it shows its face to a view from above as well as to the one holding it.
+    p.push(kx, ky, kz, 0.3 * Math.sin(k * 0.5), -1.05, 0.25 * Math.sin(k * 0.9));
+    p.add(BOX, 0, 0, 0, 0.85, 0.85, 0.015, col, MATTE, 0, 0, 0, 0, PI / 4);
+    p.add(BOX, 0, 0, 0.012, 0.4, 0.4, 0.012, K.paper, MATTE, 0, 0, 0, 0, PI / 4);
+    p.add(BOX, 0, 0, -0.012, 0.03, 1.2, 0.02, K.oak);
+    p.add(BOX, 0, 0.14, -0.012, 1.1, 0.03, 0.02, K.oak);
+    for (let i = 1; i <= 6; i++) {
+      const sx = Math.sin(k * 2.2 - i * 0.9) * 0.12 * i;
+      p.add(BOX, sx, -0.6 - i * 0.28, -0.05 * i, 0.16, 0.06, 0.02, i % 2 ? K.paper : col, MATTE, 0, 0, 0, 0, sx);
+    }
+    p.pop();
+  } else if (prop === "bubbles") {
+    // A wire wand at the lips and a little pot of soap; the bubbles drift up and away on the wind and burst.
+    const wx = HAND[0] - 0.02, wy = HAND[1] + 0.18, wz = HAND[2] + 0.13;
+    p.seg(HAND[0], HAND[1], HAND[2], wx, wy - 0.06, wz, 0.012, K.brass);
+    p.add(TORUS, wx, wy, wz, 0.14, 0.14, 0.14, K.brass);
+    p.add(CYL, HAND[3], HAND[4] - 0.02, HAND[5] + 0.03, 0.1, 0.12, 0.1, K.verdigris);
+    for (let k = 0; k < 8; k++) {
+      const u = (t * 0.16 + k / 8 + ph) % 1;
+      if (u > 0.93) continue;
+      const s = (0.05 + 0.12 * Math.min(1, u * 4)) * (0.7 + 0.15 * ((k * 5) % 3));
+      p.add(BALL, wx + 1.3 * u + 0.25 * Math.sin(t * 1.1 + k), wy + 2.6 * u + 0.12 * Math.sin(t * 1.7 + k * 3), wz + 1.4 * u, s, s, s, BUBBLES[k % 4], PUFF);
+    }
   }
   if (o.hand) p.world(HAND[0], HAND[1], HAND[2], o.hand);
   return p;
@@ -6022,6 +6104,202 @@ export function collie(p, x, y, z, yaw, o = {}) {
   p.pop();
   return p;
 }
+// A red fox: low, quick and brush-tailed; `graze` is its nose down after a scent.
+const FOX = C("#cf6f34"), FOXLEG = C("#3a2a24");
+export function fox(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0, run = o.run ?? 0, gait = o.gait ?? 0, s = 0.72;
+  const bob = w * (0.012 + 0.04 * run) * Math.cos(2 * gait), sw = Math.sin(t * 1.1 + v * 7) * (0.18 - 0.12 * run);
+  p.frame(x, y, z, yaw, s, v * 9);
+  lean4(o);
+  legs4(p, 0.09, 0.1, 0.3, -0.3, 0.42 + bob, gait, ((o.stride ?? 0.62) / s) * w, run, (0.08 + 0.06 * run) * w, 0.07, FOXLEG, null);
+  tilt(p, 0.42).push(0, bob, 0);
+  p.add(BALL, 0, 0.55, 0, 0.17, 0.17, 0.42, FOX);
+  p.add(BALL, 0, 0.49, 0.2, 0.12, 0.12, 0.17, K.wool);
+  p.seg(0, 0.58, -0.36, sw, 0.5 + 0.08 * run, -0.78, 0.24, FOX, WOOL);
+  p.add(BALL, sw * 1.15, 0.48 + 0.1 * run, -0.92, 0.1, 0.1, 0.13, K.wool, WOOL);
+  const hy = 0.78 - 0.5 * g, hz = 0.46 + 0.12 * g, look = (1 - g) * 0.45 * Math.sin(t * 0.43 + v * 11);
+  p.seg(0, 0.6, 0.3, 0, hy - 0.04, hz - 0.08, 0.2, FOX);
+  p.push(0, hy, hz, look, 0.1 + 0.9 * g);
+  p.add(BALL, 0, 0, 0, 0.15, 0.13, 0.15, FOX);
+  p.add(BALL, 0, -0.05, 0.05, 0.13, 0.07, 0.12, K.wool);
+  p.add(CONE, 0, -0.02, 0.1, 0.13, 0.22, 0.1, FOX, MATTE, 0, 0, 0, HALF);
+  p.add(BALL, 0, -0.01, 0.32, 0.025, 0.025, 0.025, K.ink);
+  for (const sx of [-1, 1]) {
+    p.add(CONE, sx * 0.08, 0.09, -0.02, 0.11, 0.17, 0.06, FOX, MATTE, 0, 0, 0, -0.15, -sx * 0.28);
+    p.add(BALL, sx * 0.1, 0.24, -0.04, 0.02, 0.03, 0.015, K.ink);
+    p.add(BALL, sx * 0.07, 0.04, 0.12, 0.022, 0.018, 0.015, K.ink);
+  }
+  p.pop().pop().pop().pop();
+  return p;
+}
+// A brown hare: it lollops in hops, sits up tall with its long ears, and nibbles.
+export function hare(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0, run = o.run ?? 0, gait = o.gait ?? 0;
+  const coat = v < 0.7 ? C("#a07a52") : C("#8a6c4e"), s = 0.62, u = (((gait / TAU) % 1) + 1) % 1;
+  const air = w > 0.05 ? Math.sin(PI * u) : 0, hop = w * air * (0.16 + 0.12 * run), reach = w * air;
+  p.frame(x, y + hop, z, yaw, s, v * 9);
+  lean4(o);
+  tilt(p, 0.3).push(0, 0, 0, 0, -0.15 * reach);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.12, 0.2, -0.16, 0.1, 0.16, 0.2, coat);
+    p.add(BALL, sx * 0.1, 0.03, -0.06 - 0.25 * reach, 0.05, 0.03, 0.16, coat);
+    p.seg(sx * 0.07, 0.3, 0.2, sx * 0.07, 0.02 + 0.06 * reach, 0.26 + 0.2 * reach, 0.05, coat);
+  }
+  p.add(BALL, 0, 0.3, 0, 0.17, 0.2, 0.3, coat, MATTE, 0, 0, 0, -0.3);
+  p.add(BALL, 0, 0.24, 0.06, 0.13, 0.14, 0.22, C("#e9dcc4"));
+  p.add(BALL, 0, 0.34, -0.3, 0.06, 0.06, 0.06, K.wool);
+  const hy = 0.55 - 0.25 * g, hz = 0.3 + 0.06 * g, look = (1 - g) * 0.4 * Math.sin(t * 0.5 + v * 9);
+  p.push(0, hy, hz, look, 0.25 + 0.7 * g + Math.sin(t * 7 + v * 5) * 0.04 * g);
+  p.add(BALL, 0, 0, 0, 0.1, 0.1, 0.14, coat);
+  p.add(BALL, 0, -0.03, 0.12, 0.025, 0.02, 0.02, C("#5a3d2b"));
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.07, 0.02, 0.04, 0.025, 0.03, 0.025, K.ink);
+    p.add(BALL, sx * 0.045, 0.22, -0.06, 0.035, 0.19, 0.055, coat, MATTE, 0, 0, 0, -0.35 - 0.4 * reach, -sx * 0.14);
+    p.add(BALL, sx * 0.06, 0.38, -0.13 - 0.06 * reach, 0.03, 0.05, 0.04, K.ink, MATTE, 0, 0, 0, -0.35 - 0.4 * reach, -sx * 0.14);
+  }
+  p.pop().pop().pop().pop();
+  return p;
+}
+// A red deer of the hill: hinds, and now and then a stag with a crown of antlers and a dark ruff.
+const DEER = C("#9a6440"), RUMP = C("#e8d6b4");
+export function deer(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0, run = o.run ?? 0, gait = o.gait ?? 0, stag = v < 0.3, s = stag ? 1 : 0.88;
+  const dark = shade(DEER, 0.7), bob = w * (0.015 + 0.05 * run) * Math.cos(2 * gait);
+  p.frame(x, y, z, yaw, s, v * 9);
+  lean4(o);
+  legs4(p, 0.14, 0.14, 0.42, -0.42, 0.95 + bob, gait, ((o.stride ?? 1.2) / s) * w, run, (0.12 + 0.08 * run) * w, 0.075, dark, K.hoof);
+  tilt(p, 0.95).push(0, bob, 0);
+  p.add(BALL, 0, 1.12, 0, 0.3, 0.3, 0.66, DEER);
+  p.add(BALL, 0, 1.0, 0.05, 0.24, 0.2, 0.5, shade(DEER, 1.12));
+  p.add(BALL, 0, 1.16, -0.56, 0.2, 0.22, 0.14, RUMP);
+  p.add(BALL, 0, 1.24, -0.66, 0.05, 0.1, 0.05, dark);
+  const hy = 1.85 - 1.25 * g, hz = 0.78 + 0.22 * g, look = (1 - g) * 0.35 * Math.sin(t * 0.31 + v * 13);
+  p.seg(0, 1.22, 0.48, 0, hy - 0.08, hz - 0.1, 0.24, DEER);
+  if (stag) p.add(BALL, 0, 1.38 - 0.3 * g, 0.62 + 0.1 * g, 0.17, 0.24, 0.17, dark, WOOL);
+  p.push(0, hy, hz, look, 0.95 + 0.55 * g + Math.sin(t * 2.4 + v * 5) * 0.05 * g);
+  p.add(BALL, 0, 0, 0.04, 0.12, 0.14, 0.26, DEER);
+  p.add(BALL, 0, -0.03, 0.27, 0.08, 0.08, 0.07, dark);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.13, 0.12, -0.12, 0.04, 0.11, 0.06, DEER, MATTE, 0, 0, 0, -1.2, -sx * 0.7);
+    p.add(BALL, sx * 0.1, 0.06, 0.06, 0.025, 0.03, 0.025, K.ink);
+  }
+  p.pop();
+  if (stag) {
+    p.push(0, hy, hz, look, 0.55 * g);
+    for (const sx of [-1, 1]) {
+      const A = (a, b, c, d, e, f, r = 0.03) => p.seg(sx * a, b, c, sx * d, e, f, r, K.horn);
+      A(0.07, 0.12, -0.08, 0.3, 0.58, -0.22, 0.04); A(0.3, 0.58, -0.22, 0.4, 0.95, -0.12, 0.035);
+      A(0.14, 0.26, -0.12, 0.2, 0.34, 0.14); A(0.27, 0.52, -0.2, 0.34, 0.62, 0.04);
+      A(0.4, 0.95, -0.12, 0.52, 1.06, -0.22, 0.025); A(0.4, 0.95, -0.12, 0.34, 1.1, 0.02, 0.025);
+    }
+    p.pop();
+  }
+  p.pop().pop().pop();
+  return p;
+}
+// A grey heron stock-still at the burn's edge, neck folded, until it strikes: `strike` from 0 to 1 is the stab.
+const HERON = C("#a7adb2"), HERON_LEG = C("#9a8a5a");
+export function heron(p, x, y, z, yaw, o = {}) {
+  const t = o.t ?? 0, v = o.v ?? 0, k = o.strike ?? 0, w = o.walk ?? 0, gait = o.gait ?? 0, dark = C("#3b3f45");
+  p.frame(x, y, z, yaw, 1, v * 9);
+  for (let s = 0; s < 2; s++) {
+    const sx = s ? -1 : 1, a = gait + s * PI, fz = w * 0.16 * Math.sin(a), fy = w * 0.08 * Math.max(0, Math.cos(a));
+    p.seg(sx * 0.05, 0.7, 0, sx * 0.05, 0.36 + fy, fz * 0.5 - 0.04, 0.03, HERON_LEG);
+    p.seg(sx * 0.05, 0.36 + fy, fz * 0.5 - 0.04, sx * 0.05, 0.02 + fy, fz, 0.025, HERON_LEG);
+    p.add(BALL, sx * 0.05, 0.01 + fy, fz + 0.05, 0.035, 0.01, 0.09, HERON_LEG);
+  }
+  p.push(0, 0, 0, 0, 0.35 * k);
+  p.add(BALL, 0, 0.88, 0, 0.17, 0.17, 0.36, HERON, MATTE, 0, 0, 0, -0.45);
+  p.add(BALL, 0, 0.93, -0.04, 0.18, 0.13, 0.34, shade(HERON, 0.82), MATTE, 0, 0, 0, -0.45);
+  p.add(BALL, 0, 0.78, -0.33, 0.1, 0.05, 0.13, dark);
+  const mx = 0, my = 1.28 - 0.42 * k, mz = 0.16 + 0.32 * k, hx = 0, hy = 1.44 - 0.92 * k, hz = 0.3 + 0.6 * k;
+  const look = (1 - k) * 0.5 * Math.sin(t * 0.27 + v * 11);
+  p.seg(0, 1.0, 0.2, mx, my, mz, 0.1, K.wool);
+  p.seg(mx, my, mz, hx, hy - 0.03, hz - 0.05, 0.08, K.wool);
+  p.push(hx, hy, hz, look, -0.1 + 1.25 * k);
+  p.add(BALL, 0, 0, 0, 0.07, 0.07, 0.1, K.wool);
+  p.add(CONE, 0, -0.01, 0.07, 0.07, 0.3, 0.05, C("#e3b23c"), MATTE, 0, 0, 0, HALF);
+  p.seg(0, 0.04, -0.03, 0, 0.02, -0.22, 0.02, dark);
+  for (const sx of [-1, 1]) p.add(BALL, sx * 0.05, 0.02, 0.0, 0.02, 0.025, 0.06, dark);
+  p.pop().pop();
+  return p;
+}
+
+// A wheel turning about the local x axis: a tyre, a rim and spokes, so it can be seen to roll.
+function wheel(p, x, y, z, r, spin, rim) {
+  p.add(TORUS, x, y, z, r * 1.9, r * 1.9, 1.1, K.tyre, MATTE, 0, 0, HALF);
+  p.add(TORUS, x, y, z, r * 1.5, r * 1.5, 0.6, rim, MATTE, 0, 0, HALF);
+  p.add(BOX, x, y, z, 0.04, r * 1.5, 0.035, rim, MATTE, 0, 0, 0, spin);
+  p.add(BOX, x, y, z, 0.04, 0.035, r * 1.5, rim, MATTE, 0, 0, 0, spin);
+  p.add(BALL, x, y, z, 0.07, 0.07, 0.07, shade(rim, 0.8));
+}
+const DRIVE = { hy: 1.05, hz: -0.1, lean: 0.06, feet: [0.16, 0.7, 0.42, -0.16, 0.7, 0.42], hands: [0.15, 1.5, 0.38, -0.15, 1.5, 0.38], knee: [0, 0.3, 1] };
+const STEAM = [0, 0, 0], WIND_X = 1, WIND_Z = -0.3;
+// A copper kettle on four spoked wheels, driven from the lid hole by an agent in a cap; it puffs steam as it goes.
+export function kettleCar(p, x, y, z, yaw, o = {}) {
+  const t = o.t ?? 0, v = o.v ?? 0, spin = o.wheel ?? 0, night = o.night ?? 0, ph = v * 13;
+  const body = v < 0.55 ? K.copper : C("#6f9a8c"), go = o.go ?? 0, rock = Math.sin(t * 9 + ph) * 0.008 * go;
+  p.frame(x, y, z, yaw, 1, ph).push(0, 0, 0, 0, o.pitch ?? 0, o.roll ?? 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wheel(p, sx * 0.64, 0.3, sz * 0.62, 0.3, spin, K.brass);
+  p.push(0, rock, 0, 0, -0.02 * go);
+  p.add(BALL, 0, 0.92, 0, 0.66, 0.56, 0.92, body);
+  p.add(BALL, 0, 0.44, 0, 0.6, 0.1, 0.84, shade(body, 0.78));
+  p.seg(0, 0.92, 0.7, 0, 1.36, 1.2, 0.22, body);
+  p.seg(0, 1.36, 1.2, 0, 1.5, 1.38, 0.13, body);
+  p.add(CYL, 0, 1.38, -0.08, 0.66, 0.07, 0.66, shade(body, 0.82));
+  p.add(BALL, 0, 1.5, -0.52, 0.32, 0.07, 0.32, body, MATTE, 0, 0, 0, -0.85);
+  p.add(BALL, 0, 1.62, -0.62, 0.06, 0.06, 0.06, K.oak);
+  p.add(TORUS, 0, 1.3, -0.08, 1.5, 1.8, 0.6, K.oak);
+  for (const sx of [-1, 1]) p.add(BALL, sx * 0.33, 0.95, 0.84, 0.09, 0.09, 0.05, K.warm, GLOW, 0, night);
+  p.add(TORUS, 0, 1.47, 0.44, 0.34, 0.34, 0.4, K.iron, MATTE, 0, 0, 0, -0.6);
+  if (o.driver) person(p, 0, 0, 0, 0, o.driver, { frame: false, rig: DRIVE, t, headYaw: o.headYaw });
+  if (night > 0.02) for (const sx of [-1, 1]) p.glow(sx * 0.33, 0.95, 1.0, 1.1, K.warm, 0.7 * night);
+  p.world(0, 1.55, 1.42, STEAM);
+  p.pop().pop();
+  for (let k = 0; k < 4; k++) {
+    const u = (t * (0.5 + 0.4 * go) + k / 4 + ph) % 1, s = (0.07 + 0.22 * u) * (1 - u * u);
+    puff(p, STEAM[0] + WIND_X * u * 0.8, STEAM[1] + u * 1.1, STEAM[2] + WIND_Z * u * 0.8, s);
+  }
+  return p;
+}
+// An open charabanc with a roof of moss on four posts and a rowan growing out of the back; its passengers ride
+// three to a bench, nodding along. Front toward +z.
+const BUS = C("#6f8f4a"), MOSS = C("#5d7f3a"), BERRY = C("#c8382e"), FOLK = ["#c8553d", "#3f6e9e", "#e2b33c", "#7a8f6a", "#d97aa0", "#efe6cf"].map(C), HAIR = ["#5a3d2b", "#2b2420", "#b8663a", "#d9c7a0"].map(C);
+export function mossBus(p, x, y, z, yaw, o = {}) {
+  const t = o.t ?? 0, v = o.v ?? 0, spin = o.wheel ?? 0, night = o.night ?? 0, ph = v * 13, go = o.go ?? 0;
+  const rock = Math.sin(t * 7 + ph) * 0.01 * go;
+  p.frame(x, y, z, yaw, 1, ph).push(0, 0, 0, 0, o.pitch ?? 0, o.roll ?? 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wheel(p, sx * 0.86, 0.42, sz * 1.4, 0.42, spin, K.cream);
+  p.push(0, rock, 0);
+  p.add(BOX, 0, 0.95, -0.1, 1.62, 0.7, 3.7, BUS);
+  p.add(BALL, 0, 0.95, 1.75, 0.81, 0.42, 0.6, BUS);
+  p.add(BOX, 0, 1.32, -0.1, 1.7, 0.06, 3.76, K.cream);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.86, 0.86, 1.4, 0.13, 0.22, 0.52, shade(BUS, 0.85));
+    p.add(BALL, sx * 0.86, 0.86, -1.4, 0.13, 0.22, 0.52, shade(BUS, 0.85));
+    for (const pz of [1.25, -1.85]) p.seg(sx * 0.76, 1.32, pz, sx * 0.76, 2.36, pz, 0.06, K.oak);
+    p.add(BALL, sx * 0.4, 1.05, 2.25, 0.11, 0.11, 0.06, K.warm, GLOW, 0, night);
+  }
+  p.add(BOX, 0, 2.4, -0.3, 1.78, 0.07, 3.5, K.oak);
+  p.add(BALL, 0, 2.5, -0.3, 0.92, 0.16, 1.85, MOSS, LEAF, 0.2);
+  for (let k = 0; k < 7; k++) p.add(BALL, Math.sin(k * 2.7) * 0.6, 2.6, -1.6 + k * 0.42, 0.05, 0.05, 0.05, k % 2 ? K.gorse : K.white);
+  p.seg(0.2, 2.5, -1.5, 0.25, 3.3, -1.6, 0.08, K.trunk);
+  p.add(BALL, 0.25, 3.55, -1.6, 0.55, 0.45, 0.55, LEAVES[2], LEAF, 0.6);
+  for (let k = 0; k < 6; k++) p.add(BALL, 0.25 + Math.sin(k * 2.1) * 0.45, 3.35 + (k % 3) * 0.15, -1.6 + Math.cos(k * 2.1) * 0.45, 0.06, 0.06, 0.06, BERRY);
+  p.add(TORUS, 0.42, 1.65, 1.24, 0.36, 0.36, 0.4, K.iron, MATTE, 0, 0, 0, -0.6);
+  if (o.driver) { p.push(0.42, 0.15, 0.86); person(p, 0, 0, 0, 0, o.driver, { frame: false, rig: DRIVE, t, headYaw: o.headYaw }); p.pop(); }
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const n = r * 3 + c, q = (v * 7 + n * 0.37) % 1;
+    if (q < 0.25 || (r === 0 && c === 2)) continue;
+    const px = (c - 1) * 0.48, pz = 0.25 - r * 0.72, nod = Math.sin(t * 2.2 + n * 1.7 + ph) * 0.03 * (0.4 + go);
+    p.add(BALL, px, 1.58, pz, 0.2, 0.26, 0.17, pick(FOLK, q));
+    p.add(BALL, px, 1.98 + nod, pz + 0.02, 0.17, 0.17, 0.17, K.cream);
+    p.add(BALL, px, 2.04 + nod, pz - 0.02, 0.18, 0.13, 0.18, pick(HAIR, (q * 3.1) % 1));
+  }
+  if (night > 0.02) for (const sx of [-1, 1]) p.glow(sx * 0.4, 1.05, 2.4, 1.3, K.warm, 0.7 * night);
+  p.pop().pop();
+  return p;
+}
 const BOATS = [["#f1ede4", "#3a6db0"], ["#3a6db0", "#f1ede4"], ["#4c7a4a", "#efe3c8"], ["#c8553d", "#f1ede4"], ["#f1ede4", "#2f3b4c"]].map(([a, b]) => [C(a), C(b)]);
 const LOCK_Y = WATER_Y + 0.44, LOCK_Z = -0.3, INB = 0.62, OUTB = 1.6;
 // A clinker rowing boat, bow toward +z. `o.row` is the stroke angle; a rower faces the stern.
@@ -6117,6 +6395,116 @@ export function bulb(p, x, y, z, night) {
   return p;
 }
 
+// ---- the air -----------------------------------------------------------------------
+// A butterfly, nose toward +z: two pairs of wings hinged at the body, `flap` lifting both sides together.
+export function butterfly(p, x, y, z, yaw, flap, col, s = 1) {
+  p.frame(x, y, z, yaw, s, 0).anchor(x, z, y - 1);
+  p.add(BALL, 0, 0, 0, 0.016, 0.016, 0.085, K.dark);
+  p.add(BALL, 0, 0.004, 0.085, 0.02, 0.02, 0.02, K.dark);
+  const hind = shade(col, 0.82);
+  for (const sx of [-1, 1]) {
+    p.push(0, 0, 0, 0, 0, sx * flap);
+    p.add(BALL, sx * 0.08, 0, 0.035, 0.08, 0.005, 0.058, col, MATTE, 0, 0.12, sx * 0.55);
+    p.add(BALL, sx * 0.055, 0, -0.045, 0.055, 0.005, 0.045, hind, MATTE, 0, 0.12, -sx * 0.45);
+    p.add(BALL, sx * 0.115, 0.003, 0.055, 0.016, 0.004, 0.016, K.dark);
+    p.pop();
+  }
+  return p;
+}
+// A paper dart, nose toward +z: a folded delta with its keel beneath and a crease along the spine.
+export function paperDart(p, x, y, z, yaw, pitch, roll, col, s = 1) {
+  p.frame(x, y, z, yaw, s, 0).anchor(x, z, y - 2);
+  p.push(0, 0, 0, 0, pitch, roll);
+  // Two folded wings lifted in a shallow V, so one catches the sun and one doesn't, over a keel folded under.
+  for (const sx of [-1, 1]) {
+    p.push(0, 0, 0, 0, 0, sx * 0.42).push(sx * 0.17, 0, -0.5, Math.atan2(-sx * 0.17, 1));
+    p.add(CONE, 0, 0, 0, 0.34, 1.014, 0.014, sx > 0 ? col : shade(col, 0.86), MATTE, 0, 0.04, 0, HALF);
+    p.seg(sx * 0.1, 0.008, 0.02, 0, 0.008, 1, 0.008, shade(col, 0.84));
+    p.pop().pop();
+  }
+  p.add(CONE, 0, -0.05, -0.5, 0.016, 0.92, 0.1, shade(col, 0.82), MATTE, 0, 0.04, 0, HALF);
+  p.seg(0, 0.004, -0.5, 0, 0.004, 0.48, 0.014, shade(col, 0.7));
+  p.pop();
+  return p;
+}
+const SKIFFS = [["#3e5a7a", "#efe6cf", "#efe6cf"], ["#b5473a", "#2b2a2a", "#f3ecdc"], ["#b98d5c", "#3e5a7a", "#d98c5f"], ["#efe6cf", "#6b3a2a", "#3e5a7a"]]
+  .map(cs => cs.map(C));
+const CANE = C("#c9b37a"), CHOCHIN = C("#d2553f"), SAIL_INK = C("#2b2a2a");
+const HELM = { hy: 0.36, hz: 0, lean: 0.08, feet: [0.15, 0.06, 0.46, -0.15, 0.06, 0.46], hands: [0.3, 0.52, 0.02, -0.18, 0.42, 0.3], knee: [0, 1, 0.25] };
+// A paper chochin on a cord: red by day, a warm moon after dark.
+function chochin(p, x, y, z, night, sway) {
+  p.push(x, y, z, 0, Math.sin(sway) * 0.12, Math.cos(sway * 0.8) * 0.1);
+  p.seg(0, 0, 0, 0, -0.16, 0, 0.012, K.dark);
+  p.add(CYL, 0, -0.2, 0, 0.16, 0.04, 0.16, K.dark);
+  const lit = Math.min(night * 1.4, 1), col = [CHOCHIN[0] + (K.warm[0] - CHOCHIN[0]) * lit, CHOCHIN[1] + (K.warm[1] - CHOCHIN[1]) * lit, CHOCHIN[2] + (K.warm[2] - CHOCHIN[2]) * lit];
+  p.add(BALL, 0, -0.36, 0, 0.13, 0.15, 0.13, col, lit > 0.05 ? GLOW : MATTE, 0, lit);
+  p.add(CYL, 0, -0.54, 0, 0.14, 0.04, 0.14, K.dark);
+  if (lit > 0.02) p.glow(0, -0.36, 0, 1.6, K.warm, 0.7 * lit);
+  p.pop();
+}
+// A sky skiff, bow toward +z: a lacquered hull riding its own small cloud, a battened junk sail brushed with an ensō,
+// paper lanterns fore and aft, and an agent at the tiller. `o.sail` swings the sail about the mast; pitch and roll bank it.
+export function skyBoat(p, x, y, z, yaw, o = {}) {
+  const t = o.t ?? 0, v = o.v ?? 0, night = o.night ?? 0, [hull, trim, sail] = pick(SKIFFS, v), ph = v * 23;
+  p.frame(x, y, z, yaw, 1, ph).anchor(x, z, y - 1);
+  // The cloud it rides: billowing under the keel and spilling a little over the sides.
+  for (let i = 0; i < 9; i++) {
+    const u = i / 8, bz = -2 + u * 4, bx = Math.sin(i * 2.3) * 0.45, b = Math.sin(t * 0.8 + i * 1.7) * 0.06, r = 0.55 + 0.3 * Math.sin(u * PI);
+    p.add(BALL, bx, -0.52 + b, bz, r * 1.25, r * 0.5, r, o.puff ?? K.white, PUFF);
+  }
+  p.push(0, 0, 0, 0, o.pitch ?? 0, o.roll ?? 0);
+  p.add(TORUS, 0, 0.44, 0, 1.75, 4.3, 1.5, trim, MATTE, 0, 0, 0, HALF);
+  p.add(TORUS, 0, 0.28, 0, 1.56, 3.9, 1.4, hull, MATTE, 0, 0, 0, HALF);
+  p.add(TORUS, 0, 0.12, 0, 1.2, 3.2, 1.3, hull, MATTE, 0, 0, 0, HALF);
+  p.add(TORUS, 0, -0.03, 0, 0.74, 2.3, 1.2, hull, MATTE, 0, 0, 0, HALF);
+  p.add(BALL, 0, 0.06, 0, 0.46, 0.2, 1.4, hull);
+  p.add(BALL, 0, 0.12, 0, 0.55, 0.04, 1.55, K.plank);
+  for (const [tz, tw] of [[-1.1, 1.1], [0.9, 1.15]]) p.add(BOX, 0, 0.32, tz, tw, 0.05, 0.24, K.plank);
+  // An upswept prow and stern, the bow pole carrying a lantern out ahead.
+  p.seg(0, 0.3, 2.05, 0, 0.78, 2.3, 0.11, trim);
+  p.add(BALL, 0, 0.82, 2.32, 0.08, 0.08, 0.08, trim);
+  p.seg(0, 0.78, 2.3, 0, 1.25, 2.72, 0.035, CANE);
+  chochin(p, 0, 1.25, 2.74, night, t * 1.1 + ph);
+  p.seg(0, 0.3, -2.05, 0, 0.7, -2.22, 0.1, trim);
+  p.add(BOX, 0, -0.05, -2.2, 0.05, 0.55, 0.42, K.oak);
+  const tiller = Math.sin(t * 0.21 + ph) * 0.12;
+  p.seg(0, 0.62, -2.15, 0.3 + tiller * 0.4, 0.56, -1.25, 0.04, K.oak);
+  p.seg(0, 0.7, -2.22, 0, 1.6, -2.3, 0.03, CANE);
+  chochin(p, 0, 1.6, -2.32, night, t * 0.9 + ph + 2);
+  // The mast and a junk sail of five battened panels, swollen a little where the air fills it.
+  const mz = 0.6;
+  p.seg(0, 0.1, mz, 0, 3.7, mz, 0.08, CANE);
+  p.add(BALL, 0, 3.74, mz, 0.05, 0.05, 0.05, K.brass);
+  p.push(0, 0, mz, o.sail ?? 0);
+  const fill = 0.1 + 0.03 * Math.sin(t * 0.7 + ph);
+  for (let k = 0; k < 5; k++) {
+    const y0 = 1.0 + k * 0.5, w = 1.85 - k * 0.12, belly = fill * Math.sin(((k + 0.5) / 5) * PI);
+    p.add(BOX, belly, y0 + 0.25, -w / 2 + 0.15, 0.025, 0.5, w, sail);
+    p.seg(0, y0, 0.25, 0, y0, -w + 0.05, 0.03, K.oak);
+  }
+  p.seg(0, 3.5, 0.25, 0, 3.5, -1.2, 0.03, K.oak);
+  // An ensō brushed on both faces: heavy where the brush lands, drying to a broken tail short of closing.
+  for (let i = 0; i < 40; i++) {
+    const u = i / 39, th = 1.9 + u * 5.3, ey = 2.25 + 0.6 * Math.sin(th), ez = -0.74 + 0.6 * Math.cos(th);
+    const k = Math.min(4, Math.max(0, Math.floor((ey - 1) / 0.5))), bx = fill * Math.sin(((k + 0.5) / 5) * PI);
+    const w = 0.16 * (0.75 + 0.25 * Math.sin(PI * Math.min(1, u * 4))) * (1 - 0.45 * u) * (u > 0.86 && i % 2 ? 0.45 : 1);
+    for (const sx of [-1, 1]) p.add(BALL, bx + sx * 0.022, ey, ez, 0.01, w, w, SAIL_INK);
+  }
+  p.pop();
+  // The agent at the helm, one hand on the tiller.
+  if (o.crew) {
+    RIG.hy = HELM.hy; RIG.hz = 0; RIG.lean = HELM.lean + Math.sin(t * 0.5 + ph) * 0.03;
+    for (let i = 0; i < 6; i++) { RIG.feet[i] = HELM.feet[i]; RIG.hands[i] = HELM.hands[i]; }
+    RIG.hands[0] += tiller * 0.4;
+    RIG.knee[0] = HELM.knee[0]; RIG.knee[1] = HELM.knee[1]; RIG.knee[2] = HELM.knee[2];
+    p.push(0, 0, -1.55);
+    person(p, 0, 0, 0, 0, o.crew, { frame: false, rig: RIG, t, headYaw: Math.sin(t * 0.13 + ph) * 0.5 });
+    p.pop();
+  }
+  p.pop();
+  return p;
+}
+
 // ---- dressing a chunk -------------------------------------------------------------
 // The fold keeps a few ewes and a lamb in its pen.
 const PEN = [[-1.4, 0.4, 0.6], [1.3, 0.7, -2.2], [-0.2, 1.6, 2.6], [0.6, -0.1, 1.1, true]];
@@ -6152,7 +6540,7 @@ function coble(p, it) {
 }
 const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)), birch: (p, it) => birch(p, it.x, it.z, it.s, it.v),
   grass, susuki, drift, maple, bamboo, hydrangea };
-const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck"]);
+const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck", "wanderer", "fox", "hare", "deer", "heron"]);
 // Everything that stands still in a chunk, plus what the living world needs from it.
 export function buildStatic(chunk, items = chunkContent(chunk)) {
   const p = new Parts(256).reset(chunk.ox, chunk.oz);

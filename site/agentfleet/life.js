@@ -1,14 +1,20 @@
 // The living glen: agents at work, beasts that graze and wander, boats and bikes to borrow, chimney smoke.
 import { MESH, MAT } from "./render.js";
-import { field, rng, WATER_Y } from "./land.js";
-import { person, bike, sheep, cow, pony, duck, collie, boat, puff, lantern, millWheel, lookOf, stationLayout, PLAYER, BIKES, C } from "./models.js";
+import { field, rng, WATER_Y, LANE, vCentre, hCentre, vSlope, hSlope, crossing, vOpen, hOpen } from "./land.js";
+import {
+  person, bike, sheep, cow, pony, duck, collie, fox, hare, deer, heron, kettleCar, mossBus, boat, puff, lantern, millWheel, lookOf,
+  stationLayout, walkStride, PLAYER, BIKES, C,
+} from "./models.js";
 
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const ease = (a, b, k) => a + (b - a) * Math.min(k, 1);
 const seedOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-const WARM = C("#ffcf7a");
+const WARM = C("#ffcf7a"), TRIPOD = C("#3a3530"), CAMERA = C("#2b2a2e"), LENS = C("#8fb3c9"), EASEL = C("#a77b4f"), CANVAS = C("#f4ecd8");
+const WASHES = ["#7fa89a", "#e2b33c", "#d97aa0", "#3f6e9e", "#c8553d", "#a9c27a"].map(C);
+// The ground beside someone, unless it's lower than where they are (a bank), when their own height will do.
+const besideY = (env, x, z, y) => Math.max(env.ground(x, z), y - 0.25);
 export const WIND = [1, -0.3];
 
 // Walking pace and fleeing pace (m/s), the ground a walking stride covers (m), body radius, how far each beast wanders,
@@ -17,6 +23,10 @@ const BEAST = {
   sheep: { pace: 0.55, flee: 1.8, step: 0.57, r: 0.5, reach: 4.5, shy: true, draw: sheep, foot: [0.36, 0.56, 0.62] },
   cow: { pace: 0.42, flee: 1.0, step: 0.84, r: 0.85, reach: 4, shy: true, draw: cow, foot: [0.6, 1.1, 0.66] },
   pony: { pace: 0.75, flee: 1.7, step: 1.14, r: 0.75, reach: 4.5, draw: pony, foot: [0.5, 1.0, 0.62] },
+  // The wild ones keep no field and no pen: they range about where they were first seen, and keep their distance.
+  fox: { pace: 0.9, flee: 3.2, step: 0.62, r: 0.3, reach: 9, shy: true, wild: true, wary: 6, draw: fox, foot: [0.2, 0.45, 0.5] },
+  hare: { pace: 0.8, flee: 4.5, step: 0.8, r: 0.25, reach: 6, shy: true, wild: true, wary: 5, draw: hare, foot: [0.16, 0.3, 0.5] },
+  deer: { pace: 0.7, flee: 3.5, step: 1.2, r: 0.6, reach: 8, shy: true, wild: true, wary: 9, draw: deer, foot: [0.4, 0.9, 0.55] },
 };
 // A stride lengthens as a beast breaks into a run.
 const strideOf = (B, run) => B.step * (1 + 0.6 * run);
@@ -43,7 +53,8 @@ export const local = (o, lx, lz) => [o.x + Math.cos(o.yaw) * lx + Math.sin(o.yaw
 
 function grazeable(m, x, z, env) {
   if (m.pen) return Math.hypot(x - m.pen[0], z - m.pen[1]) < m.pen[2] - 1 && !env.blocked(x, z, BEAST[m.k].r);
-  const g = env.at(x, z);
+  const g = env.at(x, z), B = BEAST[m.k];
+  if (B.wild) return g.lane > 2 && g.W > 1.5 && g.yard < 0.01 && g.sea > 20 && Math.hypot(x - m.home[0], z - m.home[1]) < 14 && !env.blocked(x, z, B.r);
   return g.lane > 2.6 && g.W > 2.2 && g.yard < 0.01 && Math.hypot(x - m.home[0], z - m.home[1]) < 8 && field(x, z).id === m.field && !env.blocked(x, z, BEAST[m.k].r);
 }
 
@@ -85,7 +96,13 @@ function wake(m, env) {
     m.field ??= field(m.x, m.z).id;
     settle(m, env);
   } else if (m.k === "duck") paddle(m, env);
-  else if (m.k === "boat" && !m.fixed) moor(m, env);
+  else if (m.k === "heron") {
+    // It stands in the shallows facing out over the deeper water, and waits.
+    const W = (x, z) => env.at(x, z).W, gx = W(m.x + 1, m.z) - W(m.x - 1, m.z), gz = W(m.x, m.z + 1) - W(m.x, m.z - 1);
+    if (gx || gz) m.yaw = Math.atan2(-gx, -gz);
+    m.y = Math.max(m.y, WATER_Y - 0.3);
+    Object.assign(m, { strike: 0, stab: -1, timer: 3 + R() * 10 });
+  } else if (m.k === "boat" && !m.fixed) moor(m, env);
   else if (m.k === "bike") { m.col ??= BIKES[(seedOf(m.id) >>> 5) % BIKES.length]; m.basket ??= R() < 0.4; }
   return m;
 }
@@ -111,10 +128,12 @@ function roam(m, dt, t, P, env) {
   m.timer -= dt;
   if (P && B.shy) {
     const dx = m.x - P.x, dz = m.z - P.z, d = Math.hypot(dx, dz);
-    if (d < (P.mode === "walk" ? 2.3 : 3.6) && (m.state !== "flee" || m.timer < 1.5)) {
+    // The wild ones start at a walker's approach from further off, and further still from a runner or a rider.
+    const near = B.wary ? B.wary * (P.mode === "walk" ? 0.7 + 0.5 * (P.run ?? 0) : 1.3) : P.mode === "walk" ? 2.3 : 3.6;
+    if (d < near && (m.state !== "flee" || m.timer < 1.5)) {
       const away = Math.atan2(dx, dz);
       for (let k = 0; k < 7; k++) {
-        const a = away + (R() - 0.5) * (0.5 + k * 0.4), s = 2.5 + R() * 2.5, x = m.x + Math.sin(a) * s, z = m.z + Math.cos(a) * s;
+        const a = away + (R() - 0.5) * (0.5 + k * 0.4), s = B.wild ? 5 + R() * 4 : 2.5 + R() * 2.5, x = m.x + Math.sin(a) * s, z = m.z + Math.cos(a) * s;
         if (grazeable(m, x, z, env)) { m.tx = x; m.tz = z; m.state = "flee"; m.timer = 4; break; }
       }
     }
@@ -153,7 +172,7 @@ function roam(m, dt, t, P, env) {
   } else m.spd = Math.max(m.spd, 0);
   m.walk = clamp(m.spd / (0.35 * B.pace), 0, 1);
   const moving = m.state !== "graze" || m.walk > 0.05;
-  const lookUp = Math.sin(t * 0.21 + m.v * 17) > 0.55 || (P && Math.hypot(m.x - P.x, m.z - P.z) < 6);
+  const lookUp = Math.sin(t * 0.21 + m.v * 17) > 0.55 || (P && Math.hypot(m.x - P.x, m.z - P.z) < (B.wary ? B.wary * 1.6 : 6));
   m.graze = ease(m.graze, moving || lookUp ? (m.k === "sheep" ? 0 : 0.15) : 1, dt * 1.6);
 }
 // Herd mates keep a polite distance, and stay on the ground when they shuffle apart.
@@ -175,8 +194,93 @@ function swim(m, dt) {
   if (Math.hypot(x - m.x, z - m.z) > 1e-5) m.yaw = Math.atan2(x - m.x, z - m.z);
   m.x = x; m.z = z;
 }
-// Agents look up from their work when someone comes by; the estate's collie sits up to say hello.
-function attend(a, dt, P) {
+// A heron waits a long while, then stabs: quick down, slow back up.
+function stalk(m, dt) {
+  if (m.stab < 0) { m.timer -= dt; if (m.timer <= 0) m.stab = 0; return; }
+  m.stab += dt / 1.1;
+  const u = Math.min(m.stab, 1);
+  m.strike = u < 0.2 ? Math.sin((u / 0.2) * HALF) : 0.5 + 0.5 * Math.cos(((u - 0.2) / 0.8) * PI);
+  if (m.stab >= 1) Object.assign(m, { stab: -1, strike: 0, timer: 8 + m.R() * 10 });
+}
+
+// The agents who keep no house: what each is at by day, what they sit down to after dark, and how high their head is.
+const AFTER_DARK = { kite: "sit", bubbles: "sit", net: "sit", camera: "sit", paint: "sit", read: "sitread" };
+const SEATED = new Set(["sit", "fish", "sitread"]);
+const STROLL = new Set(["net", "bubbles"]);
+// Now and then one of them puts down what they're doing and wanders a few steps, never far from where they started.
+function stroll(a, dt, P, env, dark) {
+  const w = a.wander, R = w.R, near = a.near < 4.5;
+  if (w.state === "stay") {
+    w.timer -= dt;
+    if (w.timer <= 0 && !near && !dark && STROLL.has(a.pose)) {
+      w.timer = 20 + R() * 20;
+      if (R() < 0.45) for (let k = 0; k < 6; k++) {
+        const ang = R() * TAU, s = 2 + R() * 4, x = a.x + Math.sin(ang) * s, z = a.z + Math.cos(ang) * s;
+        if (Math.hypot(x - w.home[0], z - w.home[1]) > 6) continue;
+        const g = env.at(x, z);
+        if (g.lane > 2 && g.W > 1.5 && g.yard < 0.01 && !env.blocked(x, z, 0.4)) { w.tx = x; w.tz = z; w.state = "go"; break; }
+      }
+    }
+  }
+  let want = 0;
+  if (w.state === "go") {
+    const dx = w.tx - a.x, dz = w.tz - a.z, d = Math.hypot(dx, dz);
+    if (d < 0.15) w.state = "stay";
+    else if (!near) {
+      const turn = wrap(Math.atan2(dx, dz) - a.yaw);
+      a.yaw += clamp(turn, -2.2 * dt, 2.2 * dt);
+      want = Math.min(0.85 * clamp(1 - Math.abs(turn) / 1.6, 0.15, 1), Math.sqrt(2 * 0.8 * Math.max(d - 0.1, 0)));
+    }
+  }
+  w.spd += clamp(want - w.spd, -1.6 * dt, dt);
+  if (w.spd > 1e-3) {
+    const go = w.spd * dt, x = a.x + Math.sin(a.yaw) * go, z = a.z + Math.cos(a.yaw) * go;
+    if (env.blocked(x, z, 0.3)) { w.spd = 0; w.state = "stay"; }
+    else { a.x = x; a.z = z; a.y = env.ground(x, z); w.gait += (go * TAU) / (walkStride(0) * Math.max(w.amp, 0.3)); }
+  } else w.spd = 0;
+  w.amp = ease(w.amp, clamp(w.spd / 0.5, 0, 1), dt * 5);
+}
+
+// Traffic on the lanes: kettles on wheels and the moss bus, keeping to the left and taking whichever way they fancy
+// at each crossroads. A lane is followed by its centreline: `u` runs along z for a north-south lane, x for an east-west.
+const CARS = { kettle: { top: 4.2, wheel: 0.3, r: 0.75, ends: 0.6, draw: kettleCar }, bus: { top: 3.2, wheel: 0.42, r: 0.95, ends: 1.3, draw: mossBus } };
+const KEEP = 0.35, CAR_MAX = 2;
+function onLane(c) {
+  let tx, tz;
+  if (c.dir === "v") { c.rx = vCentre(c.a, c.u); c.rz = c.u; tx = vSlope(c.a, c.u); tz = 1; }
+  else { c.rx = c.u; c.rz = hCentre(c.a, c.u); tx = 1; tz = hSlope(c.a, c.u); }
+  const l = Math.hypot(tx, tz);
+  c.k1 = 1 / l; c.tx = (tx * c.sgn) / l; c.tz = (tz * c.sgn) / l;
+  c.px = c.rx - c.tz * KEEP; c.pz = c.rz + c.tx * KEEP;
+  return c;
+}
+// Where the stretch the car is on begins and ends, in the direction it's going.
+function stretch(c) {
+  const a = c.dir === "v" ? crossing(c.a, c.seg)[1] : crossing(c.seg, c.a)[0];
+  const b = c.dir === "v" ? crossing(c.a, c.seg + 1)[1] : crossing(c.seg + 1, c.a)[0];
+  return c.sgn > 0 ? [a, b] : [b, a];
+}
+// At the crossroads: straight on as often as not, otherwise any open way but back, unless back is all there is.
+function turnAt(c, R) {
+  const end = c.sgn > 0 ? 1 : 0, [ci, cj] = c.dir === "v" ? [c.a, c.seg + end] : [c.seg + end, c.a];
+  const ways = [];
+  if (vOpen(ci, cj)) ways.push(["v", ci, cj, 1]);
+  if (vOpen(ci, cj - 1)) ways.push(["v", ci, cj - 1, -1]);
+  if (hOpen(ci, cj)) ways.push(["h", cj, ci, 1]);
+  if (hOpen(ci - 1, cj)) ways.push(["h", cj, ci - 1, -1]);
+  const on = ways.filter(o => !(o[0] === c.dir && o[1] === c.a && o[2] === c.seg));
+  const ahead = on.find(o => o[0] === c.dir && o[3] === c.sgn);
+  const o = ahead && R() < 0.5 ? ahead : on.length ? on[Math.floor(R() * on.length)] : [c.dir, c.a, c.seg, -c.sgn];
+  [c.dir, c.a, c.seg, c.sgn] = o;
+  const at = crossing(ci, cj);
+  c.u = c.dir === "v" ? at[1] : at[0];
+}
+const DRIVERS = ["#c8553d", "#3f6e9e", "#e2b33c", "#4c7a4a", "#7a5a8a", "#d97aa0"];
+
+// Agents look up from their work when someone comes by; the estate's collie sits up to say hello. One who's just been
+// met raises a hand.
+function attend(a, dt, P, t) {
+  a.wave = ease(a.wave ?? 0, a.waveT != null && t - a.waveT < 2.5 ? 1 : 0, dt * 4);
   a.near = P ? Math.hypot(P.x - a.x, P.z - a.z) : Infinity;
   if (a.near < 5.5) a.attendYaw = clamp(wrap(Math.atan2(P.x - a.x, P.z - a.z) - a.yaw), -1.1, 1.1);
   a.attend = ease(a.attend, a.near < 5.5 ? 1 : 0, dt * 3);
@@ -213,12 +317,15 @@ function sweep(p, b, t, night) {
 
 // Everything that moves. The world owns the visitor; this owns everyone else, and draws them all.
 export class Life {
-  // env: { ground(x, z), at(x, z) -> { h, W, lane, yard }, blocked(x, z, r) }
+  // env: { ground(x, z), at(x, z) -> { h, W, lane, yard, sea }, blocked(x, z, r), folk: [agents with no house],
+  //       others() -> [{ x, z }] (the couriers, whom the traffic waits for) }
   constructor(roster, env) {
     this.roster = roster; this.env = env;
     this.chunks = new Map(); this.loose = []; this.moved = new Set(); this.agents = [];
     this.hand = [0, 0, 0];
     this.inside = null;
+    this.out = new Set(); this.night = 0;
+    this.cars = []; this.carT = 1; this.carN = 0; this.cam = [0, 0]; this.R = rng(7041);
   }
   // Through a door: the glen's folk wait where they are, and this house's own are found at their places inside.
   // seats[slot] = { x, z, yaw, seated, dog: [x, z, yaw], bike: [x, z, yaw] }.
@@ -248,6 +355,7 @@ export class Life {
     if (this.chunks.has(s.key)) return;
     const movers = [], herds = new Map(), agents = [];
     for (const src of s.movers) {
+      if (src.k === "wanderer") { const a = this.wanderer(src); if (a) agents.push(a); continue; }
       if (this.moved.has(src.id)) continue;
       const m = wake({ ...src }, this.env);
       movers.push(m);
@@ -264,10 +372,49 @@ export class Life {
     const c = this.chunks.get(key);
     if (!c) return;
     if (c.agents.length) {
+      for (const a of c.agents) if (a.wander) this.out.delete(a.id);
       const out = list => list.filter(a => !c.agents.includes(a));
       if (this.inside) this.inside.keep = out(this.inside.keep); else this.agents = out(this.agents);
     }
     this.chunks.delete(key);
+  }
+  // Someone with no house, out at their pastime on the spot a chunk left for one: a bank for whoever fishes, open
+  // grass for anyone else. Each is only in one place at a time.
+  wanderer(src) {
+    const folk = this.env.folk ?? [], n = folk.length, env = this.env, s = seedOf(src.id);
+    for (let k = 0; k < n; k++) {
+      const data = folk[(s + k) % n], work = data.style?.work ?? "sit";
+      if (this.out.has(data.id) || (work === "fish") !== !!src.bank) continue;
+      this.out.add(data.id);
+      const R = rng(s ^ seedOf(data.id)), look = lookOf(data), pose = work === "read" ? "sitread" : work;
+      const a = { id: data.id, data, look, x: src.x, z: src.z, yaw: src.yaw, pose, attend: 0, attendYaw: 0, near: Infinity, wanders: true };
+      if (pose === "fish") {
+        // Down to the water's edge, facing out over it.
+        const W = (x, z) => env.at(x, z).W;
+        for (let i = 0; i < 12; i++) {
+          const gx = W(a.x + 0.5, a.z) - W(a.x - 0.5, a.z), gz = W(a.x, a.z + 0.5) - W(a.x, a.z - 0.5), l = Math.hypot(gx, gz);
+          if (l < 1e-4) break;
+          a.yaw = Math.atan2(-gx, -gz);
+          if (W(a.x, a.z) < 0.8) break;
+          a.x -= (gx / l) * 0.2; a.z -= (gz / l) * 0.2;
+        }
+      } else if (pose === "kite") a.yaw = Math.atan2(WIND[0], WIND[1]);
+      a.y = env.ground(a.x, a.z);
+      a.dip = WATER_Y - a.y;
+      a.wander = { R, home: [a.x, a.z], tx: a.x, tz: a.z, state: "stay", timer: 5 + R() * 25, spd: 0, amp: 0, gait: R() * TAU };
+      this.shape(a, pose);
+      return a;
+    }
+    return null;
+  }
+  shape(a, pose) {
+    a.seated = SEATED.has(pose);
+    a.head = a.seated ? 1.45 : pose === "stargaze" ? 0.75 : 2.05;
+  }
+  // What one of the houseless agents is doing just now.
+  doing(a) {
+    if (a.wander.amp > 0.03) return "walk";
+    return this.night > 0.5 ? AFTER_DARK[a.pose] ?? a.pose : a.pose;
   }
   *each() {
     if (this.inside) return;
@@ -307,7 +454,11 @@ export class Life {
   bodies(x, z, reach, out = []) {
     out.length = 0;
     const add = (bx, bz, r) => { if (Math.abs(bx - x) < reach && Math.abs(bz - z) < reach) out.push([bx, bz, r]); };
-    for (const m of this.each()) if (BEAST[m.k]) add(m.x, m.z, BEAST[m.k].r * 0.8); else if (m.k === "bike") add(m.x, m.z, 0.35);
+    for (const m of this.each()) if (BEAST[m.k]) add(m.x, m.z, BEAST[m.k].r * 0.8); else if (m.k === "bike") add(m.x, m.z, 0.35); else if (m.k === "heron") add(m.x, m.z, 0.3);
+    if (!this.inside) for (const c of this.cars) {
+      const e = CARS[c.k].ends, sx = Math.sin(c.yaw) * e, sz = Math.cos(c.yaw) * e;
+      add(c.x + sx, c.z + sz, CARS[c.k].r); add(c.x - sx, c.z - sz, CARS[c.k].r);
+    }
     for (const a of this.agents) {
       add(a.x, a.z, a.seated ? 0.5 : 0.38);
       if (a.dog) add(a.dog.x, a.dog.z, 0.35);
@@ -318,15 +469,89 @@ export class Life {
   step(dt, t, P) {
     if (dt > 0 && !this.inside) {
       for (const c of this.chunks.values()) {
-        for (const m of c.movers) if (BEAST[m.k]) roam(m, dt, t, P, this.env); else if (m.k === "duck") swim(m, dt);
+        for (const m of c.movers) if (BEAST[m.k]) roam(m, dt, t, P, this.env); else if (m.k === "duck") swim(m, dt); else if (m.k === "heron") stalk(m, dt);
         for (const h of c.herds) jostle(h, this.env);
       }
       for (const m of this.loose) if (BEAST[m.k]) roam(m, dt, t, P, this.env);
+      for (const a of this.agents) if (a.wander) stroll(a, dt, P, this.env, this.night > 0.5);
+      if (P) this.traffic(dt, P);
     }
-    for (const a of this.agents) attend(a, Math.max(dt, 1 / 60), P);
+    for (const a of this.agents) attend(a, Math.max(dt, 1 / 60), P, t);
+  }
+  seen(x, z) {
+    const [cx, cz] = this.cam;
+    return Math.abs(x - cx) < 48 && z - cz > -48 && z - cz < 30;
+  }
+  // Keep a car or two about the lanes near the visitor: they come in out of sight and go again once well behind.
+  traffic(dt, P) {
+    const R = this.R;
+    this.cars = this.cars.filter(c => Math.hypot(c.x - P.x, c.z - P.z) < 110 || this.seen(c.x, c.z));
+    if ((this.carT -= dt) <= 0) {
+      this.carT = 3;
+      for (let k = 0; k < 4 && this.cars.length < CAR_MAX; k++) this.spawn(P, R);
+    }
+    for (const c of this.cars) this.drive(c, dt, P);
+  }
+  spawn(P, R) {
+    const dir = R() < 0.5 ? "v" : "h", a = Math.round((dir === "v" ? P.x : P.z) / LANE) + Math.floor(R() * 3) - 1;
+    const u = (dir === "v" ? P.z : P.x) + (R() * 2 - 1) * 90, at = s => (dir === "v" ? crossing(a, s)[1] : crossing(s, a)[0]);
+    let s = Math.floor(u / LANE);
+    if (u < at(s)) s--; else if (u >= at(s + 1)) s++;
+    if (!(dir === "v" ? vOpen(a, s) : hOpen(s, a))) return;
+    const c = onLane({ dir, a, seg: s, sgn: R() < 0.5 ? 1 : -1, u });
+    const d = Math.hypot(c.px - P.x, c.pz - P.z), env = this.env;
+    if (d < 45 || d > 90 || this.seen(c.px, c.pz) || env.at(c.px, c.pz).sea < 8 || env.ground(c.px, c.pz) < WATER_Y) return;
+    if (this.cars.some(o => Math.hypot(o.x - c.px, o.z - c.pz) < 14)) return;
+    const k = R() < 0.4 ? "bus" : "kettle", folk = env.folk ?? [], who = folk.length ? folk[Math.floor(R() * folk.length)] : null;
+    const driver = who && !this.out.has(who.id) ? lookOf(who) : lookOf({ id: `driver-${this.carN}`, look: { jumper: DRIVERS[this.carN % DRIVERS.length], hat: "#4a4a52" }, style: { hat: "cap" } });
+    Object.assign(c, { k, id: `car-${this.carN++}`, v: R(), spd: CARS[k].top * 0.7, x: c.px, z: c.pz, yaw: Math.atan2(c.tx, c.tz), wheel: 0, go: 0, pitch: 0, roll: 0, look: 0, driver });
+    c.y = env.ground(c.x, c.z);
+    this.cars.push(c);
+  }
+  drive(c, dt, P) {
+    const env = this.env, K = CARS[c.k], [u0, u1] = stretch(c);
+    // Ease off for the crossroads at either end of a stretch.
+    const fromEnd = Math.min(Math.abs(u1 - c.u), Math.abs(c.u - u0)) / c.k1;
+    let want = K.top * Math.min(1, 0.4 + fromEnd / 12);
+    // Wait for anyone (or anything) in the road ahead.
+    const hx = Math.sin(c.yaw), hz = Math.cos(c.yaw);
+    const wait = (x, z) => {
+      const dx = x - c.x, dz = z - c.z, along = dx * hx + dz * hz;
+      if (along > 0 && along < 6.5 + K.ends && Math.abs(dx * hz - dz * hx) < 1.6) want = Math.min(want, Math.max(0, (along - K.ends - 2.2) / 3));
+    };
+    wait(P.x, P.z);
+    for (const a of this.agents) wait(a.x, a.z);
+    for (const o of this.cars) if (o !== c) wait(o.x, o.z);
+    for (const o of env.others?.() ?? []) if (!o.gone) wait(o.x, o.z);
+    for (const m of this.each()) if (m.k !== "duck" && m.k !== "boat" && m.k !== "heron") wait(m.x, m.z);
+    // Held up too long (a cow that won't shift), it turns about and goes another way.
+    c.held = want < 0.2 && fromEnd > 0.5 ? (c.held ?? 0) + dt : 0;
+    if (c.held > 8) { c.held = 0; c.sgn = -c.sgn; onLane(c); want = 0; }
+    // Turn back where the lane runs into water or off the edge of the land.
+    if ((c.look -= dt) <= 0) {
+      c.look = 0.4;
+      const ax = c.px + c.tx * 3, az = c.pz + c.tz * 3;
+      if (env.ground(ax, az) < WATER_Y - 0.05 || env.at(ax, az).sea < 6) { c.sgn = -c.sgn; onLane(c); want = 0; }
+    }
+    c.spd += clamp(want - c.spd, -4 * dt, 1.4 * dt);
+    if (c.spd > 1e-3) {
+      c.u += c.sgn * c.spd * dt * c.k1;
+      if ((c.u - u1) * c.sgn >= 0) turnAt(c, this.R);
+    }
+    onLane(c);
+    const ox = c.x, oz = c.z, k = Math.min(1, dt * 4);
+    c.x = ease(c.x, c.px, k); c.z = ease(c.z, c.pz, k);
+    const moved = Math.hypot(c.x - ox, c.z - oz);
+    if (moved > 1e-4) c.yaw += wrap(Math.atan2(c.x - ox, c.z - oz) - c.yaw) * Math.min(1, dt * 6);
+    c.wheel += moved / K.wheel;
+    c.go = clamp(c.spd / K.top, 0, 1);
+    c.y = env.ground(c.x, c.z);
+    slopeAt(env.ground, c.x, c.z, c.yaw, LIE, 1.2);
+    c.pitch = ease(c.pitch, -Math.atan(LIE.gz), dt * 5); c.roll = ease(c.roll, Math.atan(LIE.gx) * 0.8, dt * 5);
   }
   // Draw the living world into a dynamic Parts already reset at the render origin. Returns the visitor's own light, if any.
   draw(p, t, night, [cx, cz], P) {
+    this.cam[0] = cx; this.cam[1] = cz; this.night = night;
     const seen = (x, z) => Math.abs(x - cx) < 48 && z - cz > -48 && z - cz < 30;
     if (!this.inside) for (const c of this.chunks.values()) {
       for (const s of c.smoke) if (seen(s[0], s[2])) smoke(p, s, t);
@@ -334,10 +559,14 @@ export class Life {
       if (night > 0.02) for (const b of c.sweeps) if (Math.abs(b[0] - cx) < 110 && Math.abs(b[2] - cz) < 110) sweep(p, b, t, night);
       for (const m of c.movers) if (seen(m.x, m.z)) this.mover(p, m, t);
     }
-    if (!this.inside) for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
+    if (!this.inside) {
+      for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
+      for (const c of this.cars) if (seen(c.x, c.z)) this.car(p, c, t, night);
+    }
     for (const a of this.agents) {
       if (!seen(a.x, a.z)) continue;
-      person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, night, attend: a.attend, attendYaw: a.attendYaw });
+      if (a.wander) { this.pastime(p, a, t, night); continue; }
+      person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, night, attend: a.attend, attendYaw: a.attendYaw, wave: a.wave });
       p.blob(a.x, a.y, a.z, a.seated ? 0.46 : 0.36, a.seated ? 0.5 : 0.36, a.yaw, 0.5);
       const g = a.dog;
       if (g) {
@@ -351,6 +580,43 @@ export class Life {
     }
     return P ? this.visitor(p, t, night, P) : null;
   }
+  // One of the houseless at their pastime, with what it needs set out: a tripod, an easel; a lantern after dark.
+  pastime(p, a, t, night) {
+    const pose = this.doing(a), w = a.wander;
+    this.shape(a, pose);
+    person(p, a.x, a.y, a.z, a.yaw, a.look, {
+      t, pose, night, attend: pose === "walk" ? 0 : a.attend, attendYaw: a.attendYaw, wave: a.wave, dip: a.dip, gait: w.gait, amp: w.amp,
+    });
+    const lie = pose === "stargaze";
+    p.blob(a.x, a.y, a.z, a.seated || lie ? 0.46 : 0.36, lie ? 0.9 : a.seated ? 0.5 : 0.36, a.yaw, 0.5);
+    if (pose === "camera" || pose === "paint") {
+      p.frame(a.x, a.y, a.z, a.yaw, 1, 0);
+      if (pose === "camera") {
+        for (const [fx, fz] of [[0.24, 0.6], [-0.24, 0.6], [0, 0.98]]) p.seg(0, 1.22, 0.72, fx, 0, fz, 0.03, TRIPOD);
+        p.add(MESH.BOX, 0, 1.33, 0.72, 0.22, 0.15, 0.13, CAMERA);
+        p.add(MESH.CYL, 0, 1.33, 0.78, 0.1, 0.14, 0.1, CAMERA, MAT.MATTE, 0, 0, 0, HALF);
+        p.add(MESH.BALL, 0, 1.33, 0.93, 0.04, 0.04, 0.01, LENS, MAT.GLASS);
+      } else {
+        for (const sx of [-1, 1]) p.seg(sx * 0.3, 0, 0.74, sx * 0.05, 1.62, 0.88, 0.035, EASEL);
+        p.seg(0, 0, 1.24, 0, 1.5, 0.92, 0.035, EASEL);
+        p.add(MESH.BOX, 0, 0.98, 0.78, 0.7, 0.04, 0.09, EASEL);
+        p.push(0, 1.27, 0.84, 0, 0.12);
+        p.add(MESH.BOX, 0, 0, 0, 0.62, 0.52, 0.03, CANVAS);
+        const hue = (a.look.phase * 7) | 0;
+        for (let i = 0; i < 3; i++) p.add(MESH.BOX, 0, -0.16 + i * 0.15, -0.02, 0.56, 0.1 + 0.03 * i, 0.01, WASHES[(hue + i) % WASHES.length]);
+        p.pop();
+      }
+    }
+    if (night > 0.04) {
+      const [x, z] = local(a, a.seated || lie ? 0.55 : 0.5, lie ? -0.6 : 0.2);
+      lantern(p, x, besideY(this.env, x, z, a.y) + 0.36, z, a.yaw, night);
+    }
+  }
+  car(p, c, t, night) {
+    CARS[c.k].draw(p, c.x, c.y, c.z, c.yaw, { t, v: c.v, wheel: c.wheel, night, go: c.go, driver: c.driver, pitch: c.pitch, roll: c.roll });
+    const e = CARS[c.k].ends;
+    p.blob(c.x, c.y, c.z, c.k === "bus" ? 1.0 : 0.75, e + 0.55, c.yaw, 0.55);
+  }
   mover(p, m, t) {
     const B = BEAST[m.k];
     if (B) {
@@ -358,6 +624,7 @@ export class Life {
       const [rx, rz, k] = B.foot, s = m.k === "sheep" ? (m.lamb ? 0.62 : 1) : 1;
       p.blob(m.x, m.y, m.z, rx * s, rz * s, m.yaw, k);
     } else if (m.k === "duck") duck(p, m.x, m.z, m.yaw, { t, v: m.v });
+    else if (m.k === "heron") heron(p, m.x, m.y, m.z, m.yaw, { t, v: m.v, strike: m.strike });
     else if (m.k === "boat") boat(p, m.x, m.z, m.yaw, { t, v: m.v });
     else if (m.k === "bike") {
       bike(p, m.x, m.y, m.z, m.yaw, { col: m.col, basket: m.basket });

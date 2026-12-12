@@ -44,6 +44,8 @@ const BRAKE = 9;
 // A double click or tap within this long (ms) and this near (px) runs.
 const TWICE = [380, 32];
 const LIE = { gx: 0, gz: 0 };
+// How far into a pond the visitor can wade, in metres of water past the bank; DRY is the pond hue indoors.
+const WADE = -1.1, DRY = new Float32Array(4);
 // The cheapest cells first, for the way-finder.
 class Heap {
   constructor() { this.k = []; this.v = []; }
@@ -137,6 +139,13 @@ function readWorks(root) {
     return Array.isArray(list) ? list.filter(w => w && w.id && w.house) : [];
   } catch { return []; }
 }
+// And the agents who keep no house: they wander the glen at whatever they've taken up.
+function readWanderers(root) {
+  try {
+    const list = JSON.parse(root.querySelector("[data-fleet-wanderers]")?.textContent || "[]");
+    return Array.isArray(list) ? list.filter(w => w && w.id && w.name) : [];
+  } catch { return []; }
+}
 // The study card, a courier's card and a piece of work's share the box an agent's card uses; their ids say which is up.
 const STUDY_CARD = "study";
 const isErrand = id => typeof id === "string" && id.startsWith("errand-");
@@ -169,6 +178,9 @@ export class World {
     // Every house's agents in one list, each knowing their house and their slot in its yard.
     this.houses = new Map(readHouses(root).map(h => [h.id, h]));
     this.roster = [...this.houses.values()].flatMap(h => (h.agents ?? []).map((a, slot) => ({ ...a, station: h.id, slot, house: h })));
+    // The wanderers borrow a house's paper for their cards, and say where they came from in place of a house.
+    const papers = [...this.houses.values()].map(h => h.paper).filter(Boolean);
+    this.folk = readWanderers(root).map(w => ({ ...w, house: { name: "Wanders the glen", paper: papers[seedOf(w.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: w.lived } }));
     // The work in the rooms: the houses lay it out as they're built, and each leaves a spot to find it by.
     this.works = new Map(readWorks(root).map(w => [w.id, w]));
     furnish([...this.works.values()]);
@@ -186,13 +198,15 @@ export class World {
     this.dirty = false; this.pending = 0; this.nearDirty = false;
     this.solids = new Solids(); this.bridges = []; this.rooms = []; this.room = null; this.cutK = 0; this.leanK = 0; this.leanAt = null; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
     this.merged = new Merged(); this.dyn = new Parts(1024);
-    this.air = new Air((x, z) => this.at(x, z));
+    this.air = new Air((x, z) => this.at(x, z), this.folk);
     // The room behind a house's door, while the visitor is in it; armed once they're clear of every doorway again.
     this.inside = null; this.armed = false; this.inMerged = new Merged();
     this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
     this.gs = {}; this.bodyList = []; this.pt = {};
-    this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r) });
-    this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, run: 0, gx: 0, gz: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0 };
+    this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r), folk: this.folk,
+      others: () => this.errands?.couriers ?? [] });
+    this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, run: 0, gx: 0, gz: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0, wet: 0 };
+    this.wade = new Float32Array(4);
     // The ground or floor underfoot, for the lie of the land beneath the visitor.
     this.under = (x, z) => this.deck(x, z) ?? this.ground(x, z);
     // The work on its way between the houses, and the study where the parts that matter wait for the visitor's say-so.
@@ -241,7 +255,9 @@ export class World {
     }
     if (deck != null) return deck;
     const g = this.at(x, z);
-    return g.W >= 0.3 ? g.h : null;
+    if (g.W >= 0.3) return g.h;
+    // On foot the visitor can wade into the shallows of a pond or burn, sinking to the shins.
+    return mode === "wade" && g.W > WADE && g.sea >= 1 ? g.h - 0.32 * clamp((0.3 - g.W) / (0.3 - WADE), 0, 1) : null;
   }
   // How far a body of radius r overlaps anything solid, in metres.
   depth(x, z, r) {
@@ -462,7 +478,7 @@ export class World {
   }
   // Whether someone of radius r could stand at (x, z); `crowd` counts the people and beasts close by too.
   stand(x, z, r, crowd = false) {
-    if (this.footing("walk", x, z) == null || this.solids.hit(x, z, r)) return false;
+    if (this.footing("wade", x, z) == null || this.solids.hit(x, z, r)) return false;
     if (crowd) for (const b of this.bodyList) if (Math.hypot(x - b[0], z - b[1]) < r + b[2]) return false;
     return true;
   }
@@ -475,6 +491,15 @@ export class World {
     const dist = Math.hypot(P.x - x0, P.z - z0);
     P.speed = P.mode === "walk" ? dist / Math.max(dt, 1e-4) : P.speed;
     P.y = damp(P.y, P.ty, 18, dt);
+    const g = P.mode === "walk" && !this.inside && this.deck(P.x, P.z) == null ? this.at(P.x, P.z) : null;
+    P.wet = g ? clamp((0.3 - g.W) / (0.3 - WADE), 0, 1) : 0;
+    // The ponds answer whoever wades in: colour blooms out from their feet, and lingers a while after they step out.
+    const wd = this.wade;
+    if (P.wet > 0.15) {
+      if (wd[2] < 0.02) { wd[0] = P.x; wd[1] = P.z; wd[3] = 2; }
+      wd[0] = damp(wd[0], P.x, 1.5, dt); wd[1] = damp(wd[1], P.z, 1.5, dt);
+      wd[2] = Math.min(1, wd[2] + dt / 2.5); wd[3] = Math.min(15, wd[3] + dt * 1.6);
+    } else if (wd[2] > 0) wd[2] = Math.max(0, wd[2] - dt / 10);
     // The feet keep to the ground: the stride turns over exactly as fast as the ground goes by (see walkStride), and
     // lengthens into a run as the pace picks up.
     if (P.mode === "walk") {
@@ -508,7 +533,7 @@ export class World {
   }
   // On foot: steer the velocity itself, so stops and turns are quick.
   walk(dt, ix, iz, mag, run = false) {
-    const P = this.P, M = MODES.walk, top = run ? M.run : M.top, wx = ix * mag * top, wz = iz * mag * top;
+    const P = this.P, M = MODES.walk, top = (run ? M.run : M.top) * (1 - 0.4 * P.wet), wx = ix * mag * top, wz = iz * mag * top;
     const ax = wx - P.vx, az = wz - P.vz, al = Math.hypot(ax, az), lim = M.acc * dt;
     if (al > lim) { P.vx += (ax / al) * lim; P.vz += (az / al) * lim; } else { P.vx = wx; P.vz = wz; }
     const sp = Math.hypot(P.vx, P.vz);
@@ -540,14 +565,15 @@ export class World {
   // Move by (dx, dz), sliding round whatever is in the way. Returns how much of the move was made.
   move(dx, dz) {
     const P = this.P, r = MODES[P.mode].r, here = this.depth(P.x, P.z, r), full = Math.hypot(dx, dz) || 1;
-    const lost = this.footing(P.mode, P.x, P.z) == null, wet = lost ? this.at(P.x, P.z).W : 0;
+    const mode = P.mode === "walk" ? "wade" : P.mode;
+    const lost = this.footing(mode, P.x, P.z) == null, wet = lost ? this.at(P.x, P.z).W : 0;
     for (let k = 0; k < SLIDES.length; k++) {
       const [a, s] = SLIDES[k];
       let mx, mz;
       if (a === "x") { mx = dx; mz = 0; } else if (a === "z") { mx = 0; mz = dz; }
       else { const c = Math.cos(a), sn = Math.sin(a); mx = (dx * c + dz * sn) * s; mz = (dz * c - dx * sn) * s; }
       const x = P.x + mx, z = P.z + mz;
-      let y = this.footing(P.mode, x, z);
+      let y = this.footing(mode, x, z);
       // Somewhere they shouldn't be (a teleport, a lost bridge): let them make for safer ground.
       if (y == null && lost) { const g = this.at(x, z), W = g.W; if (P.mode === "boat" ? W < wet && g.sea > 1 : W > wet) y = P.mode === "boat" ? WATER_Y : this.ground(x, z); }
       if (y == null) continue;
@@ -833,11 +859,12 @@ export class World {
     const box = this.el.card, d = a.data, h = d.house;
     if (!box || this.card === a.id) return;
     this.card = a.id;
+    a.waveT = this.t;
     const paper = make("div", "fleet-card__paper fleet-card__paper--agent"), close = make("button", "fleet-card__close", `Leave ${d.name} be`);
     close.type = "button";
     close.addEventListener("click", () => { this.closeCard(true); this.el.canvas.focus({ preventScroll: true }); });
     const house = make("p", "fleet-card__house");
-    house.append(make("span", "fleet-card__house-name", h.name), ...dot(), `${h.count.toLocaleString()} live here`);
+    house.append(make("span", "fleet-card__house-name", h.name), ...dot(), h.count != null ? `${h.count.toLocaleString()} live here` : h.sub ?? "");
     paper.append(close, house, make("h2", "fleet-card__name", d.name), make("p", "fleet-card__now", d.now));
     const notes = make("dl", "fleet-card__notes");
     NOTES.forEach(([key, label], i) => {
@@ -1539,6 +1566,7 @@ export class World {
     r.setLights(L);
     r.setCut(this.room, this.cutK);
     r.reduced = this.reduced.matches;
+    r.wade = I ? DRY : this.wade;
     r.frame({ target: [this.cam.x, this.cam.y, this.cam.z], hour: this.hourNow, time: this.t, now, winScale: this.winScale, wind: WIND, sway: this.reduced.matches ? 0 : 1, busy: this.busy });
   }
   hud(dt, wall = dt) {
