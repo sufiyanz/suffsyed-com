@@ -799,6 +799,28 @@ export function chunkContent(chunk) {
   wild(910, 0.08, "fox", 1, open);
   wild(911, 0.3, "deer", 2 + (hash3(cx + OFF, cz + OFF, 913) % 3), (g, x, z) => open(g, x, z) && g.high > 0.2 && g.high < 0.75, 6);
   wild(917, 0.3, "heron", 1, (g, x, z) => g.W < -0.25 && g.W > -1.3 && g.sea > 34 && g.lane > LANE_HALF + 1 && pondDist(x, z) > 2);
+  // Now and then, out on open level ground well away from the lanes, something a settler built for the joy of it.
+  const rq = rng(hash3(cx + OFF, cz + OFF, 918));
+  if (rq() < 0.3) {
+    // Whatever grows or wanders can make way; anything built, or anyone's flock, cannot.
+    const BUILT = new Set(["cottage", "bike", "station", "study", "bridge", "stone", "bale", "boat", "coble", "skerry", "wanderer"]);
+    for (let t = 0; t < 10; t++) {
+      const x = ox + 7 + rq() * 18, z = oz + 7 + rq() * 18, g = at(x, z);
+      if (!g || g.sea < 30 || g.high > 0.7 || !ok(x, z, LANE_HALF + 6, 2.5) || walkDist(x, z) < 7 || studyDist(x, z) < 16) continue;
+      const fl = field(x, z);
+      if (fl.pal === 6 || fl.pal === 7 || fl.border < 4) continue;
+      let lo = Infinity, hi = -Infinity, wet = false;
+      for (let k = 0; k < 9; k++) {
+        const gk = at(x + (k ? Math.cos(k * 0.785) * 6 : 0), z + (k ? Math.sin(k * 0.785) * 6 : 0));
+        if (!gk || gk.W < 1.2 || gk.yard > 0.01) { wet = true; break; }
+        lo = Math.min(lo, gk.h); hi = Math.max(hi, gk.h);
+      }
+      if (wet || hi - lo > 1.6 || out.some(o => (BUILT.has(o.k) || o.field) && Math.hypot(o.x - x, o.z - z) < 10)) continue;
+      for (let k = out.length - 1; k >= 0; k--) if (Math.hypot(out[k].x - x, out[k].z - z) < 6.5) out.splice(k, 1);
+      out.push({ k: "folly", x, z, yaw: (rq() - 0.5) * 1.2, v: rq(), form: hash3(cx + OFF, cz + OFF, 919) % 4 });
+      break;
+    }
+  }
   bridgesFor(out, ox, oz);
   for (const st of STATIONS) if (inside(st.x, st.z)) out.push({ k: "station", id: st.id, x: st.x, z: st.z, yaw: st.yaw, st });
   if (inside(STUDY.x, STUDY.z)) out.push({ k: "study", x: STUDY.x, z: STUDY.z, yaw: STUDY.yaw, st: STUDY });

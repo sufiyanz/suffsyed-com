@@ -400,15 +400,7 @@ function drift(p, it) {
 function maple(p, it) {
   const s = it.s, y = ground(it.x, it.z), r = rng(Math.floor(it.v * 1e6) + 17);
   p.frame(it.x, y - 0.06, it.z, it.yaw, s, it.v * 9);
-  p.add(CONE, 0, 0, 0, 0.42, 1.9, 0.42, C("#5a3f30"), MATTE, 1, 0, 0, 0.12, 0);
-  p.seg(0, 0.9, 0.05, 0.85, 1.7, 0.2, 0.13, C("#5a3f30"), MATTE, 1);
-  p.seg(0, 1.0, 0.05, -0.75, 1.9, -0.25, 0.12, C("#5a3f30"), MATTE, 1);
-  const tiers = [[0, 2.2, 0, 1.5], [0.85, 1.8, 0.25, 1.05], [-0.8, 2.0, -0.3, 1.1], [0.15, 2.75, -0.1, 1.05], [-0.3, 1.6, 0.7, 0.8]];
-  tiers.forEach(([tx, ty, tz, tr], k) => {
-    const g = pick(MAPLE, (it.v * 7 + k * 0.23) % 1);
-    p.add(BALL, tx, ty, tz, tr * 1.25, tr * 0.42, tr * 1.2, g, LEAF, 1);
-    p.add(BALL, tx + tr * 0.35, ty + tr * 0.16, tz - tr * 0.2, tr * 0.75, tr * 0.3, tr * 0.7, shade(g, 1.1), LEAF, 1);
-  });
+  momiji(p, 0, 0.3, 0, 1.15, it.v);
   for (let k = 0; k < 14; k++) {
     const a = r() * TAU, d = 0.5 + Math.sqrt(r()) * 2.2;
     p.add(BLOOM, Math.cos(a) * d, 0.08, Math.sin(a) * d, 0.32, 0.03, 0.32, pick(MAPLE, r()), PUFF, 0, 0, r() * TAU);
@@ -451,7 +443,7 @@ const W3 = [0, 0, 0];
 // A white Highland cottage: door on local +z, long axis on local x.
 function house(p, x, z, yaw, v, o = {}) {
   const L = o.len ?? 6.5, D = o.depth ?? 4, H = o.wall ?? 2.6, walls = o.walls ?? K.white, roofC = o.roof ?? K.slate;
-  const rise = o.rise ?? 1.95, front = D / 2;
+  const rise = o.rise ?? 1.95, front = D / 2, quirk = o.quirk ?? hash3(x | 0, z | 0, 11) % 6;
   p.frame(x, 0, z, yaw);
   let lo = Infinity, sum = 0;
   for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -467,7 +459,7 @@ function house(p, x, z, yaw, v, o = {}) {
   p.add(ROOF, 0, H - 0.05, 0, D, rise, L, o.gable ?? walls, o.wallMat ?? MATTE, 0, 0, HALF);
   p.add(ROOF, 0, H - 0.1, 0, D + 0.6, rise + 0.1, L - (o.skew ?? 0.4), roofC, o.roofMat ?? STONE, 0, 0, HALF);
   const ridge = H - 0.1 + rise + 0.1;
-  for (const cx of o.chimneys ?? [-(L / 2 - 0.3), L / 2 - 0.3]) {
+  for (const cx of o.chimneys ?? (quirk === 2 ? [L / 2 - 0.3] : [-(L / 2 - 0.3), L / 2 - 0.3])) {
     p.add(BOX, cx, ridge - 0.3, 0, 0.75, 1.5, 1, o.stack ?? walls, o.wallMat ?? MATTE);
     p.add(BOX, cx, ridge + 0.47, 0, 0.86, 0.12, 1.1, shade(o.stack ?? walls, 0.96), o.wallMat ?? MATTE);
     const pots = v > 0.55 ? [-0.2, 0.2] : [0];
@@ -498,11 +490,396 @@ function house(p, x, z, yaw, v, o = {}) {
       flowers(p, dx + dw / 2 + 0.45, L / 2 - 0.35, front + 0.42, hash3(x | 0, z | 0, 6));
     }
   }
+  if (o.settled !== false) homely(p, { L, D, H, rise, dx, dw, dh, front, v, roofC, quirk, yaw, skew: o.skew ?? 0.4, seed: hash3(x | 0, z | 0, 12) });
   p.lamp(dx, front + 1.6, 5.5, 0.55);
   p.block(0, 0, L / 2 + 0.15, D / 2 + 0.15);
   const porch = o.porch ?? 0;
   return { y, front, dx, door: p.world(dx, 0, front + porch + 0.75, [0, 0, 0]).filter((_, i) => i !== 1), keep: footprint(x, z, yaw, L / 2 + 0.4, D / 2 + porch + 0.4) };
 }
+// ---- made their own ---------------------------------------------------------------
+// The settlers took the white Highland cottages and made them over the way it's done in rural Japan: a cedar porch
+// over the door with a noren hung under it and paper lanterns either side, the eaves flicked up at the corners and,
+// on some, a ridge of turf with irises growing out of it. Then each added one thing nobody asked for (the quirk):
+// a round moon window, a lantern balloon on a tether, a chimney of books, a maple let grow up through the roof,
+// carp streamers on a pole, or a deck on the ridge for watching the stars.
+const CEDAR = C("#4d3a2d"), SHINGLE = C("#57514d"), TILE = C("#5a6672"), WASHI = C("#f3e6c4");
+const NOREN = ["#2f4a7a", "#a8463c", "#3f5f4a", "#b9733a", "#5a4a78"].map(C);
+// The tip of an eave turned up: from a local corner, heading `yaw`, `len` long.
+function flick(p, x, y, z, yaw, col, len, w = 0.45) {
+  p.push(x, y, z, yaw, -0.6);
+  p.add(BOX, 0, 0.02, len * 0.3, len * w, 0.08, len * 0.8, col, STONE);
+  p.add(BALL, 0, 0.02, len * 0.7, len * w * 0.5, 0.06, len * 0.2, shade(col, 1.15), STONE);
+  p.pop();
+}
+// A chochin hung from a point: lit from inside after dark.
+function paperLamp(p, x, y, z, col = CHOCHIN, s = 1) {
+  p.seg(x, y, z, x, y - 0.12 * s, z, 0.03, K.dark);
+  p.add(CYL, x, y - 0.17 * s, z, 0.22 * s, 0.05 * s, 0.22 * s, K.dark);
+  p.add(BALL, x, y - 0.37 * s, z, 0.17 * s, 0.21 * s, 0.17 * s, col, GLOW, 0.15, 0.9);
+  p.add(CYL, x, y - 0.6 * s, z, 0.2 * s, 0.05 * s, 0.2 * s, K.dark);
+  p.glow(x, y - 0.37 * s, z, 1.3 * s, K.warm, 0.65);
+}
+// A noren across a doorway facing +z: split panels from a rod, a pale crest where they part.
+function noren(p, x, y, z, w, drop, col) {
+  const n = Math.max(2, Math.round(w / 0.36)), pw = w / n;
+  p.seg(x - w / 2 - 0.1, y + 0.03, z, x + w / 2 + 0.1, y + 0.03, z, 0.05, CEDAR);
+  for (let k = 0; k < n; k++) p.add(BOX, x - w / 2 + pw * (k + 0.5), y - drop / 2, z, pw - 0.035, drop, 0.03, col, MATTE, 0.5);
+  p.add(BALL, x, y - drop * 0.42, z + 0.02, 0.11, 0.11, 0.02, K.cream);
+}
+// A small momiji standing at a local point of whatever is being built, swaying from its own foot rather than the
+// ground's, so one on a roof or an island moves like a tree and not like a flag.
+function momiji(p, x, y, z, s, v) {
+  const A = p.A.slice();
+  p.anchor(A[0] + p.ox, A[1] + p.oz, p.p[1] + y * p.s, A[2] + v * 9);
+  p.push(x, y, z, v * TAU, 0, 0, s);
+  p.add(CONE, 0, -0.3, 0, 0.42, 2.2, 0.42, C("#5a3f30"), MATTE, 1, 0, 0, 0.12, 0);
+  p.seg(0, 0.9, 0.05, 0.85, 1.7, 0.2, 0.13, C("#5a3f30"), MATTE, 1);
+  p.seg(0, 1.0, 0.05, -0.75, 1.9, -0.25, 0.12, C("#5a3f30"), MATTE, 1);
+  p.seg(0, 1.2, 0, 0.3, 2.2, -0.7, 0.1, C("#5a3f30"), MATTE, 1);
+  // Clumps of leaf on the ends of the branches rather than one parasol, so it has a ragged edge seen from above.
+  [[0.95, 1.95, 0.3, 0.8], [-0.85, 2.1, -0.3, 0.8], [0.3, 2.45, -0.8, 0.7], [-0.2, 2.65, 0.25, 0.85], [-0.4, 1.75, 0.95, 0.6], [1.05, 2.5, -0.45, 0.5], [-1.15, 2.6, 0.4, 0.5]].forEach(([tx, ty, tz, tr], k) => {
+    const g = pick(MAPLE, (v * 7 + k * 0.37) % 1);
+    p.add(BALL, tx, ty, tz, tr * 1.1, tr * 0.5, tr * 1.0, g, LEAF, 1, 0, k);
+    p.add(BALL, tx + tr * 0.3, ty + tr * 0.2, tz - tr * 0.25, tr * 0.6, tr * 0.32, tr * 0.55, shade(g, 1.12), LEAF, 1);
+  });
+  p.pop();
+  for (let k = 0; k < 4; k++) p.A[k] = A[k];
+}
+function homely(p, h) {
+  const { L, D, H, rise, dx, dw, dh, front, v, roofC, quirk, yaw, skew, seed } = h, r = rng(seed), ridge = H + rise;
+  // The porch: two cedar posts on stones, a beam, and a little gable of shingles over the step, tucked under the eave.
+  const pw = dw + 1.1, pz = front + 0.95, py = dh + 0.2, rl = pz - front + 0.45, pr = pw + 0.7;
+  for (const s of [-1, 1]) {
+    p.add(BOX, dx + s * pw / 2, py / 2, pz, 0.15, py, 0.15, CEDAR);
+    p.add(BOX, dx + s * pw / 2, 0.05, pz, 0.3, 0.12, 0.3, K.stone, STONE);
+    p.add(BOX, dx + s * pw / 2, py - 0.03, (front + pz) / 2, 0.1, 0.12, pz - front, CEDAR);
+    flick(p, dx + s * pr / 2, py + 0.06, front + rl - 0.12, Math.atan2(s, 0.8), SHINGLE, 0.42);
+    paperLamp(p, dx + s * (pw / 2 + 0.12), py - 0.05, pz);
+  }
+  p.add(BOX, dx, py, pz, pw + 0.3, 0.14, 0.16, CEDAR);
+  p.add(ROOF, dx, py + 0.06, front - 0.05 + rl / 2, pr, 0.45, rl, SHINGLE, STONE);
+  noren(p, dx, dh + 0.04, front + 0.11, dw + 0.2, 0.62, pick(NOREN, (seed % 997) / 997));
+  // The main eaves turned up at their four corners.
+  const ex = (L - skew) / 2, ez = (D + 0.6) / 2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) flick(p, sx * ex, H - 0.12, sz * ez, Math.atan2(sx, sz), roofC, 0.7);
+  // A shibamune: turf along the ridge between the stacks, irises growing out of it.
+  if (v > 0.5 && quirk !== 3 && quirk !== 5) {
+    const x0 = -(L / 2 - 0.75), n = Math.max(2, Math.round((L - 1.5) / 0.7));
+    for (let k = 0; k <= n; k++) {
+      const tx = x0 + (k * (L - 1.5)) / n;
+      p.add(LUMP, tx, ridge - 0.02, 0, 0.42, 0.16, 0.3, shade(K.turf, 0.85 + r() * 0.2), LEAF);
+      if (k % 2 === 0) {
+        p.add(TUFT, tx, ridge + 0.08, 0, 0.32, 0.42, 0.32, C("#5d9442"), LEAF, 0.4, 0.2, r() * TAU);
+        p.add(BLOOM, tx, ridge + 0.46, 0, 0.26, 0.55, 0.26, pick(BLOOMS.iris, r()), PUFF, 0.4, 0, r() * TAU, 0.25, 0);
+      }
+    }
+  }
+  if (quirk === 0) {
+    // A round moon window in each gable, a cedar cross in it, lamplit after dark.
+    for (const s of [-1, 1]) {
+      const gx = s * (L / 2 + 0.03);
+      p.add(CYL, gx + 0.025, 1.5, 0, 1.1, 0.05, 1.1, K.pane, GLOW, 0, 1, 0, 0, HALF);
+      p.add(TORUS, gx, 1.5, 0, 1.22, 1.22, 1.6, CEDAR, MATTE, 0, 0, HALF);
+      p.add(BOX, gx + s * 0.03, 1.5, 0, 0.05, 1.05, 0.06, CEDAR);
+      p.add(BOX, gx + s * 0.03, 1.5, 0, 0.05, 0.06, 1.05, CEDAR);
+      p.glow(gx + s * 0.45, 1.5, 0, 1.3, K.warm, 0.5);
+    }
+  } else if (quirk === 1) {
+    // A paper balloon on a long tether from the chimney, its lamp lit at dusk.
+    const cx = L / 2 - 0.3, bx = cx + 2.3, by = ridge + 4.6, bz = 0.9;
+    p.seg(cx, ridge + 0.9, 0, cx + 0.9, ridge + 2.6, 0.3, 0.035, K.rope, MATTE, 0.25);
+    p.seg(cx + 0.9, ridge + 2.6, 0.3, bx, by - 0.95, bz, 0.035, K.rope, MATTE, 0.25);
+    p.add(BOX, bx, by - 1.0, bz, 0.32, 0.18, 0.32, K.wicker, MATTE, 0.25);
+    p.add(BALL, bx, by, bz, 0.62, 0.86, 0.62, WASHI, GLOW, 0.25, 0.85);
+    for (const t of [-0.55, 0, 0.55]) p.add(TORUS, bx, by + t, bz, 1.24 * Math.sqrt(1 - (t / 0.86) ** 2) + 0.04, 1.24 * Math.sqrt(1 - (t / 0.86) ** 2) + 0.04, 0.6, CHOCHIN, MATTE, 0.25, 0, 0, HALF);
+    p.add(CYL, bx, by + 0.78, bz, 0.4, 0.1, 0.4, K.dark, MATTE, 0.25);
+    p.glow(bx, by, bz, 2.6, K.warm, 0.8);
+  } else if (quirk === 2) {
+    // The west chimney is a stack of books, read and kept, an open one tented on top.
+    const cx = -(L / 2 - 0.3);
+    let y = ridge - 1.2;
+    for (let k = 0; k < 10; k++) {
+      const bh = 0.2 + r() * 0.08, w = 0.88 - k * 0.02, d = 0.74 - r() * 0.1, a = (r() - 0.5) * 0.35, sd = k % 2 ? 1 : -1;
+      p.push(cx, y + bh / 2, 0, a);
+      p.add(BOX, 0, 0, 0, w, bh, d, pick(SPINES, r()));
+      p.add(BOX, 0, 0, -sd * 0.03, w - 0.07, bh - 0.07, d, K.paper);
+      p.pop();
+      y += bh;
+    }
+    const jacket = pick(SPINES, r());
+    for (const s of [-1, 1]) {
+      p.add(BOX, cx + s * 0.23, y + 0.13, 0, 0.5, 0.04, 0.66, jacket, MATTE, 0.15, 0, 0, 0, -s * 0.5);
+      p.add(BOX, cx + s * 0.22, y + 0.1, 0, 0.46, 0.04, 0.6, K.paper, MATTE, 0.15, 0, 0, 0, -s * 0.5);
+    }
+  } else if (quirk === 3) {
+    // A momiji the settler wouldn't fell: the roof was built round it, a collar of moss where it comes through.
+    const mx = 0.9, mz = -0.8, my = ridge - Math.abs(mz) * (rise + 0.1) / ez;
+    p.add(CYL, mx, H - 0.3, mz, 0.4, my - H + 0.4, 0.4, C("#5a3f30"));
+    p.add(LUMP, mx, my, mz, 0.6, 0.18, 0.55, C("#6d8f45"), LEAF);
+    for (const [ox, oz] of [[0.35, 0.1], [-0.3, -0.15]]) p.add(LUMP, mx + ox, my - oz * 0.6, mz + oz, 0.28, 0.12, 0.26, C("#7d9f50"), LEAF);
+    momiji(p, mx, my, mz, 0.85, v);
+  } else if (quirk === 4) {
+    // Koinobori: carp streamers on a white pole by the gable, swimming downwind under a gilt wheel.
+    const px = L / 2 + 1.4, pz = front - 0.6, top = 6.6;
+    p.seg(px, -0.2, pz, px, top, pz, 0.13, K.cream, MATTE, 0.6);
+    p.add(BALL, px, top + 0.08, pz, 0.12, 0.12, 0.12, K.gold, MATTE, 0.6);
+    p.add(TORUS, px, top - 0.25, pz, 0.6, 0.6, 1.2, K.gold, MATTE, 0.6, 0, 0, HALF);
+    const wy = Math.atan2(1, 0.35) - yaw;
+    [[top - 0.65, 2.0, K.ink], [top - 1.6, 1.6, K.red], [top - 2.45, 1.3, C("#3a6db0")]].forEach(([cy, len, col]) => {
+      const rad = len * 0.2;
+      p.push(px, cy, pz, wy, 0.1);
+      p.add(BALL, 0, 0, len * 0.5, rad, rad, len * 0.5, col, MATTE, 0.6);
+      p.add(TORUS, 0, 0, 0.06, rad * 2.1, rad * 2.1, 0.9, K.cream, MATTE, 0.6);
+      for (const t of [0.35, 0.62]) { const rr = rad * Math.sqrt(1 - ((t - 0.5) / 0.5) ** 2) * 2.05; p.add(TORUS, 0, 0, len * t, rr, rr, 0.8, shade(col, 1.6), MATTE, 0.6); }
+      for (const s of [-1, 1]) {
+        p.add(BALL, s * rad * 0.72, rad * 0.25, len * 0.12, 0.1, 0.1, 0.06, K.cream, MATTE, 0.6);
+        p.add(BALL, s * rad * 0.78, rad * 0.25, len * 0.12, 0.05, 0.05, 0.04, K.ink, MATTE, 0.6);
+        p.add(BOX, 0, s * rad * 0.35, len * 1.02, 0.04, rad * 0.9, len * 0.24, col, MATTE, 0.7, 0, 0, s * 0.5);
+      }
+      p.pop();
+    });
+    p.solid(px, pz, 0.22);
+  } else {
+    // A deck on the ridge for the stars: a ladder up the front slope, a rail, a cushion, a brass telescope, a lantern.
+    const sx = -0.5, dy = ridge + 0.45, slope = (rise + 0.1) / ez;
+    for (const a of [-0.8, 0.8]) for (const b of [-0.65, 0.65]) p.add(BOX, sx + a, (ridge - Math.abs(b) * slope + dy) / 2 - 0.05, b, 0.1, dy - ridge + Math.abs(b) * slope + 0.1, 0.1, CEDAR);
+    p.add(BOX, sx, dy, 0, 1.9, 0.1, 1.6, K.plank);
+    for (const a of [-0.9, 0.9]) for (const b of [-0.75, 0.75]) p.add(BOX, sx + a, dy + 0.32, b, 0.07, 0.6, 0.07, CEDAR);
+    for (const b of [-0.75, 0.75]) p.add(BOX, sx, dy + 0.6, b, 1.88, 0.06, 0.06, CEDAR);
+    for (const a of [-0.9, 0.9]) p.add(BOX, sx + a, dy + 0.6, 0, 0.06, 0.06, 1.55, CEDAR);
+    p.add(BOX, sx - 0.35, dy + 0.09, 0.15, 0.55, 0.09, 0.55, NOREN[0]);
+    const tx = sx + 0.35, ty = dy + 0.85, tz = -0.2;
+    for (const [lx, lz] of [[-0.3, 0.2], [0.3, 0.2], [0, -0.3]]) p.seg(tx + lx, dy + 0.05, tz + lz, tx, ty, tz, 0.035, K.dark);
+    p.seg(tx - 0.35, ty - 0.12, tz + 0.25, tx + 0.45, ty + 0.5, tz - 0.4, 0.14, K.brass);
+    p.seg(tx + 0.45, ty + 0.5, tz - 0.4, tx + 0.55, ty + 0.58, tz - 0.48, 0.18, K.brass);
+    paperLamp(p, sx - 0.9, dy + 0.6, 0.75);
+    ladder(p, sx, 0, -ez - 0.75, H + 0.15, -ez + 0.02, 7);
+    ladder(p, sx, H + 0.02, -ez + 0.05, dy + 0.05, -0.78, 7);
+  }
+}
+// Two rails and their rungs, from (y0, z0) to (y1, z1) at local x.
+function ladder(p, x, y0, z0, y1, z1, n) {
+  for (const s of [-1, 1]) p.seg(x + s * 0.24, y0, z0, x + s * 0.24, y1, z1, 0.06, K.wood);
+  for (let k = 1; k < n; k++) { const t = k / n; p.add(BOX, x, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, 0.5, 0.05, 0.07, K.wood); }
+}
+// A stone lantern: a footed post, a fire box whose windows are lit after dark, a broad cap and a jewel on top.
+function ishidoro(p, x, z, yaw, s = 1) {
+  const st = C("#aaa69e"), dk = shade(st, 0.82);
+  p.frame(x, ground(x, z) - 0.05, z, yaw, s, x * 0.3);
+  p.add(BOX, 0, 0.08, 0, 0.64, 0.18, 0.64, dk, STONE);
+  p.add(CYL, 0, 0.16, 0, 0.28, 0.64, 0.28, st, STONE);
+  p.add(BOX, 0, 0.84, 0, 0.52, 0.1, 0.52, st, STONE);
+  p.add(BOX, 0, 1.05, 0, 0.4, 0.34, 0.4, st, STONE);
+  p.add(BOX, 0, 1.05, 0, 0.42, 0.17, 0.2, C("#3a3632"), GLOW, 0, 1);
+  p.add(BOX, 0, 1.05, 0, 0.2, 0.17, 0.42, C("#3a3632"), GLOW, 0, 1);
+  p.add(HEX, 0, 1.22, 0, 1.0, 0.12, 1.0, dk, STONE);
+  p.add(CONE, 0, 1.33, 0, 0.8, 0.26, 0.8, dk, STONE);
+  p.add(BALL, 0, 1.62, 0, 0.09, 0.12, 0.09, st, STONE);
+  p.glow(0, 1.05, 0, 1.5, K.warm, 0.7);
+  p.lamp(0, 0, 4, 0.4);
+  p.solid(0, 0, 0.38);
+}
+// ---- follies ----------------------------------------------------------------------
+// What the settlers built for no reason but that they wanted to: out in the open country, away from the lanes.
+const VERM = C("#b8432f"), WISTERIA = ["#a58bd6", "#b9a0e2", "#8f78c8", "#cbb7ec"].map(C);
+// The lowest of the ground at the centre and eight points round it, and how far it rises above that.
+function footing8(x, z, r) {
+  let lo = ground(x, z), hi = lo;
+  for (let k = 0; k < 8; k++) { const h = ground(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  return [lo, hi - lo];
+}
+// Local x, z in a folly's frame to a world point.
+const fAt = (it, lx, lz) => [it.x + Math.cos(it.yaw) * lx + Math.sin(it.yaw) * lz, it.z - Math.sin(it.yaw) * lx + Math.cos(it.yaw) * lz];
+// A drystone broch, the kind the Picts left on the headlands, with a pagoda of three storeys grown out of its top.
+function pagodaBroch(p, it) {
+  const [lo] = footing8(it.x, it.z, 3), r = rng(Math.floor(it.v * 1e6) + 31), R = 2.7;
+  p.frame(it.x, lo - 0.1, it.z, it.yaw, 1, it.v * 5);
+  for (let k = 0; k < 7; k++) {
+    const y = k * 0.42, rk = R - 0.06 * k + 0.012 * k * k, n = 15;
+    p.add(CYL, 0, y, 0, rk * 2, 0.43, rk * 2, shade(K.dyke, 0.92 + r() * 0.12), STONE);
+    for (let j = 0; j < n; j++) {
+      const a = ((j + (k % 2) * 0.5) / n) * TAU, cx = Math.sin(a) * rk, cz = Math.cos(a) * rk;
+      if (cz > 0 && Math.abs(cx) < 0.7 && y < 2) continue;
+      p.add(LUMP, cx, y + 0.21, cz, 0.62 + r() * 0.2, 0.2, 0.3, shade(K.dyke, 0.82 + r() * 0.3), STONE, 0, 0, a + HALF);
+    }
+  }
+  // Its one low door, a lintel slab over it, and a noren so it's plainly lived in.
+  p.add(BOX, 0, 0.9, R - 0.05, 1.0, 1.8, 0.3, K.dark);
+  p.add(BOX, 0, 1.9, R + 0.05, 1.5, 0.22, 0.42, shade(K.dyke, 0.85), STONE);
+  noren(p, 0, 1.75, R + 0.12, 1.0, 0.7, NOREN[1]);
+  paperLamp(p, 0.95, 1.95, R + 0.3);
+  // A cedar gallery round the top of the wall.
+  const top = 2.94;
+  p.add(HEX, 0, top, 0, (R + 0.4) * 2.1, 0.16, (R + 0.4) * 2.1, CEDAR);
+  for (let k = 0; k < 6; k++) {
+    const a0 = (k / 6) * TAU, a1 = ((k + 1) / 6) * TAU, rr = R + 0.25;
+    const [x0, z0, x1, z1] = [Math.cos(a0) * rr, Math.sin(a0) * rr, Math.cos(a1) * rr, Math.sin(a1) * rr];
+    p.add(BOX, x0, top + 0.45, z0, 0.1, 0.6, 0.1, CEDAR);
+    p.seg(x0, top + 0.72, z0, x1, top + 0.72, z1, 0.07, CEDAR);
+    p.seg(x0, top + 0.42, z0, x1, top + 0.42, z1, 0.04, CEDAR);
+  }
+  // Three storeys, each smaller, white walls on vermilion posts, paper in the windows, roofs flicked up at the corners.
+  let y = top + 0.16;
+  for (let t = 0; t < 3; t++) {
+    const rw = 1.75 - 0.38 * t, hw = 1.3 - 0.15 * t, ro = rw + 0.95 - 0.1 * t;
+    p.add(HEX, 0, y, 0, rw * 2, hw, rw * 2, K.white);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU, m = ((k + 0.5) / 6) * TAU, ap = rw * 0.866 + 0.02;
+      p.add(CYL, Math.cos(a) * rw, y, Math.sin(a) * rw, 0.17, hw, 0.17, VERM);
+      p.add(BOX, Math.cos(m) * ap, y + hw * 0.55, Math.sin(m) * ap, rw * 0.62, hw * 0.5, 0.05, WASHI, GLOW, 0, 0.8, Math.atan2(Math.cos(m), Math.sin(m)));
+      p.add(BOX, Math.cos(m) * (ap + 0.02), y + hw - 0.1, Math.sin(m) * (ap + 0.02), rw + 0.05, 0.12, 0.06, VERM, MATTE, 0, 0, Math.atan2(Math.cos(m), Math.sin(m)));
+    }
+    p.add(HEX, 0, y + hw, 0, ro * 2, 0.12, ro * 2, TILE, STONE);
+    p.add(CONE, 0, y + hw + 0.1, 0, ro * 2, 0.75, ro * 2, TILE, STONE);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU, cx = Math.cos(a) * ro, cz = Math.sin(a) * ro;
+      flick(p, cx * 0.94, y + hw + 0.04, cz * 0.94, Math.atan2(cx, cz), TILE, 0.5 - t * 0.06, 0.8);
+      if (t === 0 && k % 2 === 0) paperLamp(p, cx * 0.92, y + hw - 0.02, cz * 0.92, CHOCHIN, 0.8);
+    }
+    p.glow(0, y + hw * 0.55, 0, rw * 1.6, K.warm, 0.45);
+    y += hw + 0.44;
+  }
+  // The sorin: a spire of nine rings and a gilt flame.
+  const sb = y - 0.1;
+  p.add(CYL, 0, sb, 0, 0.16, 2.4, 0.16, K.dark, MATTE, 0.15);
+  for (let k = 0; k < 6; k++) p.add(TORUS, 0, sb + 0.5 + k * 0.24, 0, 0.62 - k * 0.04, 0.62 - k * 0.04, 0.9, K.gold, MATTE, 0.15, 0, 0, HALF);
+  p.add(BALL, 0, sb + 2.15, 0, 0.16, 0.16, 0.16, K.gold, MATTE, 0.15);
+  p.add(CONE, 0, sb + 2.25, 0, 0.22, 0.45, 0.22, K.gold, MATTE, 0.15);
+  p.glow(0, 0.9, R + 0.6, 1.6, K.warm, 0.6);
+  p.lamp(0, R + 1.6, 7, 0.65);
+  p.solid(0, 0, R + 0.3);
+}
+// An island with a teahouse on it, hung in the air over a field: its own maple, its own stream pouring off the edge
+// and coming apart into mist long before the ground, and a rope ladder down for visitors.
+function skyIsle(p, it) {
+  const [lo] = footing8(it.x, it.z, 3.5), r = rng(Math.floor(it.v * 1e6) + 37), Y = 5.4, rock = C("#8c8a84");
+  p.frame(it.x, lo, it.z, it.yaw, 1, it.v * 5);
+  p.add(CONE, 0, Y - 0.1, 0, 6.6, 4.2, 6.2, rock, STONE, 0, 0, 0, PI);
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * TAU + 0.5 + r() * 0.35, d = 1.4 + r() * 1.3, dy = 0.5 + (3.2 - d) * 0.9;
+    p.add(LUMP, Math.cos(a) * d, Y - dy, Math.sin(a) * d, 1.0 + r() * 0.5, 0.9 + r() * 0.5, 1.0 + r() * 0.5, shade(rock, 0.85 + r() * 0.25), STONE);
+  }
+  for (let k = 0; k < 5; k++) {
+    const a = r() * TAU, d = 1.2 + r() * 1.2;
+    p.seg(Math.cos(a) * d, Y - 0.4, Math.sin(a) * d, Math.cos(a) * d * 0.8, Y - 1.4 - r(), Math.sin(a) * d * 0.8, 0.06, C("#6b5a44"), MATTE, 0.05);
+  }
+  p.add(CYL, 0, Y - 0.25, 0, 6.9, 0.32, 6.5, K.turf, LEAF);
+  p.add(LUMP, 0, Y + 0.02, 0, 3.3, 0.2, 3.1, shade(K.turf, 1.06), LEAF);
+  // The teahouse: shoji walls lit from inside, a cedar frame, a roof flicked up at all four corners.
+  const tx = -0.7, tz = -0.5, hw = 1.15, h = 1.6;
+  p.add(BOX, tx, Y + 0.12, tz, hw * 2 + 0.4, 0.24, hw * 2 + 0.4, CEDAR);
+  p.add(BOX, tx, Y + 0.24 + h / 2, tz, hw * 2, h, hw * 2, WASHI, GLOW, 0, 0.85);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(BOX, tx + sx * hw, Y + 0.24 + h / 2, tz + sz * hw, 0.13, h, 0.13, CEDAR);
+  for (const k of [-0.4, 0.4]) for (const sd of [-1, 1]) {
+    p.add(BOX, tx + k * hw * 2 * 0.5, Y + 0.24 + h / 2, tz + sd * (hw + 0.01), 0.05, h, 0.03, CEDAR);
+    p.add(BOX, tx + sd * (hw + 0.01), Y + 0.24 + h / 2, tz + k * hw * 2 * 0.5, 0.03, h, 0.05, CEDAR);
+  }
+  p.add(BOX, tx, Y + 0.24 + h * 0.62, tz, hw * 2 + 0.04, 0.05, hw * 2 + 0.04, CEDAR);
+  p.add(BOX, tx, Y + 0.24 + h, tz, hw * 2 + 0.25, 0.12, hw * 2 + 0.25, CEDAR);
+  p.add(ROOF, tx, Y + 0.3 + h, tz, hw * 2 + 1.1, 1.2, hw * 2 + 0.6, SHINGLE, STONE);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) flick(p, tx + sx * (hw + 0.55), Y + 0.28 + h, tz + sz * (hw + 0.3), Math.atan2(sx, sz), SHINGLE, 0.6);
+  p.glow(tx, Y + 1.1, tz + hw + 0.4, 1.8, K.warm, 0.6);
+  paperLamp(p, tx + hw + 0.3, Y + h + 0.2, tz + hw + 0.1);
+  // The stream off the east lip, thinning to spray, then to mist.
+  const wx = 3.45, wz = 0.5;
+  p.add(BOX, 2.4, Y + 0.1, wz, 2.2, 0.06, 0.45, shade(K.water, 1.05), GLOW, 0, 0.2);
+  for (let k = 0; k < 4; k++) p.add(BALL, wx + 0.05 + k * 0.05, Y - 0.25 - k * 0.6, wz, 0.2 + k * 0.03, 0.42, 0.1, shade(K.water, 1.12 - k * 0.04), GLOW, 0.05, 0.25);
+  for (let k = 0; k < 8; k++) {
+    const d = 2.6 + k * 0.3, sp = 0.2 + k * 0.12;
+    p.add(BALL, wx + 0.25 + (r() - 0.5) * sp, Y - d, wz + (r() - 0.5) * sp, 0.24 + k * 0.05, 0.2 + k * 0.035, 0.24 + k * 0.05, K.smoke, PUFF, 0.1);
+  }
+  // The rope ladder down the west side, a stone lantern lit at its foot.
+  const lx = -2.7, lz = 1.6, [fx, fz] = fAt(it, lx - 0.9, lz + 0.9), fy = ground(fx, fz) - lo;
+  for (const s of [-1, 1]) p.seg(lx + s * 0.25, Y + 0.1, lz, lx - 0.9 + s * 0.25, fy, lz + 0.9, 0.04, K.rope, MATTE, 0.04);
+  for (let k = 1; k < 14; k++) {
+    const t = k / 14;
+    p.add(BOX, lx - 0.9 * t, Y + 0.1 + (fy - Y - 0.1) * t, lz + 0.9 * t, 0.5, 0.05, 0.08, K.wood, MATTE, 0.04);
+  }
+  p.solid(lx - 0.9, lz + 0.9, 0.35);
+  p.lamp(0, 0, 6, 0.4);
+  momiji(p, 1.3, Y + 0.1, -1.4, 0.8, (it.v * 3.1) % 1);
+  const [ix, iz] = fAt(it, lx - 1.9, lz + 1.4);
+  ishidoro(p, ix, iz, it.yaw, 0.85);
+}
+// A round moon gate in a harled wall that encloses nothing: wisteria hanging off its coping, stepping stones
+// through it, a lantern and a maple on the far side.
+function moonGate(p, it) {
+  const [lo] = footing8(it.x, it.z, 4), R = 1.55, cy = R + 0.02, W = 4.2, top = 3.15, harl = K.white;
+  p.frame(it.x, lo - 0.05, it.z, it.yaw, 1, it.v * 5);
+  p.add(BOX, 0, 0.12, 0, W * 2 + 0.1, 0.34, 0.62, C("#3c3a38"), STONE);
+  for (let y = 0.29; y < top - 0.01; y += 0.18) {
+    const ym = y + 0.09, d = ym - cy, hw = Math.abs(d) < R ? Math.sqrt(R * R - d * d) : 0;
+    if (hw <= 0) { p.add(BOX, 0, ym, 0, W * 2, 0.185, 0.5, harl); continue; }
+    for (const s of [-1, 1]) p.add(BOX, s * (W + hw) / 2, ym, 0, W - hw, 0.185, 0.5, harl);
+  }
+  p.add(TORUS, 0, cy, 0, R * 2 + 0.18, R * 2 + 0.18, 4, C("#b2ada3"), STONE);
+  // The coping: a little tiled roof the length of the wall, its ends turned up.
+  p.add(ROOF, 0, top, 0, 0.95, 0.42, W * 2 + 0.5, TILE, STONE, 0, 0, HALF);
+  p.add(BOX, 0, top + 0.43, 0, W * 2 + 0.6, 0.08, 0.12, TILE, STONE);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) flick(p, sx * (W + 0.2), top + 0.02, sz * 0.42, Math.atan2(sx, sz * 0.6), TILE, 0.5);
+  // Wisteria, falling either side.
+  const rw = rng(Math.floor(it.v * 1e6) + 41);
+  for (let k = 0; k < 26; k++) {
+    const x = (rw() * 2 - 1) * (W - 0.2), sz = rw() < 0.5 ? -1 : 1, l = 0.35 + rw() * 0.45;
+    if (Math.abs(x) < 0.4 && rw() < 0.7) continue;
+    p.add(LUMP, x, top + 0.05, sz * 0.42, 0.5, 0.2, 0.3, C("#6a8f43"), LEAF, 0.2);
+    p.add(BALL, x, top - 0.05 - l, sz * 0.5, 0.15, l, 0.15, pick(WISTERIA, rw()), PUFF, 0.35, 0.12);
+  }
+  // Stones stepped through the gate and on.
+  for (let k = -4; k <= 4; k++) {
+    const sz = k * 0.78, sx = Math.sin(k * 1.7) * 0.18, [gx, gz] = fAt(it, sx, sz);
+    p.add(CYL, sx, ground(gx, gz) - lo + 0.02, sz, 0.62, 0.08, 0.5, shade(K.flag, 0.95 + (k & 1) * 0.06), STONE, 0, 0, k * 0.7);
+  }
+  p.lamp(0, 1.5, 5, 0.4);
+  for (const s of [-1, 1]) p.block(s * (W + R + 0.15) / 2, 0, (W - R - 0.15) / 2, 0.32);
+  const [mx, mz] = fAt(it, -2.6, -2.7);
+  maple(p, { x: mx, z: mz, s: 0.95, yaw: it.yaw + 1, v: (it.v * 5.3) % 1 });
+  const [ix, iz] = fAt(it, 1.6, 1.4);
+  ishidoro(p, ix, iz, it.yaw + 0.4, 0.9);
+}
+// A raised cedar platform for tea in the open, three great janome umbrellas leaning over it on bamboo poles.
+function wagasa(p, it) {
+  const [lo] = footing8(it.x, it.z, 3), r = rng(Math.floor(it.v * 1e6) + 43), PY = 0.5, tat = C("#cdbf86");
+  p.frame(it.x, lo - 0.05, it.z, it.yaw, 1, it.v * 5);
+  for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) p.add(CYL, sx * 2.05, -0.3, sz * 1.55, 0.18, PY + 0.25, 0.18, CEDAR);
+  p.add(BOX, 0, PY, 0, 4.4, 0.14, 3.4, CEDAR);
+  for (const sx of [-1, 1]) {
+    p.add(BOX, sx * 1.0, PY + 0.09, 0, 1.92, 0.05, 2.95, tat);
+    p.add(BOX, sx * 1.0, PY + 0.1, 1.46, 1.92, 0.05, 0.07, K.ink);
+    p.add(BOX, sx * 1.0, PY + 0.1, -1.46, 1.92, 0.05, 0.07, K.ink);
+  }
+  p.add(BOX, 0, PY - 0.1, 2.05, 1.2, 0.2, 0.5, K.stone, STONE);
+  // A low table with the pot and cups out, cushions round it.
+  p.add(BOX, 0, PY + 0.42, 0, 1.1, 0.07, 0.65, C("#3f2c22"));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(BOX, sx * 0.48, PY + 0.25, sz * 0.26, 0.06, 0.32, 0.06, C("#3f2c22"));
+  p.add(BALL, 0.15, PY + 0.55, 0, 0.13, 0.11, 0.13, K.iron);
+  p.seg(0.27, PY + 0.55, 0, 0.38, PY + 0.62, 0, 0.04, K.iron);
+  for (const cx of [-0.3, -0.12]) p.add(CYL, cx, PY + 0.46, 0.12, 0.09, 0.07, 0.09, K.cream);
+  [[0, 0.85], [-0.95, 0], [0.95, 0], [0, -0.85]].forEach(([cx, cz], k) => p.add(BOX, cx, PY + 0.17, cz, 0.55, 0.1, 0.55, NOREN[(k + Math.floor(it.v * 5)) % 5]));
+  // The umbrellas: red, indigo and ochre, each with its pale ring, tilted the way the poles were set.
+  [[-1.6, -1.9, 0.2, C("#b8352e")], [1.5, -1.7, -0.35, C("#2f4a7a")], [2.6, 1.0, 0.5, C("#c58a3a")]].forEach(([ux, uz, lean, col], k) => {
+    const yaw = Math.atan2(-ux, -uz), tilt = 0.18 + r() * 0.12, rad = 1.9 - k * 0.15;
+    p.push(ux, -0.1, uz, yaw, tilt, lean * 0.3);
+    p.add(CYL, 0, 0, 0, 0.12, 3.9, 0.12, C("#b9a15a"), MATTE, 0.08);
+    for (const by of [1.2, 2.3]) p.add(CYL, 0, by, 0, 0.14, 0.04, 0.14, shade(C("#b9a15a"), 0.8), MATTE, 0.08);
+    p.add(CONE, 0, 3.55, 0, rad * 2, 0.75, rad * 2, col, MATTE, 0.08);
+    const ry = 3.55 + 0.75 * (1 - 0.62), rr = rad * 0.62;
+    p.add(TORUS, 0, ry, 0, rr * 2, rr * 2, 0.5, WASHI, MATTE, 0.08, 0, 0, HALF);
+    p.add(CONE, 0, 3.5, 0, rad * 1.96, 0.05, rad * 1.96, shade(col, 0.7), MATTE, 0.08);
+    p.add(BALL, 0, 4.32, 0, 0.1, 0.09, 0.1, K.ink, MATTE, 0.08);
+    p.pop();
+    p.solid(ux, uz, 0.2);
+  });
+  for (const [lx, lz] of [[-2.05, 1.55], [2.05, -1.55]]) {
+    p.seg(lx, PY, lz, lx, PY + 1.6, lz, 0.07, CEDAR);
+    p.seg(lx, PY + 1.55, lz, lx + Math.sign(lx) * 0.4, PY + 1.55, lz, 0.05, CEDAR);
+    paperLamp(p, lx + Math.sign(lx) * 0.38, PY + 1.53, lz);
+  }
+  p.lamp(0, 0, 6, 0.5);
+  p.block(0, 0, 2.25, 1.75);
+}
+const FOLLY = [pagodaBroch, skyIsle, moonGate, wagasa];
+function folly(p, it) { FOLLY[it.form % FOLLY.length](p, it); }
 // The stretches of [a, b] left between holes, each hole [x, w].
 const spans = (a, b, holes) => {
   const out = [];
@@ -5338,6 +5715,12 @@ function station(p, it) {
   for (let k = n0; k < p.rooms.length; k++) if (!p.rooms[k].open) p.rooms[k].st = st.id;
   st.door = b.door;
   for (const [k, sx, sz, sy] of L.seats) SEATS[k](p, sx, sz, sy);
+  // A stone lantern either side of the gate, lit at dusk like the rest of the glen.
+  const [gx0, gz0] = L.gate;
+  for (const s of [-1, 1]) {
+    const lx = gx0 + ux * 0.9 + uz * s * 1.35, lz = gz0 + uz * 0.9 - ux * s * 1.35;
+    if (laneDist(lx, lz) > LANE_HALF + 0.6) ishidoro(p, lx, lz, Math.atan2(ux, uz), 0.9);
+  }
   if (b.paved) return;
   const gx = st.x + Math.sin(st.yaw) * (L.gateR - 0.6), gz = st.z + Math.cos(st.yaw) * (L.gateR - 0.6);
   const [dx, dz] = b.door, cx = dx + Math.sin(f) * 3.5, cz = dz + Math.cos(f) * 3.5, pts = [];
@@ -6539,15 +6922,16 @@ function coble(p, it) {
   p.add(BOX, 0.58, 0.6, 3.5, 0.24, 0.16, 0.02, K.red);
 }
 const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)), birch: (p, it) => birch(p, it.x, it.z, it.s, it.v),
-  grass, susuki, drift, maple, bamboo, hydrangea };
+  grass, susuki, drift, maple, bamboo, hydrangea, folly };
 const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck", "wanderer", "fox", "hare", "deer", "heron"]);
 // Everything that stands still in a chunk, plus what the living world needs from it.
 export function buildStatic(chunk, items = chunkContent(chunk)) {
   const p = new Parts(256).reset(chunk.ox, chunk.oz);
-  p.key = `${chunk.cx},${chunk.cz}`; p.movers = []; p.bridges = []; p.stations = []; p.studies = [];
+  p.key = `${chunk.cx},${chunk.cz}`; p.movers = []; p.bridges = []; p.stations = []; p.studies = []; p.marks = [];
   GRID = chunk.grid; ROOMS = p.rooms;
   try {
     items.forEach((it, i) => {
+      if (it.k === "folly" || it.k === "cottage") p.marks.push(it);
       if (it.k === "blossom") tree(p, it, true);
       else if (STILL[it.k]) STILL[it.k](p, it);
       else if (it.k === "bridge") { bridge(p, it); p.bridges.push(it); }

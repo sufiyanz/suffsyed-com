@@ -244,6 +244,21 @@ environment, so it never weighs on the home page or the reader.
   pass, so the outline never scribbles round each blade. `air.js` carries the
   drifting petals by day and small swarms of fireflies over the grass at night,
   floating a metre or two up so their glow cards clear the ground.
+- **Homes made their own** (`homely()`, `FOLLY` in `models.js`). Every lane
+  cottage is a harled Scottish croft the settlers have half turned Japanese: a
+  cedar porch under a shingle gable with chochin, a noren in the door, eaves
+  flicked up at the corners and, on most, an iris ridge. Each also has one quirk
+  from `hash3(x, z, 11) % 6`: moon windows in the gables, a paper balloon
+  tethered to the chimney, a chimney of stacked books, a momiji growing up
+  through the back roof, a koinobori, or a star deck with ladders on the ridge.
+  `momiji()` re-anchors its sway to its own foot, so a tree on a roof or an
+  island moves like a tree. Stone lanterns (`ishidoro`) flank each house's gate.
+  On open pasture, about one chunk in sixteen (`chunkContent` in `land.js`, seed
+  918) holds a folly a settler built for the joy of it: a drystone broch
+  carrying a three-storey pagoda, a sky island with a teahouse and a waterfall
+  that turns to mist, a moon gate dripping wisteria, or a tea platform under
+  janome umbrellas. Follies keep clear of lanes, walks, crops, water, hedges and
+  anything built, and clear away whatever grows where they stand.
 - **The houses** (`STATION_DEFS` in `land.js`, `BUILD` in `models.js`): each house
   has its own builder and furniture, from the observatory's brass telescope to
   the press's narrowboat. `stationLayout(st)` is the one source for where things
