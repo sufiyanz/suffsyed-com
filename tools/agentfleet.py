@@ -21,7 +21,7 @@ HOUSE_WIDTHS = (320, 640)
 # picture already fetched and the step between the pages carries it across.
 HOUSE_SIZES = "(max-width: 700px) 46vw, 18vw"
 CARD = "/assets/agentfleet/share.jpg"
-MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js")
+MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
@@ -36,6 +36,9 @@ ZOOM_OUT_ICON = ICON.format('<path d="M3 8h10"/>')
 ZOOM_IN_ICON = ICON.format('<path d="M3 8h10M8 3v10"/>')
 MAP_ICON = ICON.format('<path d="M1.5 3.5 5.5 1.5l5 2 4-2v11l-4 2-5-2-4 2z"/><path d="M5.5 1.5v11M10.5 3.5v11"/>')
 CLOSE_ICON = ICON.format('<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>')
+SOUND_ICON = ICON.format('<path d="M1.5 6h2.5L7.5 3v10L4 10H1.5z"/>'
+                         '<path class="fleet-tool__on" d="M10 5.5c.8.7 1.2 1.5 1.2 2.5s-.4 1.8-1.2 2.5M12.2 3.3c1.4 1.2 2.1 2.8 2.1 4.7s-.7 3.5-2.1 4.7"/>'
+                         '<path class="fleet-tool__off" d="M10.5 6l4 4M14.5 6l-4 4"/>')
 LANTERN_ICON = ICON.format('<path d="M8 1v1.5M5.5 3.5h5M6 3.5 5 5.5v6l1 2h4l1-2v-6l-1-2"/><path d="M8 7.2c.9.9 1 1.9.4 2.6-.5.5-1.3.4-1.6-.2-.3-.7.3-1.5 1.2-2.4z"/>')
 
 
@@ -316,6 +319,7 @@ def render_agentfleet(data, size, house_size, out):
 {window}<span class="fleet-ring" id="fleet-ring" aria-hidden="true"></span>
 <div class="fleet-tags" data-fleet-tags></div>
 <div class="fleet-tools" data-fleet-tools>
+<button class="fleet-tool fleet-tool--sound" type="button" data-fleet-sound aria-pressed="false" title="Sound">{SOUND_ICON}<span class="sr-only">Sound</span></button>
 <button class="fleet-tool fleet-tool--full" type="button" data-fleet-full aria-keyshortcuts="F" title="Full screen">{FULL_ICON}<span class="sr-only" data-fleet-full-label>Full screen</span><kbd aria-hidden="true">F</kbd></button>
 <div class="fleet-zoom" role="group" aria-label="Zoom" data-fleet-zoom-group>
 <span class="fleet-zoom__cue" aria-hidden="true">Once more for the whole fleet at dusk</span>

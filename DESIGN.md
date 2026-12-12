@@ -494,6 +494,35 @@ environment, so it never weighs on the home page or the reader.
   - Closing the map always brings focus back into the glen. Safari doesn't
     focus clicked buttons, so the dialog would otherwise hand focus to the page
     and M and F would stop working.
+- **Sound** (`sound.js`) is made on the spot with WebAudio: noise through
+  filters and a few oscillators, so there are no recordings to fetch.
+  - It is off until the visitor presses the speaker in the tools row
+    (`aria-pressed`). The choice is kept in `localStorage` (`fleet:sound`).
+    When it was left on, the button shows pressed and the first tap or key in
+    the glen starts it, because browsers won't play before a gesture. It has
+    no key of its own: S walks.
+  - Level: full while the glen runs, 35% under the map, and silent (the
+    context suspended) when the glen is paused, scrolled away or hidden. Peaks
+    go through a compressor.
+  - Beds follow the land, from `at()` ten times a second:
+    - wind, stronger high up and by the sea, in gusts;
+    - the burn's babble, lapping at a loch or canal, and the sea coming in
+      every nine seconds or so, panned to the side the water lies on;
+    - a mill wheel, the forge near the smithy, voices near the tea room and
+      the coffee house, and crickets after dark.
+  - Indoors, the outside goes quiet and dull (a lowpass), and each room has its
+    own sounds (`ROOMS`): a door bell, a clock, cups, a typewriter, pages.
+  - One-off calls come from where they're made, by distance and side:
+    - birds by day (more at dawn), gulls by the sea, an owl at night;
+    - the foghorn, the smith's anvil, the cockerel at dawn, bees in the garden;
+    - a sheep, cow or duck nearby, and any that's just been startled;
+    - a courier's bicycle bell as one goes by.
+  - Footsteps follow the gait: wood on a floor or bridge, gravel on the lanes,
+    grass elsewhere, hooves on the pony, and oars in the boat.
+  - The story's sounds: the letterbox when a piece reaches your tray or a
+    house, a rising chime for the say-so, and a falling one for sending it back.
+  - `?debug` adds `__fleet.sound(on)`, which returns the context's state, the
+    level, the surface, the room and each bed's gain.
 - **Clouds** belong to the glen, not the window (`cloudAt`, `drawClouds` in
   `render.js`). The sky is a loose grid of 30-unit cells carried downwind, its
   course veering a little over the minutes; walking under them is real parallax,

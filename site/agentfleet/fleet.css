@@ -118,6 +118,10 @@
   flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
 }
 .fleet-tool__leave, .is-immersive .fleet-tool__enter { display: none; }
+/* Sound: off until asked for (sound.js). Off, the speaker is crossed and the ink quieter; on, it has its waves. */
+.fleet-tool--sound { padding: 0; rotate: -.5deg; color: var(--site-muted); }
+.fleet-tool--sound[aria-pressed="true"] { color: var(--site-ink); }
+.fleet-tool--sound[aria-pressed="true"] .fleet-tool__off, .fleet-tool--sound[aria-pressed="false"] .fleet-tool__on { display: none; }
 .is-immersive .fleet-tool__leave { display: inline; }
 .fleet-zoom { display: flex; rotate: -.5deg; }
 .fleet-zoom .fleet-tool { padding: 0; border-radius: 0; box-shadow: none; }
@@ -533,7 +537,7 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   .fleet, .is-immersive .fleet-stage { --fleet-mini-w: 124px; }
   .fleet-hint { left: 50%; }
   .fleet-tools {
-    top: calc(var(--fleet-top) - 4px); bottom: auto; display: grid; grid-template-columns: auto auto; justify-items: end; gap: 8px;
+    top: calc(var(--fleet-top) - 4px); bottom: auto; display: grid; grid-template-columns: repeat(3, auto); justify-items: end; gap: 8px;
   }
   .fleet-tool--full { padding: 0; }
   .fleet-mini { grid-column: 1 / -1; padding: 6px 6px 0; }

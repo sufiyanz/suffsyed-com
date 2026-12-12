@@ -5,6 +5,7 @@ import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, studyLayout, BIK
 import { Life, RIDES, WIND, local, slopeAt, strideFor } from "./life.js";
 import { Trail, GlenMap } from "./map.js";
 import { Errands } from "./errands.js";
+import { Sound } from "./sound.js";
 
 const PI = Math.PI, TAU = PI * 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -155,7 +156,7 @@ export class World {
     this.el = {
       stage: $("[data-fleet-stage]") ?? root, canvas: $("[data-fleet-canvas]"), window: $("[data-fleet-window]"), region: $("[data-fleet-region]"),
       time: $("[data-fleet-time]"), hint: $("[data-fleet-hint]"), tags: $("[data-fleet-tags]"), card: $("[data-fleet-card]"), status: $("[data-fleet-status]"),
-      full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"), tools: $("[data-fleet-tools]"), zoom: $("[data-fleet-zoom-group]"),
+      full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"), tools: $("[data-fleet-tools]"), zoom: $("[data-fleet-zoom-group]"), sound: $("[data-fleet-sound]"),
     };
     this.zooms = [...root.querySelectorAll("[data-fleet-zoom]")];
     // Every house's agents in one list, each knowing their house and their slot in its yard.
@@ -197,6 +198,7 @@ export class World {
     this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
     this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
     this.hourNow = 12; this.hintClock = 0; this.miniClock = 0; this.sayTimer = 0; this.offs = [];
+    this.sound = new Sound(this, this.el.sound);
     this.tick = this.tick.bind(this);
   }
 
@@ -1160,6 +1162,7 @@ export class World {
     if (!ch) return;
     this.stamps.set(id, performance.now());
     if (!this.errands.sayso(id)) { this.stamps.delete(id); return; }
+    this.sound.cue("sayso");
     const next = ch.stops[ch.at + 1];
     this.say(next ? `Signed. ${ch.courierName} takes it on to ${next.name}.` : "Signed.");
     this.drawStudy();
@@ -1167,6 +1170,7 @@ export class World {
   sendBack(id) {
     const ch = this.errands.chain(id), prev = ch?.stops[ch.at - 1];
     if (!ch || !this.errands.sendBack(id)) return;
+    this.sound.cue("back");
     this.say(`${ch.courierName} takes it back to ${prev?.name ?? "them"} for another go.`);
     this.drawStudy();
   }
@@ -1200,6 +1204,7 @@ export class World {
   // Something happened to a piece of work: redraw whatever card shows it, and see a ride-along through.
   onErrand(kind, ch) {
     const E = this.errands, c = ch.courier;
+    this.sound.cue(kind, ch);
     if (c && E.along === c) {
       if (kind === "waiting") {
         this.endRide(true);
@@ -1601,6 +1606,7 @@ export class World {
     if ((this.hintClock -= dt) <= 0) { this.hintClock = 0.2; this.hint(); }
     if ((this.placeClock -= dt) <= 0) { this.placeClock = 1; this.place(); }
     if ((this.miniClock -= dt) <= 0) { this.miniClock = 0.2; this.map.drawMini(); }
+    this.sound.update(dt);
   }
 
   // ---- the loop ----
@@ -1661,6 +1667,7 @@ export class World {
   // Keep painting while the world is on screen; rest when it isn't.
   wake() {
     const run = this.alive && !this.paused && !this.map.isOpen && this.ready && this.inView && document.visibilityState === "visible";
+    this.sound?.rest(run, this.alive && this.map.isOpen && document.visibilityState === "visible");
     if (run) { if (!this.raf) this.raf = requestAnimationFrame(this.tick); return; }
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     this.last = undefined;
@@ -1903,6 +1910,7 @@ export class World {
     this.ro?.disconnect(); this.io?.disconnect(); this.toolsRo?.disconnect();
     clearTimeout(this.sayTimer); clearTimeout(this.fullLater); clearTimeout(this.fullSettle);
     this.map.dispose();
+    this.sound?.dispose();
     this.trail.save(true);
     this.r.dispose();
   }
@@ -1961,6 +1969,7 @@ if (root) {
       errand: id => { w.openErrand(w.errands.courier(id)); return w.state(); },
       spots: () => w.spots.map(s => ({ ...s })),
       work: id => { w.openWork(id); return w.card; },
+      sound: on => { if (on != null) w.sound.toggle(!!on); return w.sound.state(); },
       goWork: (id, run) => { w.paused = false; w.wake(); w.goWork(id, run); return w.target && { ...w.target, path: undefined }; },
     };
   }, e => {

@@ -180,6 +180,10 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(stage.select_one("h1")["id"], stage["aria-labelledby"])
         self.assertEqual(stage.select_one("[data-fleet-full]")["aria-keyshortcuts"], "F")
         self.assertEqual(sorted(b["data-fleet-zoom"] for b in stage.select("[data-fleet-zoom]")), ["-1", "1"])
+        # Sound is a toggle in the window's tools, off until the visitor asks for it (sound.js remembers the choice).
+        sound = stage.select_one("[data-fleet-tools] button[data-fleet-sound]")
+        self.assertEqual(sound["aria-pressed"], "false")
+        self.assertEqual(sound.select_one(".sr-only").get_text(), "Sound")
         # world.js reads the houses from the page's JSON island. The page has no roster below the window to scroll away to,
         # and no row of names in the margin: the small map is the way about. Each agent's session is ticked off in order,
         # with exactly one step under way.
