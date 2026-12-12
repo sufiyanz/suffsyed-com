@@ -5,6 +5,7 @@ import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, studyLayout, BIK
 import { Life, RIDES, WIND, local, slopeAt, strideFor } from "./life.js";
 import { Trail, GlenMap } from "./map.js";
 import { Errands } from "./errands.js";
+import { Air } from "./air.js";
 import { Sound } from "./sound.js";
 import { buildInterior } from "./indoors.js";
 
@@ -185,6 +186,7 @@ export class World {
     this.dirty = false; this.pending = 0; this.nearDirty = false;
     this.solids = new Solids(); this.bridges = []; this.rooms = []; this.room = null; this.cutK = 0; this.leanK = 0; this.leanAt = null; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
     this.merged = new Merged(); this.dyn = new Parts(1024);
+    this.air = new Air((x, z) => this.at(x, z));
     // The room behind a house's door, while the visitor is in it; armed once they're clear of every doorway again.
     this.inside = null; this.armed = false; this.inMerged = new Merged();
     this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
@@ -1503,6 +1505,7 @@ export class World {
     const dyn = this.dyn.reset(ox, oz), own = this.life.draw(dyn, this.t, night, [this.cam.x, this.cam.z], P), I = this.inside;
     // Indoors the couriers are out of sight on the lanes, and the room's own candles and lamps are lit whatever the hour.
     const lamps = I ? [] : this.errands.draw(dyn, this.t, night, [this.cam.x, this.cam.z]);
+    if (!I) this.air.draw(dyn, this.t, this.hourNow, night, [this.cam.x, this.cam.z], this.reduced.matches);
     this.markTarget(dyn);
     r.upload("dynamic", dyn);
     r.uploadBlobs(dyn.blobData, dyn.blobs);

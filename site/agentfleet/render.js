@@ -1,8 +1,10 @@
 // The painted window: a small WebGL2 renderer for the endless glen.
 import { CHUNK, LANE_HALF, PALETTE, VERT_FLOATS, SEA_Y, CLIFF, STATIONS, STUDY, rng } from "./land.js";
 
-export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6, HEX: 7 };
-export const MESHES = 8;
+export const MESH = { BALL: 0, LUMP: 1, BOX: 2, CYL: 3, CONE: 4, ROOF: 5, TORUS: 6, HEX: 7, TUFT: 8, BLOOM: 9 };
+export const MESHES = 10;
+// The finest things (grass, flower heads) are many and low: they cast no shadow of their own.
+const FINE = MESH.TUFT;
 export const MAT = { MATTE: 0, LEAF: 1, WOOL: 2, STONE: 3, GLOW: 4, PUFF: 5, GLASS: 6 };
 export const PART_FLOATS = 20;
 export const GLOW_FLOATS = 8;
@@ -148,7 +150,39 @@ function hexPrism() {
   }
   return pack(pos, nrm, faces);
 }
-export const meshData = () => [ball(), lump(), box(), cyl(), cone(), roof(), torus(), hexPrism()];
+// A tuft of grass: blades from one root, each tapering and arching outwards, a unit tall and about a unit across.
+// Lit as if from above whichever side is seen, the way a painter would.
+function tuft(n = 9) {
+  const pos = [], nrm = [], faces = [];
+  for (let b = 0; b < n; b++) {
+    const a = (b / n) * Math.PI * 2 + (b % 2) * 0.45, ca = Math.cos(a), sa = Math.sin(a);
+    const tall = 0.62 + (0.38 * ((b * 5) % 7)) / 6, lean = 0.2 + (0.22 * ((b * 3) % 5)) / 4, r0 = 0.04 + 0.06 * (b % 3), w0 = 0.26;
+    const nb = norm([ca * 0.6, 1, sa * 0.6]), i0 = pos.length;
+    for (let i = 0; i < 3; i++) {
+      const t = i / 3, out = r0 + lean * t * t, y = tall * t * (1 - 0.18 * t), w = w0 * (1 - t * 0.85) * 0.5;
+      pos.push([ca * out - sa * w, y, sa * out + ca * w], [ca * out + sa * w, y, sa * out - ca * w]);
+      nrm.push(nb, nb);
+    }
+    pos.push([ca * (r0 + lean), tall * 0.82, sa * (r0 + lean)]); nrm.push(nb);
+    for (let i = 0; i < 2; i++) { const a0 = i0 + i * 2; faces.push([a0, a0 + 1, a0 + 3], [a0, a0 + 3, a0 + 2]); }
+    faces.push([i0 + 4, i0 + 5, i0 + 6]);
+  }
+  return pack(pos, nrm, faces);
+}
+// A flower head: six petals about a raised eye, a unit across and cupped a little; stretch it tall for a lily.
+function bloom(n = 6) {
+  const pos = [[0, 0.09, 0]], nrm = [[0, 1, 0]], faces = [];
+  for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; pos.push([Math.cos(a) * 0.1, 0.04, Math.sin(a) * 0.1]); nrm.push(norm([Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3])); }
+  for (let k = 0; k < n; k++) faces.push([0, 1 + ((k + 1) % n), 1 + k]);
+  for (let k = 0; k < n; k++) {
+    const a = ((k + 0.5) / n) * Math.PI * 2, c = Math.cos, s = Math.sin, d = 0.55, i = pos.length, nb = norm([c(a) * 0.35, 1, s(a) * 0.35]);
+    pos.push([c(a) * 0.05, 0.03, s(a) * 0.05], [c(a - d) * 0.3, 0.07, s(a - d) * 0.3], [c(a) * 0.5, 0.14, s(a) * 0.5], [c(a + d) * 0.3, 0.07, s(a + d) * 0.3]);
+    nrm.push(nb, nb, nb, nb);
+    faces.push([i, i + 1, i + 2], [i, i + 2, i + 3]);
+  }
+  return pack(pos, nrm, faces);
+}
+export const meshData = () => [ball(), lump(), box(), cyl(), cone(), roof(), torus(), hexPrism(), tuft(), bloom()];
 
 // ---- shaders ------------------------------------------------------------------
 const hex = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3));
@@ -276,6 +310,7 @@ void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
   border *= 22.;
 }
 uniform vec4 uArea[10];  // each yard: centre x, z, which yard, the house's facing
+uniform vec2 uWind; uniform float uSway;
 uniform vec4 uStudy[2];  // Suff's study, whose worn patch is plain grass whatever house is nearest; its path
 float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 float dot2(vec2 p, vec2 c, float r, float px) { return 1. - smoothstep(r - px, r + px, distance(p, c)); }
@@ -612,6 +647,11 @@ void main() {
   g *= .975 + .05 * vnoise(q * vec2(.9, 2.6), 21u);
   g *= .95 + .1 * vnoise(w * .11, 22u);
   g *= .97 + .06 * vnoise(w * 1.7, 20u);
+  // The wind combing the long grass: soft, paler bands rolling downwind across the fields, here and there.
+  vec2 wd = normalize(uWind);
+  float comb = dot(w, wd) * .22 - uTime * 1.25 + 3. * vnoise(w * .05, 201u);
+  float sheen = smoothstep(.5, 1., sin(comb)) * smoothstep(.3, .65, vnoise(w * .03 - wd * uTime * .05, 202u)) * uSway;
+  g = mix(g, g * vec3(1.08, 1.09, .95) + .025, sheen * .5);
   if (pal == 7) g *= .95 + .06 * smoothstep(.4, .6, abs(fract(q.y / 3.) - .5) * 2.);
   float meadow = float(id >> 24u) / 255.;
   if (pal < 6) {
@@ -783,13 +823,20 @@ void main() {
   vec3 col = g * (uAmb + uSunCol * diff * (1. - .65 * sh)) * mix(vec3(1), vec3(.88, .94, 1.06), sh * .6);
   col += g * lamps(vP);
   col *= 1. - .55 * contact(vP, N);
+  // Mist lies low by the water in places: faint by day, gathering at dawn and dusk and on still nights, drifting.
+  float hush = max(max((1. - smoothstep(.3, .6, uSun.y)) * (1. - uNight), uNight * .8), .3);
+  float mist = smoothstep(.48, .7, vnoise(w * .012 + 3.7, 198u)) * mix(.4, 1., 1. - smoothstep(1., 16., W)) * hush;
+  mist *= smoothstep(.3, .85, vnoise(w * vec2(.09, .14) + uTime * vec2(.05, .02), 199u) * .7 + vnoise(w * .3 - uTime * .035, 200u) * .45);
+  // By night only a thin silver veil, lit by the moon, never a wash of colour over the fields.
+  vec3 mc = mix(mix(vec3(.96, .95, .97), uSunCol * .5 + .5, .3 * (1. - smoothstep(.3, .6, uSun.y))), max(col * 1.35, vec3(.34, .37, .42)), uNight);
+  col = mix(col, mc, mist * mix(.6, .45, uNight));
   o = onPaper(sp, col, vis);
 }`;
 const PART_IN = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
 layout(location=2) in vec4 iA; layout(location=3) in vec4 iB; layout(location=4) in vec4 iQ;
 layout(location=5) in vec4 iC; layout(location=6) in vec4 iD;
-uniform float uSway; uniform vec2 uWind; uniform float uClock;
+uniform float uSway; uniform vec2 uWind, uOrigin; uniform float uClock;
 uniform vec4 uCut[2];  // the room the visitor stands in: centre, yaw, how far open; half size, floor, wall stub
 vec3 qrot(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 // Inside a room its lid melts away and the walls nearer the eye drop to a stub, so the visitor can be seen.
@@ -797,7 +844,11 @@ vec3 place(out vec3 A, out float lid) {
   A = vec3(iD.x, iD.w, iD.y);
   vec3 p = iA.xyz + qrot(iQ, aPos * iB.xyz);
   float h = max(p.y - A.y, 0.);
-  p.xz += uWind * sin(uClock * 1.7 + iD.z) * iB.w * h * h * .02 * uSway;
+  // The wind runs over the land in waves, and in slower gusts: whatever stands in the same place moves together, so a
+  // meadow ripples downwind rather than every blade nodding to itself.
+  vec2 wA = A.xz + uOrigin;
+  float run = dot(wA, uWind), gust = .55 + .45 * sin(run * .09 - uClock * 1.1);
+  p.xz += uWind * (sin(uClock * 1.7 + iD.z + run * .35) + .3) * gust * iB.w * h * h * .02 * uSway;
   p = A + (p - A) * grow(A);
   lid = 0.;
   int tag = int(iA.w + .5) >> 3;
@@ -834,6 +885,8 @@ void main() {
   if (vMat == 1) {
     float n = vnoise(vL.xz * 1.6 + vL.y, 50u), m = vnoise(vL.xy * 1.6 - vL.z, 51u);
     N = normalize(N + .8 * vec3(n - .5, (m - .5) * .5, m - .5)); c *= .88 + .24 * n;
+    // Grass catches the light at its tips.
+    c *= 1. + vC.a * smoothstep(.02, .55, vH);
   } else if (vMat == 2) {
     float n = vnoise(vL.xz * 6. + vL.y * 4., 52u);
     N = normalize(N + .5 * vec3(n - .5, 0, vnoise(vL.xy * 6., 53u) - .5)); c *= .94 + .1 * n;
@@ -1585,7 +1638,7 @@ export class Renderer {
   finish(common, L, target) {
     const gl = this.gl, P = this.post, { w, h, hw, hh } = P, [A, B, C] = P.half;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, P.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.scene);
-    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
     gl.bindVertexArray(this.empty);
@@ -1750,10 +1803,12 @@ export class Renderer {
     if (pr.u.uShadow) gl.uniform1i(pr.u.uShadow, 0);
     if (pr.u.uContact) gl.uniform1i(pr.u.uContact, 1);
   }
-  drawParts(pr) {
+  // Meshes from..to-1; the fine ones (grass, petals) start at FINE.
+  drawParts(from = 0, to = MESHES) {
     const gl = this.gl;
     const kinds = this.indoors ? INDOOR_SETS : OUTDOOR_SETS;
-    for (const m of this.meshes) for (const kind of kinds) {
+    for (const [i, m] of this.meshes.entries()) for (const kind of kinds) {
+      if (i < from || i >= to) continue;
       const s = m.sets[kind];
       if (!s.count) continue;
       gl.bindVertexArray(s.vao);
@@ -1791,8 +1846,8 @@ export class Renderer {
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
     gl.useProgram(this.prog.shadow.p);
-    this.uni(this.prog.shadow, { ...common, ...motion, uSun: sun, uShadowP: shadowP });
-    this.drawParts();
+    this.uni(this.prog.shadow, { ...common, ...motion, uOrigin: this.origin, uSun: sun, uShadowP: shadowP });
+    this.drawParts(0, FINE);
     gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
     gl.useProgram(this.prog.blur.p);
     gl.bindVertexArray(this.empty);
@@ -1831,15 +1886,24 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     const tp = this.prog.terrain;
     gl.useProgram(tp.p);
-    this.uni(tp, { ...common, ...light, uOrigin: this.origin, uArea: AREAS, uStudy: STUDY_AT });
+    this.uni(tp, { ...common, ...light, ...motion, uOrigin: this.origin, uArea: AREAS, uStudy: STUDY_AT });
     if (!this.indoors) for (const c of this.chunks.values()) {
       gl.uniform2f(tp.u.uChunk, c.ox - this.origin[0], c.oz - this.origin[1]);
       gl.bindVertexArray(c.vao);
       gl.drawElements(gl.TRIANGLES, CHUNK * CHUNK * 6, gl.UNSIGNED_SHORT, 0);
     }
     gl.useProgram(this.prog.part.p);
-    this.uni(this.prog.part, { ...common, ...light, ...motion, uEye: this.E });
-    this.drawParts();
+    this.uni(this.prog.part, { ...common, ...light, ...motion, uOrigin: this.origin, uEye: this.E });
+    this.drawParts(0, FINE);
+    // Grass and petals are painted after the depth the ink reads is taken, so they take the wash but no outline:
+    // a meadow inked blade by blade reads as scribble.
+    if (P) {
+      const { w, h } = P;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, P.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.scene);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, P.ms);
+    }
+    this.drawParts(FINE);
     if (this.glows.count) {
       gl.useProgram(this.prog.glow.p);
       this.uni(this.prog.glow, { ...common, uRight: [1, 0, 0], uUp: this.up, uCut: this.cut });

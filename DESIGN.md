@@ -221,6 +221,18 @@ environment, so it never weighs on the home page or the reader.
 - **Life** (`life.js`, `models.js`, `render.js`): agents at their stations, sheep,
   cows, ponies and collies, bikes and boats to borrow and chimney smoke, built
   from eight instanced shapes and painted by a small WebGL2 renderer.
+- **The land breathes** (`render.js`, `models.js` flora, `air.js`). Wind is one
+  world-space wave (`uWind`, `uOrigin` in `PART_IN`) that every swaying part
+  reads, so gusts roll across meadows instead of each tuft ticking alone; the
+  terrain catches a passing sheen and low mist pools in hollows, a silver veil
+  after dark. Flora is scattered per chunk in `chunkContent`: grass tufts tinted
+  from the field they grow in, drifts of cosmos, buttercup and bluebell where
+  noise 907 blooms, maples, bamboo, hydrangeas by water, susuki, higanbana and
+  iris. Grass and blooms are the fine meshes (`TUFT`, `BLOOM`, index from
+  `FINE`): they cast no shadow and draw after the depth is resolved for the ink
+  pass, so the outline never scribbles round each blade. `air.js` carries the
+  drifting petals by day and small swarms of fireflies over the grass at night,
+  floating a metre or two up so their glow cards clear the ground.
 - **The houses** (`STATION_DEFS` in `land.js`, `BUILD` in `models.js`): each house
   has its own builder and furniture, from the observatory's brass telescope to
   the press's narrowboat. `stationLayout(st)` is the one source for where things

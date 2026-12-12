@@ -1,6 +1,6 @@
 // Everything that stands on the glen, built from seven instanced shapes.
 import { MESH, MAT, MESHES, PART_FLOATS, GLOW_FLOATS } from "./render.js";
-import { sample, laneDist, outlineRay, chunkContent, STATIONS, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3, outlineDist } from "./land.js";
+import { PALETTE, sample, laneDist, outlineRay, chunkContent, STATIONS, FORCED_LOCHS, LANE_HALF, WATER_Y, SEA_Y, CLIFF, CHUNK, rng, hash3, outlineDist } from "./land.js";
 
 const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS, HEX } = MESH;
 const { MATTE, LEAF, WOOL, STONE, GLOW, PUFF, GLASS } = MAT;
@@ -324,6 +324,126 @@ function flowers(p, x0, x1, z, seed) {
     p.add(LUMP, x, 0.12, z + (r() - 0.5) * 0.15, 0.3, 0.26, 0.28, C("#5b8f3a"), LEAF, 0.4);
     for (let k = 0; k < 2; k++) p.add(BALL, x + (r() - 0.5) * 0.4, 0.33 + r() * 0.06, z + (r() - 0.5) * 0.3, 0.075, 0.075, 0.075, pick(FLOWERS, r()), PUFF, 0.4);
   }
+}
+
+// ---- the long grass and the wild flowers of the haven -----------------------------
+// Each tuft stands on its own root, so the wind's waves pass through a patch rather than rocking it whole.
+const GRASS = ["#86b552", "#93bd58", "#7aa94c", "#a3c35e", "#9bb85a"].map(C);
+const SUSUKI = ["#efe4cb", "#e6d8b8", "#f4ecdc"].map(C);
+const BLOOMS = {
+  cosmos: ["#f4a9c8", "#fbf1f2", "#d9518f", "#f7c6da", "#e57fae"].map(C),
+  higanbana: ["#d8352f", "#e0413a", "#c92e2e"].map(C),
+  iris: ["#6f63c9", "#7f74d8", "#5d73c9"].map(C),
+  bluebell: ["#6f7fd8", "#8a78d0", "#7f95e6"].map(C),
+  buttercup: ["#f6d047", "#f9dc63", "#fbe9a2"].map(C),
+};
+const MAPLE = ["#ec5a36", "#f27e34", "#e04b45", "#f7a046", "#d6453f"].map(C);
+const BAMBOO = ["#8fb35a", "#7fa64e", "#a0bf68"].map(C);
+const HYDRANGEA = ["#7d9ee6", "#9a8ce0", "#b9a4e8", "#6fb0d8", "#c7b8ef"].map(C);
+const { TUFT, BLOOM } = MESH;
+function tuftAt(p, x, z, w, h, col, sway, emi = 0.35, yaw = 0, phase = 0) {
+  p.frame(x, ground(x, z) - 0.03, z, yaw, 1, phase);
+  p.add(TUFT, 0, 0, 0, w, h, w, col, LEAF, sway, emi);
+}
+// Long grass grows out of the field it stands in, a shade deeper, its tips catching the light.
+function grass(p, it) {
+  const r = rng(Math.floor(it.v * 1e6) + 7), n = 9 + Math.floor(it.v * 9), base = C(PALETTE[it.pal ?? 0]);
+  for (let k = 0; k < n; k++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * 1.7 * it.s, x = it.x + Math.cos(a) * d, z = it.z + Math.sin(a) * d, h = (0.42 + r() * 0.36) * it.s * (1 - 0.3 * d / (1.7 * it.s));
+    const g = pick(GRASS, r()), t = 0.35 + r() * 0.25, col = base.map((b, i) => b * 0.72 + (g[i] - b * 0.72) * t);
+    tuftAt(p, x, z, h * (1.1 + r() * 0.5), h, col, 26, 0.6 + r() * 0.25, r() * TAU, r() * 6);
+  }
+}
+// Silver grass: tall tussocks with pale feathered plumes nodding downwind, the moor's edge in autumn.
+function susuki(p, it) {
+  const r = rng(Math.floor(it.v * 1e6) + 11), n = 2 + Math.floor(it.v * 3);
+  for (let k = 0; k < n; k++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * 1.1, x = it.x + Math.cos(a) * d, z = it.z + Math.sin(a) * d, h = (0.85 + r() * 0.45) * it.s;
+    tuftAt(p, x, z, h * 0.62, h, shade(pick(GRASS, r()), 1.06), 9, 0.5, r() * TAU, r() * 6);
+    for (let j = 0, m = 2 + Math.floor(r() * 3); j < m; j++) {
+      const b = r() * TAU, o = 0.08 + r() * 0.16;
+      p.add(TUFT, Math.cos(b) * o, h * (0.88 + r() * 0.2), Math.sin(b) * o, 0.2, 0.42 + r() * 0.16, 0.2, pick(SUSUKI, r()), PUFF, 9, 0, b, 0.25, 0);
+    }
+  }
+}
+// A drift of one kind of flower, thick in the middle and thinning out, each stem with its own head or two.
+function drift(p, it) {
+  const kind = it.f, cols = BLOOMS[kind], r = rng(Math.floor(it.v * 1e6) + 13), n = 16 + Math.floor(it.v * 14);
+  for (let k = 0; k < n; k++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * 2.4 * it.s, x = it.x + Math.cos(a) * d, z = it.z + Math.sin(a) * d, col = pick(cols, r());
+    const yaw = r() * TAU, ph = r() * 6;
+    if (kind === "higanbana") {
+      // Red spider lilies come up bare, a lone stem crowned with curling petals and long whiskers.
+      const h = 0.42 + r() * 0.18;
+      tuftAt(p, x, z, 0.06, h, C("#5f8a3a"), 30, 0.2, yaw, ph);
+      p.add(BLOOM, 0, h, 0, 0.3, 0.55, 0.3, col, PUFF, 30, 0, 0, 0.1, 0);
+      p.add(BLOOM, 0, h + 0.03, 0, 0.36, 0.9, 0.36, shade(col, 1.12), PUFF, 30, 0, 0.5, 0, 0.1);
+    } else if (kind === "iris") {
+      const h = 0.55 + r() * 0.25;
+      tuftAt(p, x, z, 0.22, h, C("#5d9442"), 22, 0.25, yaw, ph);
+      p.add(BLOOM, 0, h * 0.95, 0, 0.26, 0.6, 0.26, col, PUFF, 22, 0, 0, 0.25, 0);
+      p.add(BLOOM, 0.02, h * 0.95 + 0.03, 0, 0.12, 0.5, 0.12, C("#f2d36a"), PUFF, 22, 0, 0.5, 0, 0);
+    } else if (kind === "bluebell") {
+      const h = 0.26 + r() * 0.12;
+      tuftAt(p, x, z, 0.24, h, C("#4f8a3a"), 30, 0.2, yaw, ph);
+      for (let j = 0; j < 3; j++) p.add(BLOOM, 0.05 + j * 0.03, h * (1 - j * 0.18), 0, 0.12, 0.22, 0.12, col, PUFF, 30, 0, 0, PI * 0.85, 0);
+    } else {
+      // Cosmos and buttercups: fine stems, flat open faces turned to the sky.
+      const h = (kind === "cosmos" ? 0.5 : 0.3) + r() * 0.2, w = kind === "cosmos" ? 0.3 : 0.17;
+      tuftAt(p, x, z, kind === "cosmos" ? 0.16 : 0.2, h, C("#6a9c45"), 30, 0.25, yaw, ph);
+      p.add(BLOOM, 0, h, 0, w, w * 0.7, w, col, PUFF, 30, 0, r() * TAU, (r() - 0.5) * 0.5, (r() - 0.5) * 0.5);
+      if (r() < 0.45) p.add(BLOOM, 0.1, h * 0.82, 0.04, w * 0.85, w * 0.6, w * 0.85, pick(cols, r()), PUFF, 30, 0, r() * TAU, 0.3, 0);
+    }
+  }
+}
+// A momiji: a short leaning trunk and flat layered crowns in reds and orange, its fallen leaves a carpet beneath.
+function maple(p, it) {
+  const s = it.s, y = ground(it.x, it.z), r = rng(Math.floor(it.v * 1e6) + 17);
+  p.frame(it.x, y - 0.06, it.z, it.yaw, s, it.v * 9);
+  p.add(CONE, 0, 0, 0, 0.42, 1.9, 0.42, C("#5a3f30"), MATTE, 1, 0, 0, 0.12, 0);
+  p.seg(0, 0.9, 0.05, 0.85, 1.7, 0.2, 0.13, C("#5a3f30"), MATTE, 1);
+  p.seg(0, 1.0, 0.05, -0.75, 1.9, -0.25, 0.12, C("#5a3f30"), MATTE, 1);
+  const tiers = [[0, 2.2, 0, 1.5], [0.85, 1.8, 0.25, 1.05], [-0.8, 2.0, -0.3, 1.1], [0.15, 2.75, -0.1, 1.05], [-0.3, 1.6, 0.7, 0.8]];
+  tiers.forEach(([tx, ty, tz, tr], k) => {
+    const g = pick(MAPLE, (it.v * 7 + k * 0.23) % 1);
+    p.add(BALL, tx, ty, tz, tr * 1.25, tr * 0.42, tr * 1.2, g, LEAF, 1);
+    p.add(BALL, tx + tr * 0.35, ty + tr * 0.16, tz - tr * 0.2, tr * 0.75, tr * 0.3, tr * 0.7, shade(g, 1.1), LEAF, 1);
+  });
+  for (let k = 0; k < 14; k++) {
+    const a = r() * TAU, d = 0.5 + Math.sqrt(r()) * 2.2;
+    p.add(BLOOM, Math.cos(a) * d, 0.08, Math.sin(a) * d, 0.32, 0.03, 0.32, pick(MAPLE, r()), PUFF, 0, 0, r() * TAU);
+  }
+  p.solid(0, 0, 0.4);
+}
+// A stand of bamboo: tall culms leaning out from one root, swaying long and slow, leaves feathered about their heads.
+function bamboo(p, it) {
+  const y = ground(it.x, it.z), r = rng(Math.floor(it.v * 1e6) + 19), n = 7 + Math.floor(it.v * 7);
+  p.frame(it.x, y - 0.1, it.z, it.yaw, it.s, it.v * 9);
+  for (let k = 0; k < n; k++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * 1.3, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 4.2 + r() * 2.4, lean = 0.3 + r() * 0.6;
+    const tx = x + Math.cos(a) * lean, tz = z + Math.sin(a) * lean, col = pick(BAMBOO, r());
+    p.seg(x, 0, z, tx, h, tz, 0.12 + r() * 0.05, col, MATTE, 0.5);
+    for (let j = 0; j < 3; j++) {
+      const t = 0.62 + j * 0.15, b = r() * TAU;
+      p.add(TUFT, x + (tx - x) * t, h * t, z + (tz - z) * t, 0.9 + r() * 0.5, 0.75 + r() * 0.3, 0.9 + r() * 0.5, pick(LEAVES, r()), LEAF, 0.5, 0.1, b, (r() - 0.5) * 0.4, PI);
+      p.add(TUFT, x + (tx - x) * t, h * t, z + (tz - z) * t, 0.7, 0.6, 0.7, shade(pick(LEAVES, r()), 1.08), LEAF, 0.5, 0.1, b + 1, 0, 0);
+    }
+  }
+  p.solid(0, 0, 1.2);
+}
+// Hydrangeas: rounded bushes heavy with blue and violet mopheads, by the lanes and doors.
+function hydrangea(p, it) {
+  const y = ground(it.x, it.z), r = rng(Math.floor(it.v * 1e6) + 23);
+  p.frame(it.x, y - 0.1, it.z, it.yaw, it.s, it.v * 7);
+  p.add(LUMP, 0, 0.42, 0, 0.82, 0.62, 0.78, C("#4f8238"), LEAF, 0.5);
+  p.add(LUMP, 0.55, 0.32, 0.3, 0.52, 0.44, 0.5, C("#5a8c3f"), LEAF, 0.5);
+  const base = (it.v * 5) % 1;
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.4 + it.v * 5, d = 0.18 + (k % 3) * 0.2;
+    const hy = 0.42 + 0.5 * Math.sqrt(Math.max(1 - (d / 0.82) ** 2, 0));
+    p.add(BALL, Math.cos(a) * d, hy, Math.sin(a) * d, 0.24, 0.2, 0.24, pick(HYDRANGEA, (base + r() * 0.35) % 1), PUFF, 0.5);
+  }
+  p.solid(0, 0, 0.7);
 }
 
 // ---- dwellings ----------------------------------------------------------------
@@ -6030,7 +6150,8 @@ function coble(p, it) {
   p.seg(0.45, 0, 3.5, 0.45, 0.7, 3.5, 0.025, K.dark);
   p.add(BOX, 0.58, 0.6, 3.5, 0.24, 0.16, 0.02, K.red);
 }
-const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)), birch: (p, it) => birch(p, it.x, it.z, it.s, it.v) };
+const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)), birch: (p, it) => birch(p, it.x, it.z, it.s, it.v),
+  grass, susuki, drift, maple, bamboo, hydrangea };
 const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck"]);
 // Everything that stands still in a chunk, plus what the living world needs from it.
 export function buildStatic(chunk, items = chunkContent(chunk)) {

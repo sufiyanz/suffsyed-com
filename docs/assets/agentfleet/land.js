@@ -622,7 +622,7 @@ export function chunkContent(chunk) {
     if (s.high > 0.5) continue;
     const f = field(x, z);
     if (f.type !== FIELD.HEDGE || f.border > 0.85) continue;
-    out.push({ k: v < 0.05 ? "blossom" : "tree", x, z, s: 0.75 + r() * 0.45, yaw: r() * 6.28, v });
+    out.push({ k: v < 0.085 ? "blossom" : "tree", x, z, s: 0.75 + r() * 0.45, yaw: r() * 6.28, v });
   }
   if (r() < 0.6) {
     const x = ox + 3 + r() * 26, z = oz + 3 + r() * 26, v = r(), sc = 1 + r() * 0.4;
@@ -649,6 +649,39 @@ export function chunkContent(chunk) {
     } else if (s.high > 0.45 && roll < 0.45) out.push({ k: "pine", x, z, s: 0.8 + v * 0.5, yaw: v * 6.28, v });
     else if ((s.high > 0.2 && roll < 0.6) || roll < 0.1) out.push({ k: "gorse", x, z, s: 0.7 + v * 0.6, yaw: v * 6.28, v });
     else if (s.high > 0.5 && roll < 0.75) out.push({ k: "rock", x, z, s: 0.6 + v, yaw: v * 6.28, v });
+  }
+  // The haven's wild garden, from its own stream so the rest of the glen keeps its places. Long grass gathers along
+  // the field edges and in patches the wind combs; flowers come in drifts, one kind to a stretch of country; silver
+  // grass on the moor's edge, red lilies and iris by the water, now and then a momiji or a stand of bamboo by a burn,
+  // and hydrangeas along the lanes.
+  {
+    const rg = rng(hash3(cx + OFF, cz + OFF, 902));
+    for (let k = 0; k < 38; k++) {
+      const x = ox + rg() * CHUNK, z = oz + rg() * CHUNK, v = rg(), sc = rg();
+      if (!ok(x, z, LANE_HALF + 0.8, 0.9)) continue;
+      const f = field(x, z), wild = vnoise(x * 0.05, z * 0.05, 903), wet = s.W < 5;
+      if (s.sea < 34) { if (v < 0.35) out.push({ k: "grass", x, z, s: 0.8 + sc * 0.3, v, pal: 4 }); continue; }
+      if (s.high > 0.2 && s.high < 0.75 && v < 0.4) { out.push({ k: "susuki", x, z, s: 0.85 + sc * 0.35, v }); continue; }
+      if (wet && v < 0.3) { out.push({ k: "drift", f: vnoise(x * 0.02, z * 0.02, 904) < 0.5 ? "higanbana" : "iris", x, z, s: 0.7 + sc * 0.5, v }); continue; }
+      if (f.pal >= 6 && f.border > 1.6) continue;
+      const bloom = vnoise(x * 0.03, z * 0.03, 907);
+      if (f.pal < 6 && bloom > 0.6 && v < 0.6) {
+        const tone = vnoise(x * 0.008 + 40, z * 0.008, 905);
+        out.push({ k: "drift", f: tone < 0.4 ? "cosmos" : tone < 0.55 ? "buttercup" : tone < 0.72 ? "bluebell" : "cosmos", x, z, s: 0.9 + sc * 0.6, v });
+      } else if (f.border < 1.8 || wild > 0.5 || v < 0.3) out.push({ k: "grass", x, z, s: 0.9 + sc * 0.4, v, pal: f.pal });
+    }
+    if (rg() < 0.22) {
+      const x = ox + 4 + rg() * 24, z = oz + 4 + rg() * 24, v = rg();
+      if (ok(x, z, 4, 3) && s.high < 0.4 && s.sea > 34) out.push({ k: "maple", x, z, s: 0.85 + rg() * 0.4, yaw: rg() * 6.28, v });
+    }
+    if (vnoise(ox * 0.012, oz * 0.012, 906) > 0.58) for (let t = 0; t < 3; t++) {
+      const x = ox + 4 + rg() * 24, z = oz + 4 + rg() * 24, v = rg();
+      if (ok(x, z, 4, 2.5) && s.W < 14 && s.high < 0.45) { out.push({ k: "bamboo", x, z, s: 0.9 + rg() * 0.3, yaw: rg() * 6.28, v }); break; }
+    }
+    for (let k = 0; k < 6; k++) {
+      const x = ox + rg() * CHUNK, z = oz + rg() * CHUNK, v = rg(), g = at(x, z);
+      if (g && g.lane > LANE_HALF + 1.2 && g.lane < LANE_HALF + 2.6 && v < 0.35 && ok(x, z, LANE_HALF + 1.2, 2)) out.push({ k: "hydrangea", x, z, s: 0.8 + rg() * 0.35, yaw: rg() * 6.28, v });
+    }
   }
   for (let k = 0; k < 4; k++) {
     const x = ox + 4 + r() * 24, z = oz + 4 + r() * 24, yaw = r() * 3.14;
