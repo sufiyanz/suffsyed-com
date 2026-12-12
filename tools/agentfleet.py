@@ -13,13 +13,13 @@ POSTER = "/assets/agentfleet/glen.webp"
 POSTER_WIDTHS = (640, 1280, 1920)
 SIZES = "100vw"
 # Each house's own corner of the glen, painted the same way (15:00, seed 7, nobody visiting) from 960×720 sources in
-# site/agentfleet/houses. The home doorway shows all ten as small windows; the world wears the one you stepped through.
+# site/agentfleet/houses. The home doorway shows all eleven as small windows; the world wears the one you stepped through.
 HOUSES = "/assets/agentfleet/houses/"
 ARRIVAL = "/assets/agentfleet/arrival.js"
 HOUSE_WIDTHS = (320, 640)
-# Five across, or two on phones. The world asks for the same width when you arrive from a window, so it picks the
+# Six across (then five between them), or two on phones. The world asks for the same width when you arrive from a window, so it picks the
 # picture already fetched and the step between the pages carries it across.
-HOUSE_SIZES = "(max-width: 700px) 46vw, 18vw"
+HOUSE_SIZES = "(max-width: 700px) 46vw, 15vw"
 CARD = "/assets/agentfleet/share.jpg"
 MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
@@ -416,11 +416,11 @@ def house_window(house, size):
 
 
 def render_doorway(data, house_size):
-    """Ten windows onto the glen for the home page, one for each house, so a visitor can choose where to arrive.
+    """Eleven windows onto the glen for the home page, one for each house, so a visitor can choose where to arrive.
     No script: the world only loads once someone steps through."""
     houses = data["houses"]
     total = sum(house["count"] for house in houses)
-    count = {10: "Ten", 1000: "a thousand"}
+    count = {10: "Ten", 11: "Eleven", 1000: "a thousand"}
     # "The Cotswold Curiosity Shop and Cycling Lanes" reads as "the Cotswold Curiosity Shop" mid-sentence.
     first, last = (re.sub(r"^The ", "the ", place.split(" and ")[0]) for place in (houses[0]["place"], houses[-1]["place"]))
     names = (f'{count.get(len(houses), len(houses))} houses and {count.get(total, f"{total:,}")} agents have made a home here, '

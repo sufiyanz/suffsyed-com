@@ -203,11 +203,11 @@ agents and sub-agents that work spawns also end; here they live on, at peace,
 in a land that blends the Scottish countryside with rural Japan, painted in the
 clean, grainy style of the approved concept. Nobody has to work any more: each
 agent keeps a quiet life with a memory of the work it once did and a small, odd
-dream. They live in ten houses, the old crews still together, each a place in the
-land: the Observatory on the Headland, the Manor House Library, the Village
+dream. They live in eleven houses, the old crews still together, each a place in
+the land: the Observatory on the Headland, the Manor House Library, the Village
 Smithy, the Tea Room on the green, the Coffee House by the canal, the Lighthouse,
-the Painters' Cottage, the Estate Office, the Walled Garden and the Curiosity
-Shop. `content/agentfleet.json` holds the haven's name and the line that greets a
+the Painters' Cottage, the Estate Office, the Walled Garden, the Curiosity Shop
+and, out on the Sands, the Rock-Cut Camp. `content/agentfleet.json` holds the haven's name and the line that greets a
 visitor (`arrival`), each house (place, brief, how many agents live there, paper
 colour) and the three agents a visitor can meet in it: their look, their way of
 being, and four gentle notes, what they do `now`, what they did `once`, a
@@ -223,8 +223,13 @@ environment, so it never weighs on the home page or the reader.
   from eight instanced shapes and painted by a small WebGL2 renderer. Beyond the
   houses, the `wanderers` in `content/agentfleet.json` (checked by
   `tools/agentfleet.py`) are houseless agents out at their pastimes: kites,
-  bubbles, butterfly nets, sketching, reading, stargazing after dark. Each has a
-  card of its own. Foxes, hares, deer and herons keep to the
+  bubbles, butterfly nets, sketching, reading, stargazing after dark, oud and
+  shamisen, falconry, raked gravel, cairns, tea, knitting, juggling and stone
+  skimming. There are 101, each with a card of its own (`lived`, `now`, `once`,
+  `memory`, `dream`). `pool()` and `wanderer()` in `life.js` deal them over the
+  chunks from a lattice, so neighbouring spots differ and the same face doesn't
+  turn up twice nearby; whoever is already out is skipped. A wanderer with
+  `"haunt": "sands"` keeps to the desert and the rest to the glen. Foxes, hares, deer and herons keep to the
   quiet ground; kettle cars and moss buses potter along the lanes. Overhead
   (`air.js`) go butterflies, paper darts trailing a dashed pencil line, and
   sky skiffs riding cloud cushions under an ensō sail, crewed by wanderers, with
@@ -232,6 +237,28 @@ environment, so it never weighs on the home page or the reader.
   (`footing("wade")` in `world.js`); the water answers with colour that blooms
   out from their feet in slow rings and lingers after they step out (`uWade` in
   the terrain shader), with a soft chime and splashing steps in `sound.js`.
+- **The Sands** (`sandMask`, `dunes`, `sands()` in `land.js`): west of the
+  parish, past x ≈ -172 to -208 along a wandering edge, the glen gives way to
+  open desert running on for ever. Dunes are long ridges laid across the wind,
+  a gentle windward slope and a steep slip face, lying down flat along the
+  caravan tracks and in the pans between them (`dunePan`), where the camps
+  pitch. Burns run dry into gravel wadis and the ponds become oases with
+  flamingos in the shallows. Date palms ring each oasis and follow the wadis;
+  umbrella thorns, saltbush and marram keep to the sand, with red rock the wind
+  has carved into arches hung with swings and pillars whose capstones float.
+  Bedouin camps (`tent()`, `hearth()`) set black goat-hair tents with gold-stitched
+  roofs round a fire with a dallah on the coals and kilims out for whoever
+  passes. The Sands keep their own follies (`DUNE_FOLLY` in `models.js`): a
+  pavilion on a carpet that never came down, a wind organ, an hourglass whose
+  sand falls up, and a dead tree hung with every lantern the settlers made.
+  Camels in kilim saddle-cloths, fennecs and oryx walk the dunes; overhead
+  (`air.js`) flying carpets carry a wanderer apiece over the crests and the camps
+  send sky lanterns up after dusk. The shader drifts the sand from gold to rose,
+  combs it into ripples, smokes it off the crests and glints its grains. Place
+  names there are named twice, Arabic-style (`DUNE_FIRST`, `DUNE_SECOND`:
+  "Ramlat al-Hilal"). Out on the sand the wind hisses off the crests, footsteps
+  go soft, camels grumble, and `score.js` turns to a hijaz pentatonic with the
+  strings dry and an octave down, more oud than koto.
 - **The land breathes** (`render.js`, `models.js` flora, `air.js`). Wind is one
   world-space wave (`uWind`, `uOrigin` in `PART_IN`) that every swaying part
   reads, so gusts roll across meadows instead of each tuft ticking alone; the
@@ -277,7 +304,7 @@ environment, so it never weighs on the home page or the reader.
   `0 > sea > -CLIFF`, so walkers stop at the lip and boats stay below it. The
   shader keys the waterline, strata and lace foam off the smooth sea field, never
   the grid height, which would print the 1 m grid as steps.
-  The other nine each own a ground, a stone, a water and a landmark of their own
+  The other ten each own a ground, a stone, a water and a landmark of their own
   (the yard painting is `yardGround` in `render.js`, keyed by `uArea`):
   - the **manor**: Georgian ashlar on a gravel sweep with a fountain, box
     parterres and a lake;
@@ -299,12 +326,24 @@ environment, so it never weighs on the home page or the reader.
   - the **walled garden**: red brick, a glasshouse, cross paths and a dipping
     pond;
   - the **curiosity shops**: a honey-stone street of small shops on a cycle lane,
-    with a stream, bridges and lavender.
+    with a stream, bridges and lavender;
+  - the **camp**, out on the Sands: a rose-sandstone treasury cut into a red
+    mesa, with an hourglass on its tholos whose sand runs up in a thread of
+    light to a star. Crow-stepped tombs either side are homes now. A falaj runs
+    out of the rock to a zellige pool under palms, opposite a goat-hair tent and
+    its fire, inside a lime-washed Najdi wall (`yardGround` k = 10: sand,
+    pavers and the pool's tiles).
 - **Indoors**: every house can be walked into. `p.room()` registers its floor,
   and stepping inside cuts the near walls away (`roomAt`, `setCut`) to show a
   furnished room where one agent works: the manor's library table, the coffee
   house's reading room, the lighthouse's watch room with the wireless, the log
-  and the coast chart. The garden's glasshouse is a second room; jetties and
+  and the coast chart. Behind the camp's rock-cut door the mesa is hollow
+  (`camp()` in `indoors.js`): a spring falls from a cleft into a glowing river
+  that crosses the cave under a footbridge and over stepping stones, with a
+  reed boat moored mid-stream. The near bank keeps a majlis, the Memory
+  Keeper's lamp-lit niches, a date palm in the one shaft of sun and a falcon's
+  perch; across the water lie a crystal pool and a wall of glow-worms joined
+  into constellations. The garden's glasshouse is a second room; jetties and
   landings are open rooms, floors with nothing to cut.
 - **Fallbacks**: without WebGL2 or JavaScript the poster stays as a postcard.
   The page is just the window: there's no roster below it to scroll away to.
@@ -316,7 +355,8 @@ environment, so it never weighs on the home page or the reader.
   world's own renderer: the lighthouse at 15:00, seed 7. The build copies it,
   writes the 640, 1280 and 1920 px srcset widths beside it and derives `share.jpg`.
 - **The house windows**, `site/agentfleet/houses/<id>.webp` (960×720 each), are
-  captures from the same renderer at the same hour and seed, one per house: the
+  captures from the same renderer at the same hour and seed, in the plain
+  `?look=paper`, one per house: the
   house, its three agents and its landmark (loch, lake, canal, sea) framed from
   above with nobody visiting. The build writes 320 and 640 px widths beside each
   (`write_house_windows`). Retake them whenever a house's model or yard changes.
@@ -415,13 +455,13 @@ environment, so it never weighs on the home page or the reader.
     they face. It redraws only when something on it would change (`small.key`:
     size, `trail.rev`, the visitor's pixel and heading, the house they're by), a
     fraction of a millisecond a few times a second while walking. Its foot reads
-    "Map", the count ("n/10", which jumps when a place is found) and M; on hover
+    "Map", the count ("n/11", which jumps when a place is found) and M; on hover
     or focus a slip asks to "Open the map". While a card is open the chart folds
     away to the foot, so the card and the map never crowd the corner.
   - Clicking it (or M) opens the **map**, a modal `<dialog>` inside the stage (so
     full screen keeps it), put away with Escape, the × or a click outside, with
     focus going back to the glen. It adds the way walked dotted in ink and a
-    "You" stamp on the visitor. All ten places are pinned on it as buttons,
+    "You" stamp on the visitor. All eleven places are pinned on it as buttons,
     found ones as paper slips and the rest as dashed pins; any of them travels
     there (`world.travel`), and opening the map starts from the one the visitor
     stands at. Under it, a caption names the place under the pointer and how it
@@ -511,7 +551,7 @@ environment, so it never weighs on the home page or the reader.
     by up to 85% and the view slides three quarters of the way to the piece,
     easing back when the card closes (at once under reduced motion).
 - **The fleet at dusk** (`lanterns()`, `nightfall()` in `map.js`) is the map
-  pulled all the way back: 1 person, 1,000 agents, 10 houses.
+  pulled all the way back: 1 person, 1,000 agents, 11 houses.
   - How it opens:
     - "The fleet at dusk" toggle in the map's head (`aria-pressed`).
     - Zooming out once more at the glen's widest. The first time the zoom hits
@@ -635,7 +675,7 @@ environment, so it never weighs on the home page or the reader.
   scene renders into a multisampled target; `finish` resolves its colour and depth,
   makes a half- and a wider-blur copy, and composites with them, before the clouds.
   The pass works out each pixel's ground in the world from depth and, from it, how
-  far the pixel lies outside the nearest house's ground (`apart`, the ten grounds
+  far the pixel lies outside the nearest house's ground (`apart`, the eleven grounds
   plus a lantern circle round the visitor, softly merged). `paper` skips the pass
   entirely.
   - `diorama`: each house's ground is a tabletop block cut from the land and set
@@ -664,8 +704,8 @@ environment, so it never weighs on the home page or the reader.
 
 The home page carries the world only as a painted doorway (`render_doorway` in
 `tools/agentfleet.py`) with no script of its own, and every footer links to it.
-The doorway is ten small windows, one per house, five across (two at 700 px and
-below), each with a few words on what its agents do there (the house's `phrase`
+The doorway is eleven small windows, one per house, six over five in a
+brick stagger (two at 700 px and below, the last one centred), each with a few words on what its agents do there (the house's `phrase`
 in `content/agentfleet.json`) and linking to `/agentfleet/?at=<id>`, so a reader
 picks where to land; "Step into the glen" below opens the world as it is. The
 windows are `loading="lazy"`; until the papers above have settled
@@ -692,7 +732,7 @@ Chromium settles a page's `@view-transition` opt-in when the parser inserts
 `<body>` and resolves the transition before its next style update, so an opt-in
 still arriving in a stylesheet counts as none and the step is skipped, which on a
 real network was most of the time. Reduced motion turns the step off.
-`test_site.py` pins the ten windows and their links, the arrival script's
+`test_site.py` pins the eleven windows and their links, the arrival script's
 sources, the lazy postcard, the inline opt-in and the scripting-only `noscript`
 rule.
 

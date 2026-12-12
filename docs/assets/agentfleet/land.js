@@ -154,10 +154,10 @@ function lochDist(x, z) {
   return (0.7 - L) / Math.max(Math.hypot(gx, gz), 0.0015);
 }
 
-// The ten houses sit beside crossroads in the parish around the origin.
+// The eleven houses sit beside crossroads in the parish around the origin; the last keeps the Sands.
 const STATION_DEFS = [
   ["garden", 0, 0], ["manor", 1, 0], ["lighthouse", 1, -1], ["smithy", 0, 1], ["press", -1, 0], ["estate", -1, -1],
-  ["observatory", 0, -1], ["tearoom", -1, 1], ["painter", 1, 1], ["curio", 2, 0],
+  ["observatory", 0, -1], ["tearoom", -1, 1], ["painter", 1, 1], ["curio", 2, 0], ["camp", -2, 0],
 ];
 export const STATIONS = [];
 export const FORCED_LOCHS = [];
@@ -277,6 +277,7 @@ const walkDist = (x, z) => {
 const OUTLINE = {
   garden: [-11, 11, -12, 10.5, 0], manor: [-13, 10.5, -12.5, 12.5, 3], lighthouse: [-11, 11, -13, 12, 4], smithy: [-12, 12, -13, 12, 1],
   press: [-11, 11, -13.6, 12, 0], estate: [-13, 13, -13, 13, 0], tearoom: [-13, 13, -12, 12, 7], painter: [-12, 15, -11, 11, 5], curio: [-13, 13, -10, 11, 1],
+  camp: [-14, 14, -13, 11, 4],
 };
 for (const st of STATIONS) {
   st.face = Math.atan2(Math.sin(st.yaw), Math.abs(Math.cos(st.yaw)));
@@ -570,6 +571,7 @@ const HERDS = {
   garden: [["sheep", 6], ["cow", 3]], manor: [["sheep", 5], ["cow", 2]], lighthouse: [["sheep", 5], ["pony", 2]],
   smithy: [["cow", 3], ["pony", 2]], press: [["cow", 3], ["sheep", 5]], estate: [["sheep", 7], ["sheep", 5]],
   observatory: [["sheep", 5], ["pony", 2]], tearoom: [["sheep", 5], ["cow", 2]], painter: [["sheep", 6], ["pony", 2]], curio: [["sheep", 5], ["cow", 2]],
+  camp: [["camel", 3], ["oryx", 3]],
 };
 // How far a point lies from the flagstone path that runs from a station out to its crossroads.
 function pathDist(st, x, z) {

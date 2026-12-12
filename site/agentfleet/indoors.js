@@ -6,7 +6,8 @@ import { rng } from "./land.js";
 import {
   C, Parts, stationLayout, useRooms, workOf, K, shade, wash, picture, SPINES, LEAVES, FLOWERS, bookcase, wingback, bistro,
   table, laptop, bench, chair, dress, anvil, forge, teaTable, chalkboard, bunting, lectern, salonChair, easel, desk,
-  raisedBed, beanPoles, weekBoard, tripod, cartWheel, rocker, hen, noticeBoard, deckchair,
+  raisedBed, beanPoles, weekBoard, tripod, cartWheel, rocker, hen, noticeBoard, deckchair, brassLantern, dallah, kilim,
+  cushion,
 } from "./models.js";
 
 const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS, HEX } = MESH;
@@ -695,7 +696,7 @@ function plain(B) {
   B.seat(2, 10, -4, PI);
 }
 
-const PLANS = { press, manor, smithy, tearoom, observatory, lighthouse, painter };
+const PLANS = { press, manor, smithy, tearoom, observatory, lighthouse, painter, camp };
 // Builds a house's interior where the house stands, its floor at y. night tints the views from the windows.
 export function buildInterior(st, y, night = 0) {
   const B = begin(st, y, night), old = useRooms([B.room]);
@@ -1574,4 +1575,395 @@ function painter(B) {
   stove(B, 13.2, 7.6, -HALF + 0.3);
   B.put(rocker, 11.4, 6.2, -0.8);
   for (const s of [-1, 1]) B.put(bench, s * 8.0, 4.4, 0);
+}
+
+// The camp: behind the rock-cut door the mesa is hollow. A spring falls out of a cleft at the back and runs the
+// width of the cave as a river that holds its own light, under a footbridge and over stepping stones, out under the
+// right-hand wall. On the near bank: a majlis on kilims, coffee always on; a date palm somebody planted where the one
+// shaft of sun comes down; a falcon's perch. In the left wall, the Memory Keeper's niches, a lamp lit in each for a
+// conversation someone remembered. Across the water a pool ringed with crystal, and a wall of glow-worms the
+// star-namer has joined into constellations of their own.
+function camp(B) {
+  const { p, R } = B;
+  const sand = C("#c49a78"), dark = C("#2a1c17");
+  const ROSE = ["#c98f72", "#b97a5e", "#d8a882", "#a86a52", "#e2bf98", "#c4846a"].map(C);
+  const rock = (k, t = 1) => shade(ROSE[((k % ROSE.length) + ROSE.length) % ROSE.length], t);
+  const teal = C("#3fc1b2"), pale = C("#c8fbf2"), deep = C("#1c5a58");
+  const LAMPS = ["#ffb347", "#ff7a5c", "#5fd0c0", "#f7d26a"].map(C);
+  B.F(0, 0);
+  // The plinth and the sand floor, scuffed and drifted, with pebbles.
+  p.add(BOX, 0, -0.32, 0.4, 2 * HW + 1.1, 0.6, 2 * HD + 1.6, C("#8a5d48"), STONE);
+  p.add(BOX, 0, -0.03, 0, 2 * HW, 0.06, 2 * HD, sand);
+  for (let k = 0; k < 54; k++) {
+    const x = (R() * 2 - 1) * (HW - 0.6), z = (R() * 2 - 1) * (HD - 0.6);
+    p.add(LUMP, x, 0, z, 0.8 + R() * 1.7, 0.02, 0.5 + R() * 1.1, shade(sand, 0.9 + R() * 0.16), MATTE, 0, 0, R() * TAU);
+  }
+  for (let k = 0; k < 110; k++) {
+    const x = (R() * 2 - 1) * (HW - 0.5), z = (R() * 2 - 1) * (HD - 0.5), s = 0.04 + R() * 0.09;
+    p.add(BALL, x, 0, z, s * 1.3, s * 0.7, s, rock(k, 0.8 + R() * 0.3), STONE, 0, 0, R() * TAU);
+  }
+
+  // ---- The walls: rock in courses, rose and ochre, higher at the back, low along the front so the cave is seen into.
+  const crag = (ax, az, bx, bz, h0, h1, nx, nz, skip = () => false) => {
+    const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / 0.75));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, h = h0 + (h1 - h0) * t;
+      for (let y = 0, j = 0; y < h; j++) {
+        const th = 0.45 + R() * 0.4, out = (R() - 0.3) * 0.4, k = j + (R() < 0.25 ? 1 : 0);
+        if (!skip(x, y + th / 2, z)) {
+          p.add(LUMP, x + nx * out, y + th / 2, z + nz * out, 0.5 + R() * 0.3, th * 0.66, 0.5 + R() * 0.3, rock(k, 0.84 + R() * 0.22), STONE, 0, 0, R() * TAU);
+        }
+        y += th * 0.85;
+      }
+    }
+  };
+  const FALL = -10.6, STARS = [3.7, 13.3], NICHE = [-8.7, -1.3], OUTLET = 1.0;
+  crag(-HW - 0.3, -HD - 0.25, HW + 0.3, -HD - 0.25, 4.8, 4.8, 0, 1,
+    (x, y) => (Math.abs(x - FALL) < 0.8 && y < 3.7) || (x > STARS[0] && x < STARS[1] && y > 0.85));
+  crag(-HW - 0.25, -HD, -HW - 0.25, HD - 0.3, 4.6, 1.0, 1, 0, (x, y, z) => z > NICHE[0] && z < NICHE[1] && y > 0.85 && y < 3.5);
+  crag(HW + 0.25, -HD, HW + 0.25, HD - 0.3, 4.6, 1.0, -1, 0, (x, y, z) => Math.abs(z - OUTLET) < 1.25 && y < 1.3);
+  for (const s of [-1, 1]) crag(s * HW, HD + 0.3, s * 1.55, HD + 0.3, 0.75, 0.6, 0, -1);
+  p.add(BOX, 0, 2.4, -HD - 0.85, 2 * HW + 2.2, 4.8, 0.5, dark, STONE);
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
+    const z0 = -HD + k * (2 * HD / 4), h = 4.6 - k * 0.95;
+    p.add(BOX, s * (HW + 0.85), h / 2, z0 + HD / 4, 0.5, h, 2 * HD / 4 + 0.05, dark, STONE);
+  }
+  p.block(0, -HD - 0.3, HW + 1, 0.75);
+  for (const s of [-1, 1]) {
+    p.block(s * (HW + 0.3), 0, 0.75, HD + 1);
+    p.block(s * (HW + 1.25) / 2, HD + 0.3, (HW - 1.25) / 2, 0.35);
+  }
+  // Overhangs along the top of the back wall and the far ends of the sides, hung with stalactites that drip.
+  for (let x = -14.2; x < 14.5; x += 1.5 + R() * 0.4) {
+    const z = -HD + 0.5 + R() * 0.4;
+    p.add(LUMP, x, 4.62, z, 0.9 + R() * 0.4, 0.32, 0.75, rock(2, 0.8 + R() * 0.15), STONE, 0, 0, R());
+    for (let k = 0, n = 1 + ((R() * 3) | 0); k < n; k++) {
+      const sx = x + (R() - 0.5) * 1.2, sz = z + (R() - 0.3) * 0.7, l = 0.4 + R() * 1.2;
+      p.add(CONE, sx, 4.4, sz, 0.16 + R() * 0.16, l, 0.16 + R() * 0.16, rock(3, 0.9 + R() * 0.2), STONE, 0, 0, 0, PI);
+      if (R() < 0.35) p.add(BALL, sx, 4.4 - l - 0.04, sz, 0.025, 0.04, 0.025, pale, GLOW, 0, 0.8);
+    }
+  }
+  for (const s of [-1, 1]) for (let z = -HD + 0.8; z < -2; z += 1.6 + R() * 0.5) {
+    p.add(LUMP, s * (HW - 0.4), 4.0 - (z + HD) * 0.2, z, 0.7, 0.28, 0.85, rock(1, 0.85), STONE);
+    p.add(CONE, s * (HW - 0.6 - R() * 0.4), 3.85 - (z + HD) * 0.2, z + (R() - 0.5) * 0.6, 0.2, 0.5 + R() * 0.8, 0.2, rock(4, 0.95), STONE, 0, 0, 0, PI);
+  }
+  // Stalagmites grown up to meet them, here and there along the walls.
+  for (const [x, z, n] of [[-6.8, -8.4, 2], [1.2, -8.6, 3], [14.0, -7.8, 2], [13.8, 7.0, 2], [-13.9, -9.0, 1]]) {
+    for (let k = 0; k < n; k++) {
+      const ox = (R() - 0.5) * 0.9, oz = (R() - 0.5) * 0.7, l = 0.6 + R() * 1.6;
+      p.add(CONE, x + ox, 0, z + oz, 0.3 + R() * 0.25, l, 0.3 + R() * 0.25, rock(k + 2, 0.9 + R() * 0.15), STONE);
+    }
+    p.solid(x, z, 0.7);
+  }
+
+  // ---- The door, cut in rose stone like the treasury outside, with a lantern under the lintel.
+  B.F(0, HD + 0.3);
+  for (const s of [-1, 1]) {
+    p.add(BOX, s * 1.3, 1.3, 0, 0.42, 2.6, 0.5, rock(4, 1.02), STONE);
+    p.add(BOX, s * 1.3, 2.66, 0, 0.56, 0.14, 0.6, rock(2, 1.05), STONE);
+    p.solid(s * 1.3, 0, 0.26);
+  }
+  p.add(BOX, 0, 2.86, 0, 3.2, 0.3, 0.58, rock(4, 1.04), STONE);
+  p.add(ROOF, 0, 3.01, 0, 2.2, 0.42, 0.5, rock(4, 1.0), STONE);
+  p.add(BOX, 0, -0.09, 0.6, 3.0, 0.18, 1.1, rock(4, 0.95), STONE);
+  brassLantern(p, 0, 2.7, -0.1, 0.9, LAMPS[0], 0.1);
+  B.F(0, 0);
+
+  // ---- The river: a ribbon of discs along a smooth line, its bed dark and wet, its water lit from below.
+  const RIV = [[-10.6, -8.6], [-9.7, -6.4], [-6.8, -4.7], [-2.6, -4.6], [1.6, -3.6], [5.2, -1.7], [8.6, -0.5], [11.8, 0.5], [15.7, OUTLET]];
+  const pts = [];
+  for (let i = 0; i < RIV.length - 1; i++) {
+    const a = RIV[Math.max(i - 1, 0)], b = RIV[i], c = RIV[i + 1], d = RIV[Math.min(i + 2, RIV.length - 1)];
+    const n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.3);
+    for (let j = 0; j < n; j++) {
+      const t = j / n, t2 = t * t, t3 = t2 * t;
+      const f = (u, v, w, q) => 0.5 * (2 * v + (w - u) * t + (2 * u - 5 * v + 4 * w - q) * t2 + (3 * v - u - 3 * w + q) * t3);
+      pts.push([f(a[0], b[0], c[0], d[0]), f(a[1], b[1], c[1], d[1])]);
+    }
+  }
+  pts.push(RIV[RIV.length - 1]);
+  const tan = i => {
+    const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  };
+  const nearest = x => pts.reduce((m, q, i) => (Math.abs(q[0] - x) < Math.abs(pts[m][0] - x) ? i : m), 0);
+  const bi = nearest(-4.6), si = nearest(8.6), boat = nearest(1.4);
+  pts.forEach(([x, z], i) => {
+    const w = 1.0 + 0.25 * Math.sin(i * 0.37) + (i < 6 ? 0.3 : 0);
+    p.add(CYL, x, -0.03, z, 2 * w + 0.5, 0.035, 2 * w + 0.5, C("#8f7558"), MATTE);
+    p.add(CYL, x, -0.03, z, 2 * w, 0.042, 2 * w, mixc(deep, teal, 0.55 + 0.25 * Math.sin(i * 0.21)), GLOW, 0, 0.42);
+    const [tx, tz] = tan(i);
+    if (i % 2 === 0) for (const s of [-1, 1]) {
+      const o = w + 0.2 + R() * 0.25;
+      p.add(LUMP, x - tz * s * o, 0, z + tx * s * o, 0.18 + R() * 0.2, 0.08 + R() * 0.1, 0.16 + R() * 0.18, rock(i + s, 0.7 + R() * 0.2), STONE, 0, 0, R() * TAU);
+    }
+    // Ribbons of current, brighter, drawn out along the flow.
+    if (R() < 0.7) {
+      const o = (R() - 0.5) * w * 1.3, l = 0.3 + R() * 0.7;
+      p.add(BOX, x - tz * o, 0.014, z + tx * o, 0.04 + R() * 0.04, 0.01, l, pale, GLOW, 0, 0.55 + R() * 0.3, Math.atan2(tx, tz));
+    }
+    if (i % 7 === 3) p.glow(x, 0.25, z, 2.2, teal, 0.32);
+    // Banks are kept, except where the bridge and the stones cross.
+    const r = Math.min(w - 0.1, Math.hypot(x - pts[bi][0], z - pts[bi][1]) - 0.95, Math.hypot(x - pts[si][0], z - pts[si][1]) - 0.95);
+    if (i % 2 === 0 && r > 0.25 && x < HW - 0.2) p.solid(x, z, r);
+  });
+  // The spring: a cleft at the back of the cave, the water coming down it in a lit sheet onto a round pool.
+  p.add(BOX, FALL, 1.85, -HD - 0.2, 1.7, 3.7, 0.4, C("#1d1411"), STONE);
+  p.add(BOX, FALL, 1.8, -HD + 0.12, 0.85, 3.6, 0.06, mixc(teal, pale, 0.45), GLOW, 0, 0.5);
+  for (let k = 0; k < 9; k++) p.add(BOX, FALL - 0.36 + k * 0.09, 1.8 + (R() - 0.5) * 0.6, -HD + 0.16, 0.025, 2.4 + R() * 1.0, 0.02, pale, GLOW, 0, 0.8);
+  p.add(CYL, -10.4, -0.03, -8.1, 3.2, 0.045, 2.8, mixc(deep, teal, 0.5), GLOW, 0, 0.42);
+  for (let k = 0; k < 7; k++) p.add(BALL, FALL + (R() - 0.5) * 1.0, 0.06, -HD + 0.35 + R() * 0.5, 0.18 + R() * 0.12, 0.08, 0.14, pale, GLOW, 0.05, 0.5);
+  p.glow(FALL, 1.6, -HD + 0.4, 2.6, teal, 0.5);
+  p.glow(FALL, 0.3, -HD + 0.7, 1.8, pale, 0.45);
+  p.solid(-10.4, -8.1, 1.45);
+  // Maidenhair ferns in the spray.
+  for (let k = 0; k < 9; k++) {
+    const x = FALL + (k % 2 ? 1 : -1) * (1.0 + R() * 0.8), y = 0.4 + R() * 2.6;
+    p.add(LUMP, x, y, -HD + 0.55, 0.22 + R() * 0.12, 0.12, 0.2, C(R() < 0.5 ? "#5f8a4a" : "#7aa05a"), LEAF, 0.2);
+  }
+
+  // ---- The footbridge: planks on two logs, rope rails on posts, a lantern at either end.
+  {
+    const [x, z] = pts[bi], [tx, tz] = tan(bi);
+    p.push(x, 0, z, Math.atan2(-tz, tx));
+    for (const s of [-1, 1]) p.seg(s * 0.48, 0.0, -1.6, s * 0.48, 0.0, 1.6, 0.16, K.wood);
+    for (let k = 0; k < 12; k++) p.add(BOX, 0, 0.06, -1.43 + k * 0.26, 1.3, 0.05, 0.22, shade(K.plank, 0.85 + R() * 0.25));
+    for (const e of [-1, 1]) for (const s of [-1, 1]) {
+      p.add(CYL, s * 0.68, 0, e * 1.5, 0.09, e > 0 && s > 0 ? 2.1 : 0.95, 0.09, K.oak);
+      p.solid(s * 0.68, e * 1.5, 0.12);
+    }
+    for (const s of [-1, 1]) {
+      p.seg(s * 0.68, 0.9, -1.5, s * 0.68, 0.78, 0, 0.03, K.rope);
+      p.seg(s * 0.68, 0.78, 0, s * 0.68, 0.9, 1.5, 0.03, K.rope);
+      for (let k = -2; k <= 2; k++) p.solid(s * 0.74, k * 0.6, 0.1);
+    }
+    p.seg(0.68, 2.05, 1.5, 0.68, 2.05, 1.1, 0.04, K.oak);
+    brassLantern(p, 0.68, 2.03, 1.12, 0.9, LAMPS[2]);
+    p.pop();
+  }
+  // ---- The stepping stones, flat and pale, a stride apart.
+  {
+    const [x, z] = pts[si], [tx, tz] = tan(si);
+    for (let k = 0; k < 4; k++) {
+      const o = -1.05 + k * 0.7, j = (R() - 0.5) * 0.2;
+      p.add(CYL, x - tz * o + tx * j, -0.03, z + tx * o + tz * j, 0.62 + R() * 0.12, 0.1, 0.56 + R() * 0.1, rock(4, 1.05 + R() * 0.1), STONE);
+    }
+  }
+  // ---- A reed boat moored mid-stream, its prow and stern curled up, a lantern on a crook and a passenger's cushion.
+  {
+    const [x, z] = pts[boat], [tx, tz] = tan(boat);
+    p.push(x, 0, z, Math.atan2(tx, tz));
+    const reed = C("#c9a86a");
+    for (let k = -8; k <= 8; k++) {
+      const s = k / 8, a = Math.abs(s);
+      p.add(LUMP, 0, 0.12 + 0.5 * a ** 4, s * 1.45, 0.42 * (1 - 0.65 * a * a), 0.13, 0.2, shade(reed, 0.9 + (k % 2) * 0.08), MATTE, 0.04);
+    }
+    for (const e of [-1, 1]) p.seg(0, 0.55, e * 1.4, 0, 0.88, e * 1.62, 0.12, reed, MATTE, 0.04);
+    for (let k = -3; k <= 3; k++) {
+      const a = Math.abs(k * 0.38 / 1.45);
+      p.add(TORUS, 0, 0.13, k * 0.38, 0.92 * (1 - 0.65 * a * a), 0.34, 0.12, C("#8a6a3a"), MATTE, 0.04);
+    }
+    cushion(p, 0, -0.2, 0, 0.3, 0.28);
+    kilim(p, 0, 0.35, 0, 0.5, 0.7, 0.6, 0.25);
+    p.seg(0, 0.2, -1.1, 0.1, 1.5, -1.3, 0.04, K.oak);
+    p.seg(0.1, 1.5, -1.3, 0.1, 1.5, -1.0, 0.03, K.oak);
+    brassLantern(p, 0.1, 1.48, -1.0, 0.7, LAMPS[3], 0.15);
+    p.pop();
+    p.seg(x - tz * 1.0, 0.1, z + tx * 1.0, x - tz * 1.9, 0.3, z + tx * 1.9, 0.025, K.rope);
+    p.add(CYL, x - tz * 1.95, 0, z + tx * 1.95, 0.12, 0.45, 0.12, K.oak);
+  }
+
+  // ---- The near bank, left: the majlis. Two kilims on the sand, cushions round three sides, bolsters on the wall,
+  // a brass tray of coffee and dates, lanterns on tall stands.
+  const mx = -9.6, mz = 3.7;
+  kilim(p, mx, mz, 0, 5.0, 3.4, 0.15, 0.01);
+  kilim(p, mx + 0.6, mz + 0.3, 0.05, 2.6, 1.8, 0.62, 0.05);
+  for (let k = 0; k < 7; k++) cushion(p, mx - 2.2 + k * 0.72, mz - 1.5, 0, (k * 0.37) % 1, 0.12);
+  for (let k = 0; k < 3; k++) for (const s of [-1, 1]) cushion(p, mx + s * 2.3, mz - 0.6 + k * 0.7, HALF, (k * 0.53 + (s > 0 ? 0.4 : 0)) % 1, 0.12);
+  for (let k = 0; k < 3; k++) p.add(LUMP, mx - 1.8 + k * 1.8, 0.3, mz - 1.95, 0.85, 0.24, 0.24, shade(ROSE[k], 0.6), WOOL);
+  p.add(CYL, mx + 0.2, 0, mz + 0.3, 0.5, 0.26, 0.5, K.oak);
+  p.add(CYL, mx + 0.2, 0.26, mz + 0.3, 1.05, 0.04, 1.05, K.brass, STONE);
+  dallah(p, mx + 0.45, 0.3, mz + 0.2, 0.6, 0.9);
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.25 + 0.4;
+    p.add(CYL, mx + 0.2 + Math.sin(a) * 0.34, 0.3, mz + 0.3 + Math.cos(a) * 0.34, 0.07, 0.06, 0.07, K.cream, STONE);
+  }
+  p.add(BALL, mx - 0.05, 0.33, mz + 0.42, 0.16, 0.06, 0.16, C("#7a4a2a"));
+  for (let k = 0; k < 9; k++) p.add(BALL, mx - 0.05 + (R() - 0.5) * 0.2, 0.37, mz + 0.42 + (R() - 0.5) * 0.2, 0.035, 0.025, 0.05, C("#5a2e1a"), MATTE, 0, 0, R() * TAU);
+  p.solid(mx + 0.2, mz + 0.3, 0.55);
+  for (const [x, z, c] of [[mx - 2.9, mz - 1.9, 0], [mx + 2.8, mz + 1.6, 1]]) {
+    p.add(CYL, x, 0, z, 0.06, 2.3, 0.06, K.iron);
+    p.add(CYL, x, 0, z, 0.36, 0.05, 0.36, K.iron);
+    p.seg(x, 2.25, z, x + 0.38, 2.3, z, 0.03, K.iron);
+    brassLantern(p, x + 0.38, 2.28, z, 1.1, LAMPS[c]);
+    p.solid(x, z, 0.14);
+  }
+  // A carved chest against the wall, studded with brass.
+  B.F(-HW + 1.2, 6.6, HALF);
+  p.add(BOX, 0, 0.36, 0, 1.4, 0.72, 0.7, C("#6b3a24"));
+  p.add(BOX, 0, 0.74, 0, 1.46, 0.06, 0.76, C("#5a2e1a"));
+  for (let k = 0; k < 7; k++) for (const y of [0.18, 0.56]) p.add(BALL, -0.6 + k * 0.2, y, 0.36, 0.025, 0.025, 0.02, K.brass, STONE);
+  p.block(0, 0, 0.72, 0.38);
+  B.F(0, 0);
+
+  // ---- The Memory Keeper's niches: a smooth face cut into the left wall, rows of little arched recesses, a clay lamp
+  // burning in most of them.
+  B.F(-HW + 0.15, (NICHE[0] + NICHE[1]) / 2, HALF);
+  const nw = NICHE[1] - NICHE[0];
+  p.add(BOX, 0, 2.15, -0.1, nw + 0.2, 2.7, 0.3, rock(4, 1.02), STONE);
+  p.add(BOX, 0, 3.55, 0.02, nw + 0.5, 0.18, 0.4, rock(2, 1.05), STONE);
+  p.add(BOX, 0, 0.82, 0.02, nw + 0.5, 0.12, 0.36, rock(2, 1.0), STONE);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 11; c++) {
+    const x = -nw / 2 + 0.45 + c * ((nw - 0.9) / 10), y = 1.2 + r * 0.6;
+    p.add(BOX, x, y, 0.06, 0.36, 0.42, 0.02, C("#3a241c"));
+    p.add(CYL, x, y + 0.21, 0.06, 0.36, 0.02, 0.02, C("#3a241c"), MATTE, 0, 0, 0, HALF);
+    p.add(BOX, x, y - 0.23, 0.1, 0.44, 0.04, 0.1, rock(1, 1.0), STONE);
+    if (R() < 0.72) {
+      p.add(BALL, x, y - 0.17, 0.11, 0.07, 0.03, 0.045, C("#b86a44"));
+      const flame = LAMPS[R() < 0.8 ? 0 : 3];
+      p.add(BALL, x + 0.03, y - 0.1, 0.11, 0.016, 0.04, 0.016, flame, GLOW, 0, 1);
+      if (R() < 0.4) p.glow(x + 0.03, y - 0.1, 0.16, 0.42, flame, 0.5);
+    }
+  }
+  B.F(0, 0);
+  // Clay jars gathered under them, and more by the door.
+  const jar = (x, z, s, c) => {
+    p.add(BALL, x, 0.3 * s, z, 0.24 * s, 0.3 * s, 0.24 * s, C(c), STONE);
+    p.add(CYL, x, 0.52 * s, z, 0.18 * s, 0.14 * s, 0.18 * s, C(c), STONE);
+    p.add(TORUS, x, 0.66 * s, z, 0.22 * s, 0.22 * s, 0.22 * s, shade(C(c), 0.85), STONE, 0, 0, 0, HALF);
+  };
+  for (const [x, z, s, c] of [[-13.9, -0.6, 1.2, "#b86a44"], [-13.4, -0.1, 0.9, "#c98a5a"], [-14.0, 0.5, 1.0, "#a85a3a"], [-13.6, 8.4, 1.1, "#c98a5a"], [-12.9, 8.7, 0.8, "#b86a44"], [13.5, 8.6, 1.0, "#a85a3a"]]) {
+    jar(x, z, s, c);
+    p.solid(x, z, 0.3 * s);
+  }
+
+  // ---- The shaft of sun: a pale disc on the sand, motes turning in the column above it, and the date palm somebody
+  // planted in the only place the light comes down.
+  const sx = 2.6, sz = 2.6;
+  p.add(CYL, sx, -0.01, sz, 2.6, 0.02, 2.3, C("#f8e6bd"), GLOW, 0, 0.22);
+  for (let k = 0; k < 11; k++) p.glow(sx + k * 0.1, 0.3 + k * 0.48, sz - k * 0.14, 1.9 + k * 0.08, C("#fff1cf"), 0.13);
+  for (let k = 0; k < 26; k++) {
+    const h = 0.3 + R() * 4.6;
+    p.add(BALL, sx + h * 0.2 + (R() - 0.5) * 1.2, h, sz - h * 0.28 + (R() - 0.5) * 1.0, 0.018, 0.018, 0.018, C("#fff6dc"), GLOW, 0.5, 1);
+  }
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * TAU;
+    p.add(LUMP, sx + Math.sin(a) * 0.62, 0.02, sz + Math.cos(a) * 0.62, 0.15, 0.08, 0.12, rock(k, 1.0), STONE, 0, 0, a);
+  }
+  p.seg(sx, 0, sz, sx + 0.06, 1.05, sz + 0.02, 0.13, C("#8a6a48"));
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * TAU + 0.3, l = 0.55 + (k % 3) * 0.12;
+    const ex = sx + 0.06 + Math.sin(a) * l, ez = sz + 0.02 + Math.cos(a) * l;
+    p.seg(sx + 0.06, 1.05, sz + 0.02, (sx + 0.06 + ex) / 2, 1.32, (sz + 0.02 + ez) / 2, 0.08, C("#6f9a4a"), LEAF, 0.35);
+    p.seg((sx + 0.06 + ex) / 2, 1.32, (sz + 0.02 + ez) / 2, ex, 1.08, ez, 0.06, C("#7aa85a"), LEAF, 0.35);
+  }
+  p.solid(sx, sz, 0.75);
+  B.F(sx + 0.9, sz + 0.5, -0.6);
+  p.add(BALL, 0, 0.12, 0, 0.12, 0.12, 0.12, K.brass, STONE);
+  p.seg(0, 0.14, 0.1, 0, 0.26, 0.24, 0.03, K.brass, STONE);
+  B.F(0, 0);
+  // A path of flags from the door to the bridge.
+  for (const [x, z] of [[0, 8.4], [-0.4, 7.4], [-0.9, 6.4], [-1.5, 5.4], [-2.1, 4.4], [-2.7, 3.4], [-3.2, 2.4], [-3.6, 1.4], [-4.0, 0.3], [-4.3, -0.8], [-4.5, -1.9]]) {
+    p.add(CYL, x + (R() - 0.5) * 0.2, -0.025, z, 0.7 + R() * 0.15, 0.04, 0.58 + R() * 0.12, rock(4, 1.0 + R() * 0.1), STONE);
+  }
+
+  // ---- The near bank, right: the falconer's corner. A padded perch with a hooded falcon, a water dish, the glove on a
+  // stool, a saddle blanket over a rail.
+  {
+    const fx = 12.0, fz = 5.6;
+    p.add(CYL, fx, 0, fz, 0.08, 1.15, 0.08, K.oak);
+    p.add(CYL, fx, 0, fz, 0.5, 0.06, 0.5, K.oak);
+    p.seg(fx - 0.4, 1.17, fz, fx + 0.4, 1.17, fz, 0.1, C("#7a2e2e"), WOOL);
+    p.add(BALL, fx, 1.38, fz, 0.15, 0.2, 0.13, C("#8a6a4a"), WOOL);
+    p.add(BALL, fx, 1.36, fz + 0.04, 0.11, 0.16, 0.1, C("#e9dcc0"), WOOL);
+    p.add(BALL, fx, 1.6, fz + 0.02, 0.085, 0.08, 0.09, C("#7a2e2e"));
+    p.add(CONE, fx, 1.66, fz + 0.02, 0.04, 0.1, 0.04, K.gold);
+    p.add(BOX, fx, 1.25, fz - 0.16, 0.12, 0.04, 0.26, C("#6a4a32"), MATTE, 0, 0, 0, 0.6);
+    p.solid(fx, fz, 0.3);
+    p.add(CYL, fx + 0.7, 0, fz + 0.5, 0.5, 0.08, 0.5, K.brass, STONE);
+    p.add(CYL, fx + 0.7, 0.02, fz + 0.5, 0.42, 0.07, 0.42, teal, GLOW, 0, 0.3);
+    p.add(CYL, fx - 1.3, 0, fz + 1.4, 0.5, 0.5, 0.5, K.oak);
+    p.add(BOX, fx - 1.3, 0.54, fz + 1.4, 0.2, 0.1, 0.3, C("#8a5a3a"), WOOL);
+    p.solid(fx - 1.3, fz + 1.4, 0.3);
+    for (const s of [-1, 1]) p.add(CYL, fx + 1.4 + s * 0.7, 0, fz - 1.6, 0.07, 1.0, 0.07, K.oak);
+    p.seg(fx + 0.7, 1.0, fz - 1.6, fx + 2.1, 1.0, fz - 1.6, 0.07, K.oak);
+    p.add(BOX, fx + 1.4, 0.78, fz - 1.6, 1.2, 0.5, 0.04, C("#a8322d"), WOOL, 0.05);
+    p.block(fx + 1.4, fz - 1.6, 0.8, 0.15);
+    kilim(p, fx - 0.9, fz - 0.6, 0.3, 1.6, 2.2, 0.8, 0.01);
+  }
+
+  // ---- Across the water, right: the crystal pool, still and deep, ringed in quartz that keeps the river's light.
+  {
+    const cx = 12.4, cz = -4.4;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * TAU;
+      p.add(LUMP, cx + Math.sin(a) * 1.75, 0.04, cz + Math.cos(a) * 1.55, 0.42, 0.16, 0.3, rock(k, 0.85 + R() * 0.15), STONE, 0, 0, a);
+    }
+    p.add(CYL, cx, -0.03, cz, 3.2, 0.045, 2.8, C("#5ec8d8"), GLOW, 0, 0.5);
+    p.add(CYL, cx + 0.1, -0.02, cz - 0.1, 1.6, 0.045, 1.4, C("#2a7fb8"), GLOW, 0, 0.5);
+    const QZ = ["#b8f0ff", "#d7b8ff", "#9ff5df", "#e8f6ff"].map(C);
+    for (let g = 0; g < 7; g++) {
+      const a = (g / 7) * TAU + 0.4, gx = cx + Math.sin(a) * 2.0, gz = cz + Math.cos(a) * 1.8;
+      for (let k = 0, n = 3 + ((R() * 3) | 0); k < n; k++) {
+        const c = QZ[(g + k) % QZ.length];
+        p.add(CONE, gx + (R() - 0.5) * 0.4, 0, gz + (R() - 0.5) * 0.4, 0.12 + R() * 0.1, 0.45 + R() * 1.0, 0.12 + R() * 0.1, c, GLOW, 0, 0.55, R() * TAU, (R() - 0.5) * 0.7, (R() - 0.5) * 0.7);
+      }
+      p.glow(gx, 0.5, gz, 1.3, QZ[g % QZ.length], 0.45);
+    }
+    p.solid(cx, cz, 2.0);
+  }
+
+  // ---- The star wall: a dark face of the back wall alive with glow-worms, the brightest joined in gold thread into
+  // the constellations the star-namer has given them.
+  {
+    const x0 = STARS[0] + 0.1, x1 = STARS[1] - 0.1, zf = -HD + 0.36;
+    p.add(BOX, (x0 + x1) / 2, 2.85, zf - 0.2, x1 - x0 + 0.3, 4.1, 0.3, C("#1a1d2b"), STONE);
+    for (let k = 0; k < 170; k++) {
+      const y = 1.0 + Math.sqrt(R()) * 3.7, x = x0 + 0.1 + R() * (x1 - x0 - 0.2), s = 0.014 + R() * 0.024;
+      p.add(BALL, x, y, zf, s, s, s * 0.5, R() < 0.8 ? C("#bff3ff") : C("#d8fff2"), GLOW, 0, 1);
+    }
+    const FIGURES = [
+      [[4.6, 3.6], [5.2, 4.1], [5.9, 3.9], [6.4, 4.4], [6.1, 3.2]],
+      [[7.4, 2.4], [7.9, 3.0], [8.6, 2.8], [8.9, 3.5], [8.3, 4.0], [7.7, 3.6]],
+      [[9.8, 4.3], [10.4, 3.8], [11.0, 4.1], [11.5, 3.5], [12.2, 3.7]],
+      [[10.2, 2.0], [10.9, 2.5], [11.6, 2.1], [11.2, 1.5]],
+    ];
+    for (const fig of FIGURES) {
+      fig.forEach(([x, y], k) => {
+        p.add(BALL, x, y, zf + 0.01, 0.05, 0.05, 0.03, C("#fff4c8"), GLOW, 0, 1);
+        p.glow(x, y, zf + 0.06, 0.5, C("#fff1b8"), 0.6);
+        if (k) {
+          const [ax, ay] = fig[k - 1], l = Math.hypot(x - ax, y - ay);
+          p.add(BOX, (x + ax) / 2, (y + ay) / 2, zf + 0.005, 0.012, l, 0.01, C("#f3d27a"), GLOW, 0, 0.6, 0, 0, -Math.atan2(x - ax, y - ay));
+        }
+      });
+    }
+    // The star-namer's place: a kilim facing the wall, charts weighted with stones, an astrolabe on a stand.
+    kilim(p, 6.8, -6.4, 0.05, 2.0, 1.5, 0.45, 0.01);
+    cushion(p, 6.5, -6.6, 0.2, 0.7, 0.1);
+    for (let k = 0; k < 3; k++) {
+      p.add(BOX, 5.4 + k * 0.5, 0.03, -7.1 + (k % 2) * 0.25, 0.44, 0.01, 0.34, K.paper, MATTE, 0, 0, (k - 1) * 0.3);
+      for (let j = 0; j < 5; j++) p.add(BALL, 5.3 + k * 0.5 + R() * 0.25, 0.04, -7.15 + (k % 2) * 0.25 + R() * 0.2, 0.012, 0.004, 0.012, K.ink);
+      p.add(BALL, 5.55 + k * 0.5, 0.05, -6.95 + (k % 2) * 0.25, 0.05, 0.04, 0.05, rock(k, 0.8), STONE);
+    }
+    p.add(CYL, 8.3, 0, -7.2, 0.05, 0.95, 0.05, K.brass, STONE);
+    p.add(CYL, 8.3, 0, -7.2, 0.3, 0.04, 0.3, K.brass, STONE);
+    p.add(TORUS, 8.3, 1.18, -7.2, 0.46, 0.46, 0.46, K.brass, STONE);
+    p.add(TORUS, 8.3, 1.18, -7.2, 0.4, 0.4, 0.4, K.gold, STONE, 0, 0, 0.6);
+    p.add(BOX, 8.3, 1.18, -7.2, 0.4, 0.02, 0.02, K.gold, STONE, 0, 0, 0, 0, 0.4);
+    p.solid(8.3, -7.2, 0.2);
+  }
+
+  // Where the light pools: the majlis, the shaft, the spring, the bridge, the crystal pool, the falcon, the stars.
+  p.lamp(mx, mz, 6, 0.85);
+  p.lamp(sx, sz, 5, 0.7);
+  p.lamp(FALL, -7.4, 5, 0.6);
+  p.lamp(pts[bi][0], pts[bi][1], 4.5, 0.55);
+  p.lamp(12.4, -4.4, 5, 0.7);
+  p.lamp(11.4, 5.2, 4.5, 0.55);
+  p.lamp(8.2, -6.4, 4.5, 0.5);
+  // The Memory Keeper pours at the tray, the falconer stands by the perch, the star-namer looks up at the wall.
+  B.seat(0, mx + 0.15, mz - 0.55, 0.15);
+  B.seat(1, 11.0, 4.5, 0.55);
+  B.seat(2, 7.0, -5.8, PI + 0.2);
 }

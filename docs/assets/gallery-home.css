@@ -106,7 +106,7 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
   padding: 36px var(--page-right) 36px var(--page-left); background: var(--site-ground);
 }
 .library-colophon .cover-role { max-width: 54ch; padding: 0; font: 400 16px/1.5 var(--font-body); }
-/* agent(fleet): ten windows onto the glen, one for each house. Nothing of the world loads here; stepping through a
+/* agent(fleet): eleven windows onto the glen, one for each house. Nothing of the world loads here; stepping through a
    window carries its picture across to the world's own, and Back carries it home. (The @view-transition opt-in rides
    inline in the head.) */
 ::view-transition-group(.agentfleet) { animation-duration: .65s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
@@ -129,9 +129,12 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
   }
   .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-house img { display: none; }
 }
+/* Six across, then five set between them like courses of stone: each window spans two of twelve tracks. */
 .doorway-houses {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 36px 20px; margin: 0; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 36px 20px; margin: 0; padding: 0; list-style: none;
 }
+.doorway-houses > li { grid-column: span 2; }
+.doorway-houses > li:nth-child(7) { grid-column: 2 / span 2; }
 .doorway-house { display: block; color: inherit; text-decoration: none; }
 .doorway-house__window { display: block; aspect-ratio: 4 / 3; }
 /* The mask sits on the picture itself, so the feathered edge travels with it into the world. */
@@ -179,7 +182,9 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
   .gallery-home .writing-list h3 { font-size: 25px; }
   .library-colophon { display: block; padding-block: 28px; }
   .doorway { padding-block: 56px 48px; }
-  .doorway-houses { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
+  .doorway-houses { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 16px; }
+  .doorway-houses > li:nth-child(7) { grid-column: span 2; }
+  .doorway-houses > li:last-child:nth-child(odd) { grid-column: 2 / span 2; }
   .doorway-margin { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 40px; }
   .doorway-copy { padding-top: 16px; }
   .doorway .reading-action { grid-column: auto; margin-top: 20px; }

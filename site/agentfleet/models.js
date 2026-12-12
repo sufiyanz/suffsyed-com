@@ -2673,6 +2673,29 @@ const EDGE = {
       p.block(0, 0, 0.3, 1.65);
     }
   },
+  // A mud-brick wall washed in lime along its top, saw-toothed with the triangular crenellations of the Najd; the
+  // mesa itself closes the back, and a brass lantern burns on each gate pier.
+  camp(p, st, L, seed) {
+    const R = rng(seed), mud = C("#c8976a"), wash = C("#efe3c8");
+    const runs = edgeRuns(st, L, 0.6, 1.2, (lx, lz) => lz < -11.0 && Math.abs(lx) < 10.2);
+    for (const run of runs) stretches(run, 1, (x, z, y, yaw, len, i) => {
+      const c = shade(mud, 0.9 + R() * 0.14);
+      p.frame(x, y - 0.1, z, yaw, 1, i);
+      p.add(BOX, 0, 0.55, 0, 0.42, 1.1, len + 0.03, c);
+      p.add(BOX, 0, 0.88, 0, 0.45, 0.09, len + 0.03, wash);
+      const n = Math.max(1, Math.round(len / 0.36));
+      for (let k = 0; k < n; k++) p.add(ROOF, 0, 1.1, -len / 2 + (k + 0.5) * (len / n), len / n - 0.04, 0.3, 0.38, c, MATTE, 0, 0, HALF);
+      p.block(0, 0, 0.22, len / 2 + 0.02);
+    });
+    for (const [k, e] of gateEnds(runs).entries()) {
+      pier(p, e[0], e[1], L.face, 0.6, 1.7, shade(mud, 0.86));
+      p.add(BOX, 0, 1.82, 0, 0.66, 0.08, 0.66, wash);
+      for (const a of [0, HALF]) p.add(ROOF, 0, 1.86, 0, 0.6, 0.34, 0.6, shade(mud, 0.86), MATTE, 0, 0, a);
+      p.seg(0, 2.1, 0, 0, 2.62, 0, 0.035, K.dark);
+      p.seg(0, 2.58, 0, 0.32, 2.62, 0, 0.03, K.dark);
+      brassLantern(p, 0.32, 2.6, 0, 0.85, LANTERN_GLASS[k ? 3 : 0], 0.2);
+    }
+  },
 };
 
 // ---- the bridge -----------------------------------------------------------------
@@ -2914,6 +2937,7 @@ const SPOTS = {
   estate: { house: [-3.5, -6.0], agents: [[-2.6, -7.25, 0], [6.0, -5.1, 1.55], [5.3, 5.2, 0.88]] },
   garden: { house: [-4.6, -8.0], agents: [[-6.0, -8.3, 0], [5.69, -4.26, 2.356], [-0.6, -3.8, PI - 0.55]] },
   curio: { house: [-1.2, -5.7], agents: [[-2.2, -5.1, 0], [4.9, -3.6, 0], [2.6, 3.2, -0.4]] },
+  camp: { house: [0, -5.5], mirror: true, agents: [[-4.6, 5.0, -1.08], [6.8, -3.4, -0.3], [2.2, 3.6, -0.5]] },
 };
 // Where things stand around a station, shared by the statics and the living world.
 // agents[slot] = [x, z, yaw, seated]; seats = [kind, x, z, yaw].
@@ -6155,6 +6179,236 @@ const BUILD = {
     tree(p, { x: L.at(-11.6, -9.0)[0], z: L.at(-11.6, -9.0)[1], s: 1.1, yaw: 0.4, v: 0.55 });
     tree(p, { x: L.at(12.0, 8.6)[0], z: L.at(12.0, 8.6)[1], s: 1.15, yaw: 2.1, v: 0.2 });
     return h;
+  },  camp(p, st, L, f) {
+    // The Sands' one house is not built but cut: a treasury carved into the face of a red mesa, a Nabataean front of
+    // columns and pediments with a round tholos on top, and on the tholos an hourglass whose sand runs up, not down,
+    // in a thread of light to a star that hangs over the camp. Two smaller crow-stepped tombs either side are homes
+    // now, their doors lit. A falaj comes out of the rock in a stone channel to a tiled pool under palms; a goat-hair
+    // tent and its fire keep the other side, and lanterns are strung between them all.
+    const R = rng(hash3(st.x | 0, st.z | 0, 71)), m = Math.sin(f) > 0 ? 1 : -1;
+    const [hx, hz] = L.house, hy = ground(hx, hz), I = (ph = 0) => p.frame(hx, hy, hz, f, 1, ph);
+    const S = (lx, lz) => L.at(m * lx, lz), H = (lx, lz) => S(lx, lz - 5.5);
+    const c = Math.cos(f), sn = Math.sin(f), loc = (x, z) => { const dx = x - hx, dz = z - hz; return [m * (c * dx - sn * dz), sn * dx + c * dz]; };
+    const rose = C("#d8957a"), roseHi = C("#e8ac8c"), cave = C("#1f1a1c"), teal = C("#58d6c4"), terra = C("#b4643f");
+    const pool = [5.2, 8.5], ch0 = [4.3, -0.5], ch1 = [5.12, 6.25];
+    // The mesa: strata of red and rose sandstone stepping back as they rise, a raised crest behind the treasury.
+    I(0);
+    const TH = [1.0, 0.9, 1.1, 0.85, 1.05, 1.0, 1.0, 0.9];
+    let y0 = 0;
+    for (let j = 0; j < TH.length; j++) {
+      const hgt = TH[j], W = j < 6 ? 10.4 - 0.25 * j : 5.6 - (j - 6) * 0.8, base = j % 3 === 1 ? rose : pick(REDROCK, (j * 0.37) % 1);
+      const cuts = [-W];
+      for (let x = -W + 1.6 + R() * 1.0; x < W - 1.2; x += 1.6 + R() * 1.0) cuts.push(x);
+      for (const e of [-3.7, 3.7]) if (Math.abs(e) < W - 0.3) cuts.push(e);
+      cuts.push(W);
+      cuts.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < cuts.length; k++) {
+        const a = cuts[k], b = cuts[k + 1], mid = (a + b) / 2, w = b - a;
+        if (w < 0.2) continue;
+        const front = j >= 6 || Math.abs(mid) < 3.7 ? -1.35 : -0.7 - j * 0.12 + (R() - 0.5) * 0.18, back = -7.4 + R() * 0.2;
+        p.add(BOX, mid, y0 + hgt / 2, (front + back) / 2, w + 0.02, hgt * (0.97 + R() * 0.05), front - back, shade(base, 0.9 + R() * 0.16), STONE, 0, 0, (R() - 0.5) * 0.03);
+      }
+      for (const e of [-1, 1]) p.add(LUMP, e * W, y0 + hgt / 2, -4.05, 0.55, hgt * 0.52, 3.3, shade(base, 0.94), STONE);
+      y0 += hgt;
+    }
+    // The flat top of the crest, and boulders fallen at the foot.
+    p.add(BOX, 0, y0 + 0.08, -4.5, 11.0, 0.16, 5.8, shade(REDROCK[1], 1.04), STONE);
+    for (let k = 0; k < 14; k++) {
+      const x = (R() < 0.5 ? -1 : 1) * (4.4 + R() * 6.0), z = -0.4 + R() * 0.7, r = 0.25 + R() * 0.45;
+      p.add(LUMP, x, r * 0.6, z, r * 1.2, r * 0.8, r, pick(REDROCK, R()), STONE, 0, 0, R() * TAU);
+    }
+    for (let k = 0; k < 26; k++) {
+      const x = (R() < 0.5 ? -1 : 1) * (4.2 + R() * 5.6), y = 0.6 + R() * 4.6, r = 0.08 + R() * 0.18;
+      p.add(BALL, x, y, -0.62 - Math.floor(y) * 0.12 + 0.02, r * 1.3, r, 0.05, shade(REDROCK[2], 0.55), STONE);
+    }
+    p.block(5.65, -4.0, 4.9, 3.45);
+    p.block(-5.65, -4.0, 4.9, 3.45);
+    p.block(0, -5.7, 0.8, 1.75);
+    // The treasury: a rose slab carved proud of the rock, a doorway into the dark.
+    I(1);
+    for (const e of [-1, 1]) p.add(BOX, e * 2.2, 2.65, -0.9, 2.9, 5.3, 0.6, rose, STONE);
+    p.add(BOX, 0, 4.05, -0.9, 1.5, 2.5, 0.6, rose, STONE);
+    p.add(BOX, 0, 6.5, -1.0, 7.3, 2.4, 0.6, rose, STONE);
+    for (const e of [-1, 1]) p.add(BOX, e * 0.88, 1.5, -0.55, 0.2, 3.0, 0.15, roseHi, STONE);
+    p.add(BOX, 0, 3.08, -0.52, 2.05, 0.2, 0.2, roseHi, STONE);
+    p.add(ROOF, 0, 3.18, -0.55, 2.15, 0.42, 0.16, roseHi, STONE);
+    // Four columns, an entablature set with gold rosettes that keep a little of the day, and the great pediment.
+    for (const x of [-3.05, -1.35, 1.35, 3.05]) {
+      p.add(BOX, x, 0.15, -0.3, 0.6, 0.3, 0.6, roseHi, STONE);
+      p.add(CYL, x, 0.3, -0.3, 0.42, 3.45, 0.42, roseHi, STONE);
+      p.add(TORUS, x, 3.72, -0.3, 0.5, 0.5, 0.3, roseHi, STONE, 0, 0, 0, HALF);
+      p.add(BOX, x, 3.84, -0.3, 0.6, 0.18, 0.6, roseHi, STONE);
+      p.solid(x, -0.3, 0.3);
+    }
+    p.add(BOX, 0, 4.2, -0.45, 7.6, 0.55, 0.7, rose, STONE);
+    for (let x = -3.2; x <= 3.21; x += 0.8) p.add(BALL, x, 4.2, -0.08, 0.09, 0.09, 0.04, K.gold, GLOW, 0, 0.4);
+    p.add(BOX, 0, 4.52, -0.45, 8.0, 0.1, 0.78, roseHi, STONE);
+    p.add(ROOF, 0, 4.56, -0.55, 7.8, 0.78, 0.55, rose, STONE);
+    // The upper storey: two half-pavilions and the tholos between them.
+    p.add(BOX, 0, 5.45, -0.65, 7.4, 0.3, 0.6, roseHi, STONE);
+    for (const e of [-1, 1]) {
+      for (const x of [2.25, 3.25]) p.add(CYL, e * x, 5.6, -0.45, 0.28, 1.3, 0.28, roseHi, STONE);
+      p.add(BOX, e * 2.75, 7.0, -0.5, 1.5, 0.28, 0.5, rose, STONE);
+      p.add(ROOF, e * 2.75, 7.14, -0.55, 1.55, 0.38, 0.42, roseHi, STONE);
+    }
+    p.add(CYL, 0, 5.6, -0.75, 1.5, 1.45, 1.5, rose, STONE);
+    for (let k = 0; k < 5; k++) { const a = -1.1 + k * 0.55; p.add(CYL, Math.sin(a) * 0.86, 5.6, -0.75 + Math.cos(a) * 0.86, 0.17, 1.45, 0.17, roseHi, STONE); }
+    p.add(CYL, 0, 7.05, -0.75, 1.95, 0.2, 1.95, roseHi, STONE);
+    p.add(CONE, 0, 7.25, -0.75, 1.85, 0.45, 1.85, rose, STONE);
+    // The hourglass on the tholos: its sand gathers in the top bulb and keeps going, up a thread of light, to a star.
+    I(2);
+    const ux = 0, uz = -0.75, u0 = 7.7;
+    p.add(CYL, ux, u0, uz, 0.42, 0.12, 0.42, K.gold, STONE);
+    p.add(CONE, ux, u0 + 0.12, uz, 0.44, 0.36, 0.44, C("#f3e6c4"), GLASS);
+    p.add(CONE, ux, u0 + 0.84, uz, 0.44, 0.36, 0.44, C("#f3e6c4"), GLASS, 0, 0, 0, PI);
+    p.add(CONE, ux, u0 + 0.8, uz, 0.32, 0.22, 0.32, K.gold, GLOW, 0, 0.9, 0, PI);
+    p.add(CYL, ux, u0 + 0.84, uz, 0.42, 0.06, 0.42, K.gold, STONE);
+    for (let k = 0; k < 3; k++) { const a = k * 2.09; p.seg(ux + Math.sin(a) * 0.22, u0 + 0.12, uz + Math.cos(a) * 0.22, ux + Math.sin(a) * 0.22, u0 + 0.84, uz + Math.cos(a) * 0.22, 0.025, K.gold); }
+    const top = 12.9;
+    let px = ux, py = u0 + 0.9, pz = uz;
+    for (let k = 1; k <= 14; k++) {
+      const t = k / 14, nx = ux + Math.sin(t * 5.1) * 0.16 * t, ny = u0 + 0.9 + (top - u0 - 1.1) * t, nz = uz + Math.cos(t * 4.3) * 0.1 * t;
+      p.seg(px, py, pz, nx, ny, nz, 0.022, K.bulb, GLOW, 0.05);
+      if (k % 2) p.add(BALL, nx + (R() - 0.5) * 0.12, ny - 0.1, nz, 0.035, 0.035, 0.035, K.gold, GLOW, 0.05, 1);
+      px = nx; py = ny; pz = nz;
+    }
+    p.add(BALL, px, top + 0.2, pz, 0.2, 0.2, 0.2, K.bulb, GLOW, 0.05, 1);
+    for (let k = 0; k < 6; k++) {
+      const a = k * (TAU / 6);
+      p.add(CONE, px + Math.sin(a) * 0.12, top + 0.2 + Math.cos(a) * 0.12, pz, 0.14, 0.42, 0.06, K.gold, GLOW, 0.05, 0.9, 0, 0, -a);
+    }
+    p.glow(px, top + 0.2, pz, 3.2, K.warm, 0.85);
+    p.glow(ux, u0 + 0.5, uz, 1.6, K.warm, 0.6);
+    // Behind the door, a short passage of dark rock, a lantern, and at its end a blue-green light: the river.
+    I(3);
+    for (const e of [-1, 1]) p.add(BOX, e * 0.875, 1.4, -2.3, 0.25, 2.8, 3.4, cave, STONE);
+    p.add(BOX, 0, 2.92, -2.3, 1.75, 0.25, 3.4, cave, STONE);
+    p.add(BOX, 0, 0.01, -2.3, 1.5, 0.02, 3.4, C("#d9b98a"));
+    p.add(BOX, 0, 1.4, -4.0, 1.5, 2.8, 0.2, C("#16403e"), STONE);
+    p.add(BOX, 0, 1.05, -3.89, 0.9, 2.0, 0.02, teal, GLOW, 0, 0.7);
+    p.glow(0, 1.2, -3.4, 2.4, teal, 0.6);
+    brassLantern(p, 0, 2.78, -2.0, 0.8, LANTERN_GLASS[2], 0.05);
+    p.room(0, -2.25, 0.8, 1.6, 0);
+    p.lamp(0, 1.0, 6, 0.7);
+    // Jars of water and of dates either side of the door.
+    for (const [x, z, sc] of [[-2.05, 0.35, 1], [-2.45, 0.6, 0.75], [2.1, 0.4, 0.9]]) {
+      p.add(BALL, x, 0.3 * sc, z, 0.24 * sc, 0.3 * sc, 0.24 * sc, terra);
+      p.add(CYL, x, 0.55 * sc, z, 0.16 * sc, 0.14 * sc, 0.16 * sc, shade(terra, 0.9));
+      p.solid(x, z, 0.26 * sc);
+    }
+    // Two smaller tombs cut in the rock either side, crow-stepped, homes now, their doors lit.
+    I(4);
+    for (const e of [-1, 1]) {
+      const x = e * 7.2;
+      p.add(BOX, x, 1.75, -0.58, 2.3, 3.5, 0.25, roseHi, STONE);
+      p.add(BOX, x, 0.8, -0.44, 0.85, 1.6, 0.04, K.warm, GLOW, 0, 0.55);
+      for (const s2 of [-1, 1]) p.add(BOX, x + s2 * 0.6, 1.15, -0.42, 0.16, 2.3, 0.1, rose, STONE);
+      p.add(BOX, x, 2.38, -0.42, 1.5, 0.16, 0.12, rose, STONE);
+      for (const s2 of [-1, 1]) for (let k = 0; k < 4; k++) p.add(BOX, x + s2 * (0.95 - k * 0.2), 3.58 + k * 0.17, -0.55, 0.3, 0.17, 0.3, roseHi, STONE);
+      p.glow(x, 0.9, -0.2, 1.8, K.warm, 0.5);
+      brassLantern(p, x + 0.75, 2.2, -0.25, 0.6, LANTERN_GLASS[e > 0 ? 4 : 1], 0.05);
+    }
+    // A rope ladder from the shoulder of the mesa, where somebody has laid a rug and set up a telescope.
+    I(5);
+    const sh = 5.92;
+    for (const x of [6.25, 6.75]) p.seg(x, sh, -0.62, x, 0.05, -0.5, 0.03, K.rope, MATTE, 0.06);
+    for (let y = 0.35; y < sh; y += 0.36) p.add(BOX, 6.5, y, -0.56, 0.55, 0.04, 0.06, K.plank, MATTE, 0.06);
+    kilim(p, 7.4, -3.4, 0.3, 1.7, 1.2, 0.41, sh + 0.02);
+    for (const [x, z, a] of [[6.9, -2.7, 0.4], [7.9, -2.9, -0.3]]) cushion(p, x, z, a, (x * 0.13) % 1, sh + 0.12);
+    p.push(7.6, sh, -3.9, -0.3);
+    for (let k = 0; k < 3; k++) { const a = k * 2.09; p.seg(0, 0.9, 0, Math.sin(a) * 0.32, 0.02, Math.cos(a) * 0.32, 0.03, K.oak); }
+    p.add(CYL, 0, 1.0, 0, 0.12, 0.9, 0.12, K.brass, STONE, 0, 0, 0, -0.8);
+    p.pop();
+    // A wind tower on the other shoulder, lime-washed, slotted to catch the breeze and send it down into the rock.
+    p.push(-7.4, sh, -3.6, 0);
+    p.add(BOX, 0, 0.95, 0, 1.1, 1.9, 1.1, C("#efe3c8"));
+    for (const a of [0, HALF, PI, -HALF]) for (const ox of [-0.25, 0, 0.25]) p.add(BOX, Math.sin(a) * 0.56 + Math.cos(a) * ox, 1.45, Math.cos(a) * 0.56 - Math.sin(a) * ox, 0.12, 0.7, 0.12, K.dark, MATTE, 0, 0, a);
+    for (const a of [0, HALF, PI, -HALF]) for (const ox of [-0.36, 0, 0.36]) p.add(ROOF, Math.sin(a) * 0.5 + Math.cos(a) * ox, 1.9, Math.cos(a) * 0.5 - Math.sin(a) * ox, 0.3, 0.24, 0.12, C("#efe3c8"), MATTE, 0, 0, a);
+    p.pop();
+    // The falaj: water out of a low arch at the foot of the rock, down a stone channel, under slabs, into the pool.
+    I(6);
+    p.add(BOX, m * ch0[0], 0.35, -0.6, 0.9, 0.7, 0.12, roseHi, STONE);
+    p.add(BOX, m * ch0[0], 0.22, -0.53, 0.42, 0.42, 0.04, cave);
+    p.add(BOX, m * ch0[0], 0.06, -0.52, 0.34, 0.06, 0.04, C("#3fb6b0"), GLOW, 0, 0.3);
+    {
+      const ax = m * ch0[0], az = ch0[1], bx = m * ch1[0], bz = ch1[1], len = Math.hypot(bx - ax, bz - az), yaw = Math.atan2(bx - ax, bz - az);
+      p.push((ax + bx) / 2, 0, (az + bz) / 2, yaw);
+      for (const e of [-1, 1]) p.add(BOX, e * 0.24, 0.07, 0, 0.12, 0.14, len, shade(K.sandstone, 0.95), STONE);
+      p.add(BOX, 0, 0.04, 0, 0.36, 0.04, len, C("#3fb6b0"), GLOW, 0, 0.25);
+      for (let z = -len / 2 + 0.9; z < len / 2 - 0.5; z += 1.5) p.add(BOX, 0, 0.15, z, 0.66, 0.06, 0.42, shade(K.sandstone, 0.88), STONE);
+      p.pop();
+    }
+    // The pool: a sandstone rim set with a ring of zellige, turquoise water, lotus, koi that glow, a brass fountain.
+    const [qx, qz] = [m * pool[0], pool[1]], ZEL = ["#2f5fa8", "#3fb6b0", "#f3ead6", "#3d7a4f"].map(C);
+    p.add(CYL, qx, -0.08, qz, 4.6, 0.3, 4.6, K.sandstone, STONE);
+    p.add(CYL, qx, -0.04, qz, 4.15, 0.27, 4.15, C("#3fb6b0"), GLOW, 0, 0.25);
+    for (let k = 0; k < 28; k++) {
+      const a = (k / 28) * TAU;
+      p.add(BOX, qx + Math.sin(a) * 2.19, 0.222, qz + Math.cos(a) * 2.19, 0.42, 0.012, 0.16, ZEL[k % 4], MATTE, 0, 0, a);
+    }
+    for (let k = 0; k < 7; k++) {
+      const a = R() * TAU, d = 0.9 + R() * 0.9, x = qx + Math.sin(a) * d, z = qz + Math.cos(a) * d;
+      p.add(CYL, x, 0.232, z, 0.42, 0.015, 0.42, C("#4f7f3a"));
+      if (k % 2 === 0) for (let q = 0; q < 5; q++) p.add(CONE, x, 0.24, z, 0.08, 0.14, 0.05, C("#f2b8c6"), MATTE, 0, 0, (q / 5) * TAU, 0.5);
+    }
+    for (let k = 0; k < 5; k++) {
+      const a = k * 1.26 + R() * 0.4, d = 0.7 + R() * 1.1;
+      p.add(BALL, qx + Math.sin(a) * d, 0.235, qz + Math.cos(a) * d, 0.2, 0.03, 0.07, k % 2 ? K.ember : K.bulb, GLOW, 0, 0.8, a + HALF);
+    }
+    p.add(CYL, qx, 0.2, qz, 0.14, 0.75, 0.14, K.brass, STONE);
+    p.add(CYL, qx, 0.92, qz, 0.8, 0.08, 0.8, K.brass, STONE);
+    p.add(BALL, qx, 1.05, qz, 0.18, 0.12, 0.18, K.brass, STONE);
+    p.seg(qx, 1.1, qz, qx, 1.55, qz, 0.05, C("#bff3ea"), GLOW, 0.02);
+    p.add(BALL, qx, 1.55, qz, 0.1, 0.07, 0.1, C("#bff3ea"), GLOW, 0.02, 0.6);
+    p.glow(qx, 0.6, qz, 3.6, C("#5fd0c0"), 0.45);
+    p.solid(qx, qz, 2.35);
+    p.lamp(qx, qz, 5, 0.5);
+    // A falcon's perch for the falconer, a padded T on a post.
+    p.push(m * 7.9, 0, 2.7, 0);
+    p.seg(0, 0, 0, 0, 1.25, 0, 0.07, K.oak);
+    p.add(BOX, 0, 1.28, 0, 0.5, 0.07, 0.09, KILIM[0]);
+    p.pop();
+    p.solid(m * 7.9, 2.7, 0.15);
+    // Palms round the pool and behind the tent.
+    for (const [x, z, v] of [[9.4, -3.6, 0.13], [8.2, 5.0, 0.42], [6.6, 6.4, 0.71], [10.4, 2.6, 0.27], [-12.2, -2.6, 0.58], [-11.6, -5.0, 0.86]]) {
+      const [wx, wz] = S(x, z);
+      palm(p, { x: wx, z: wz, yaw: v * 6.28, s: 0.9 + v * 0.25, v, lean: 0.1 + v * 0.1 });
+    }
+    // The majlis: the goat-hair tent and its fire, where the coffee is.
+    { const [x, z] = S(-7.6, 0.6); tent(p, { x, z, yaw: f, v: 0.37 }); }
+    { const [x, z] = S(-7.2, 6.4); hearth(p, { x, z, yaw: f, v: 0.53 }); }
+    // Lanterns strung on catenaries from the treasury's corners to two poles, and on to the tent.
+    const poleA = S(-3.2, -1.6), poleB = S(4.6, -3.4), cornA = H(-3.4, -0.5), cornB = H(3.4, -0.5), tentC = S(-3.9, 2.65);
+    for (const q of [poleA, poleB]) {
+      p.frame(q[0], ground(q[0], q[1]), q[1], f, 1, q[0]);
+      p.seg(0, 0, 0, 0, 3.35, 0, 0.09, K.trunk);
+      p.add(BALL, 0, 3.4, 0, 0.08, 0.08, 0.08, K.brass);
+      p.solid(0, 0, 0.14);
+    }
+    const string = (a, b, ya, yb, n, v) => {
+      const g = ground(a[0], a[1]), dx = b[0] - a[0], dz = b[1] - a[1], sag = 0.25 + Math.hypot(dx, dz) * 0.05;
+      const yb2 = yb + ground(b[0], b[1]) - g;
+      p.frame(a[0], g, a[1], 0, 1, v * 9);
+      let lx = 0, ly = ya, lz = 0;
+      for (let k = 1; k <= n * 2; k++) {
+        const t = k / (n * 2), x = dx * t, z = dz * t, y = ya + (yb2 - ya) * t - sag * 4 * t * (1 - t);
+        p.seg(lx, ly, lz, x, y, z, 0.012, K.dark, MATTE, 0.1);
+        if (k % 2 && k < n * 2) brassLantern(p, x, y, z, 0.62, pick(LANTERN_GLASS, (v + k * 0.23) % 1), 0.3);
+        lx = x; ly = y; lz = z;
+      }
+    };
+    string(cornA, poleA, 3.9, 3.3, 3, 0.1);
+    string(cornB, poleB, 3.9, 3.3, 3, 0.3);
+    string(poleA, poleB, 3.3, 3.3, 4, 0.5);
+    string(poleA, tentC, 3.3, 1.75, 3, 0.7);
+    const keep = (x, z) => {
+      const [lx, lz] = loc(x, z);
+      if (Math.abs(lx) < 11 && lz < -0.2) return false;
+      if (Math.hypot(lx - pool[0], lz - pool[1]) < 2.8) return false;
+      const vx = ch1[0] - ch0[0], vz = ch1[1] - ch0[1], t = Math.min(Math.max(((lx - ch0[0]) * vx + (lz - ch0[1]) * vz) / (vx * vx + vz * vz), 0), 1);
+      return Math.hypot(lx - ch0[0] - vx * t, lz - ch0[1] - vz * t) > 0.5;
+    };
+    return { door: S(0, -5.1), keep };
   },
 };
 
@@ -7847,5 +8101,5 @@ export function buildStatic(chunk, items = chunkContent(chunk)) {
 export {
   K, shade, pick, wash, picture, SPINES, LEAVES, FLOWERS, ground, bookcase, wingback, bistro, table, laptop, bench, lampPost,
   chair, dress, noticeBoard, anvil, forge, teaTable, chalkboard, bunting, garland, rocker, deckchair, lectern, salonChair, easel,
-  desk, raisedBed, beanPoles, hen, hive, weekBoard, cafeTable, tripod, cartWheel,
+  desk, raisedBed, beanPoles, hen, hive, weekBoard, cafeTable, tripod, cartWheel, brassLantern, dallah, kilim, cushion,
 };

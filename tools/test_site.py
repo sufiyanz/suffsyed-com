@@ -187,7 +187,7 @@ class JournalTests(unittest.TestCase):
         # world.js reads the houses from the page's JSON island. The page has no roster below the window to scroll away to,
         # and no row of names in the margin: the small map is the way about. Each agent carries its gentle notes (what it
         # does now, what it once did, a memory and a dream) and no running session: the glen is where they rest.
-        self.assertEqual(len(ids), 10)
+        self.assertEqual(len(ids), 11)
         self.assertFalse(world.select('.fleet-roster, #whos-about, [href="#whos-about"], [data-fleet-visit], .fleet-visit'))
         # The map lives inside the stage (full screen inerts everything else) and lists every house to go to, in order. The
         # small map in the window's corner is the one button that opens it.

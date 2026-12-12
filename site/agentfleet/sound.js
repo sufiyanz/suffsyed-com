@@ -28,6 +28,7 @@ const ROOMS = {
   curio: { clock: 0.8, bell: 1 },
   study: { clock: 0.6, pages: 0.5 },
   smithy: { forge: 1 },
+  camp: { murmur: 0.6, clink: 0.8 },
 };
 const remember = on => { try { localStorage.setItem(KEY, on ? "on" : "off"); } catch { /* private mode */ } };
 const recall = () => { try { return localStorage.getItem(KEY) === "on"; } catch { return false; } };

@@ -25,6 +25,7 @@ const TONES = {
   press: [0.97, 0.9, 0.85, 0.9, 1.08, 1.0, 0.88, 1.05], estate: [0.98, 0.94, 0.85, 1.06, 1.1, 1.04, 0.85, 1.05],
   observatory: [0.86, 0.96, 1.1, 1.14, 1.02, 1.02, 0.99, 1.08], tearoom: [1.03, 0.95, 1.0, 0.98, 1.05, 1.0, 0.98, 0.94],
   painter: [0.96, 0.93, 1.07, 0.86, 1.02, 1.0, 1.05, 0.9], curio: [1.0, 0.93, 0.84, 1.08, 1.08, 1.03, 0.88, 1.04],
+  camp: [0.98, 0.9, 0.96, 1.08, 1.1, 1.0, 0.84, 1.05],
 };
 const TONE = new Float32Array(STATIONS.flatMap(st => TONES[st.id] ?? [1, 1, 1, 1, 1, 1, 1, 1]));
 // The looks a visitor can ask for with ?look=: the plain one paints straight onto the page; the others paint into a
@@ -309,7 +310,7 @@ void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
   type = u < .68 ? 1 : u < .9 ? 2 : 0;
   border *= 22.;
 }
-uniform vec4 uArea[10];  // each yard: centre x, z, which yard, the house's facing
+uniform vec4 uArea[11];  // each yard: centre x, z, which yard, the house's facing
 uniform vec2 uWind; uniform float uSway;
 uniform vec4 uWade;  // where the visitor waded in, how strongly the pond still answers, how far the colour has spread
 uniform vec4 uStudy[2];  // Suff's study, whose worn patch is plain grass whatever house is nearest; its path
@@ -624,6 +625,24 @@ vec3 yardGround(int k, vec2 l, vec2 w, float px, vec3 lawn) {
         g = mix(g, wet, a);
       } else g = mix(g, road, a);
     }
+  } else if (k == 10) {
+    // The camp: sand packed hard and rippled by the wind, a court of rose flags before the treasury, a green ring
+    // where the pool's water has been let into the ground, and a trodden ring round the fire.
+    float rip = sin(dot(l, vec2(.32, .95)) * 6.5 + n2 * 5.) * .5 + .5;
+    g = vec3(.86, .74, .56) * (.93 + .08 * n1) * (.97 + .05 * rip) * (.95 + .06 * hashf(floor(w * 14.), 151u));
+    vec2 pc = floor(w / .2);
+    if (hashf(pc, 152u) < .12) g = mix(g, vec3(.62, .45, .36), dot2(w, (pc + .3 + .4 * vec2(hashf(pc, 153u), hashf(pc, 154u))) * .2, .035, px) * .7);
+    float oas = length(l - vec2(5.2, 3.)) - 3.7 + (n2 - .5) * 1.2;
+    vec3 green = mix(g, lawn * vec3(.8, .86, .66), .72) * (.9 + .16 * vnoise(w * 1.8, 155u));
+    g *= 1. - .14 * (1. - smoothstep(0., 1.6, oas));
+    g = mix(g, green, 1. - smoothstep(-.6, .3, oas));
+    float fire = length(l - vec2(-7.2, 6.4));
+    g *= 1. - .12 * (1. - smoothstep(1.6, 3.2, fire));
+    g = mix(g, vec3(.28, .25, .23), (1. - smoothstep(.75, 1.05, fire)) * .6);
+    float court = rbox(l - vec2(0., -4.1), vec2(4.4, 1.9), .5) + (n1 - .5) * .15;
+    float fj = bond(l, vec2(.66, .48), cell);
+    vec3 flag = mix(vec3(.85, .64, .5), vec3(.9, .74, .6), hashf(cell, 156u)) * (.92 + .08 * n1);
+    g = mix(g, mix(flag, vec3(.62, .46, .38), joint(fj, .018, px)), 1. - smoothstep(-px, px, court));
   }
   return g;
 }
@@ -737,11 +756,14 @@ void main() {
   g = mix(g, lawn, yd);
   if (yd > 0.) {
     int near = -1; float nd = 900.;
-    for (int i = 0; i < 10; i++) { vec2 d = w - uArea[i].xy; float dd = dot(d, d); if (dd < nd) { nd = dd; near = i; } }
+    for (int i = 0; i < 11; i++) { vec2 d = w - uArea[i].xy; float dd = dot(d, d); if (dd < nd) { nd = dd; near = i; } }
     vec4 A = uArea[near];
     if (A.z != 6. && nd < 900. && dot(w - uStudy[0].xy, w - uStudy[0].xy) > 100.) {
       vec2 d = w - A.xy; float c = cos(A.w), s = sin(A.w);
-      g = mix(g, yardGround(int(A.z + .5), vec2(c * d.x - s * d.y, s * d.x + c * d.y), w, px, lawn), yd);
+      vec2 yl = vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+      // The camp's yard is laid out one way round and mirrored to keep its pool on the gate's side.
+      if (A.z > 9.5 && s < 0.) yl.x = -yl.x;
+      g = mix(g, yardGround(int(A.z + .5), yl, w, px, lawn), yd);
     }
   }
   // Hedges and dry-stone walls along field borders, with gaps for lanes and burns.
@@ -1097,12 +1119,12 @@ const POST_FS = HEAD_FS + COMMON + `
 uniform sampler2D uScene, uDepth, uSoft, uWide;
 uniform mat4 uInv;
 uniform vec2 uOrigin, uNF;  // where render space sits in the world; the near and far planes
-uniform vec4 uArea[10], uReach[10], uTone[20];
+uniform vec4 uArea[11], uReach[11], uTone[22];
 uniform vec4 uFocus;        // the visitor's ground (x, z), how far round them the picture holds, the depth in focus
 uniform vec3 uSun, uSunCol, uAmb;
 uniform float uNight, uLook, uGrow;  // uGrow: how much wider (or, below 0, tighter) the look draws each house's ground
 // The ground the visitor has been over (see Trail in map.js): 1 where it is painted for good, falling to 0 across the
-// fringe ahead of it. uSeenBox maps the land onto it; uSeenK is how much the look heeds it, and how many of the ten
+// fringe ahead of it. uSeenBox maps the land onto it; uSeenK is how much the look heeds it, and how many of the eleven
 // houses the visitor has found (0 to 1).
 uniform sampler2D uSeen;
 uniform vec4 uSeenBox;
@@ -1132,7 +1154,7 @@ float apart(vec2 w) {
     float e = (.72 - s) * 34., h = max(8. - abs(d - e), 0.) / 8.;
     d = min(d, e) - h * h * 2.;
   }
-  for (int i = 0; i < 10; i++) {
+  for (int i = 0; i < 11; i++) {
     float e = reach(w, i), h = max(8. - abs(d - e), 0.) / 8.;
     d = min(d, e) - h * h * 2.;
   }
@@ -1145,7 +1167,7 @@ float apartAt(vec2 fc) {
 // Each house's grade, blended by nearness so the light changes as the visitor walks from one to the next.
 void tone(vec2 w, out vec4 lo, out vec4 hi) {
   lo = vec4(.4); hi = vec4(.4); float ws = .4;
-  for (int i = 0; i < 10; i++) {
+  for (int i = 0; i < 11; i++) {
     float k = 1. - smoothstep(-4., 36., reach(w, i));
     lo += uTone[i * 2] * k; hi += uTone[i * 2 + 1] * k; ws += k;
   }

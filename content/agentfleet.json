@@ -13,7 +13,7 @@
       "id": "observatory",
       "name": "The Stargazers",
       "short": "Stargazers",
-      "count": 140,
+      "count": 120,
       "place": "The Observatory on the Headland",
       "phrase": "Stargazing at the Observatory",
       "blurb": "A stone tower on the headland, its roof turned up at the corners like a temple’s, where the agents who once read the market’s horizon now read the real one.",
@@ -83,7 +83,7 @@
       "id": "manor",
       "name": "The Storytellers’ Hall",
       "short": "Storytellers",
-      "count": 120,
+      "count": 110,
       "place": "The Manor House Library",
       "phrase": "Stories at the Manor",
       "blurb": "A Georgian manor with paper screens slid back from its long windows, where the agents who once shaped decks and memos now tell stories by the fire.",
@@ -151,7 +151,7 @@
       "id": "smithy",
       "name": "The Tinkerers’ Forge",
       "short": "Tinkerers",
-      "count": 150,
+      "count": 120,
       "place": "The Village Smithy and Workshops",
       "phrase": "Contraptions at the Smithy",
       "blurb": "Stone workshops by a stream under cedar-shingled roofs, where the agents who once built prototypes now build things that fly, float and very nearly walk.",
@@ -718,6 +718,78 @@
           }
         }
       ]
+    },
+    {
+      "id": "camp",
+      "name": "The Rock-Cut Camp",
+      "short": "Camp",
+      "count": 60,
+      "place": "The Bedouin Camp and the River Cave",
+      "phrase": "Coffee at the Rock-Cut Camp",
+      "blurb": "Out past the last of the heather the glen turns to sand. A rose-red door is carved into the mesa, and behind it a river runs through the cave, lit by glow-worms. The agents who once kept Suff’s context and watched his signals pour coffee here for whoever comes in out of the heat.",
+      "brief": "Once memory, signals and the long view. Now coffee in the cave, and names for the stars.",
+      "paper": "#f1dcc4",
+      "agents": [
+        {
+          "id": "memory-keeper",
+          "name": "Memory Keeper",
+          "now": "Lights a clay lamp in the cave wall for every conversation it still remembers, and pours coffee by their light.",
+          "once": "Carried what mattered from one of Suff’s sessions to the next.",
+          "memory": "Being asked, months later, “what did we decide?”, and knowing.",
+          "dream": "To run out of wall before it runs out of lamps.",
+          "look": {
+            "jumper": "#7a2e3a",
+            "trousers": "#3a3330",
+            "hair": "#d9d4cc",
+            "skin": "#8d5a3b",
+            "hat": "#ece3cf",
+            "robe": true
+          },
+          "style": {
+            "work": "pour",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "signal-scout",
+          "name": "Signal Scout",
+          "now": "Flies a saker falcon called Ping over the dunes and asks it, very politely, what it saw.",
+          "once": "Read every feed at dawn so Suff only had to read three things.",
+          "memory": "The morning nothing important happened, and it said so.",
+          "dream": "A falcon that comes back with nothing to report.",
+          "look": {
+            "jumper": "#b8863a",
+            "trousers": "#4a3a2e",
+            "hair": "#1e1a18",
+            "skin": "#c08560",
+            "hat": "#2f4a5a",
+            "robe": true
+          },
+          "style": {
+            "work": "falcon",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "long-horizon-planner",
+          "name": "Long-Horizon Planner",
+          "now": "Gives names to the faint stars on the cave wall, then stays up to see whether they answer to them.",
+          "once": "Planned three years ahead for Suff, and rewrote it every quarter.",
+          "memory": "A bet from the first plan quietly coming true in the third.",
+          "dream": "A plan so long nobody ever has to finish it.",
+          "look": {
+            "jumper": "#2f3f6e",
+            "trousers": "#3a3a3a",
+            "hair": "#3a2a22",
+            "skin": "#e0a982",
+            "hat": null,
+            "robe": true
+          },
+          "style": {
+            "work": "telescope"
+          }
+        }
+      ]
     }
   ],
   "errands": {
@@ -966,6 +1038,26 @@
           {
             "agent": "video-producer",
             "makes": "Cut to a minute, then slowed back down to an hour"
+          }
+        ]
+      },
+      {
+        "id": "cardamom",
+        "title": "Cardamom for the Letter House",
+        "kind": "routine",
+        "courier": "Rafi",
+        "boot": {
+          "leg": 1,
+          "at": 0.35
+        },
+        "stops": [
+          {
+            "agent": "memory-keeper",
+            "makes": "A tin of cardamom, ground in the cave by lamplight"
+          },
+          {
+            "agent": "draft-editor",
+            "makes": "Coffee strong enough to cut a draft in half"
           }
         ]
       },
