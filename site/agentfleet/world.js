@@ -510,19 +510,28 @@ export class World {
   // The whole screen if the browser will give it, otherwise the stage laid over the page (an iPhone has no element full screen).
   async toggleFull() {
     if (this.fullElement()) {
+      // A screen still settling into full screen can bounce straight back if it's asked to leave (some hosts do); leaving waits for it.
+      const wait = (this.fullCalm ?? 0) - performance.now();
+      clearTimeout(this.fullLater);
+      if (wait > 0) { this.fullLater = setTimeout(() => { if (this.alive && this.fullElement()) this.toggleFull(); }, wait); return; }
       try { await (document.exitFullscreen ?? document.webkitExitFullscreen).call(document); } catch { this.syncFull(); }
       return;
     }
     if (this.full) { this.setFull(null); return; }
     const s = this.el.stage, ask = s.requestFullscreen ?? s.webkitRequestFullscreen;
     if (ask && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+      this.fullCalm = performance.now() + 1200;
       try { await ask.call(s, { navigationUI: "hide" }); return; } catch {}
     }
     this.setFull("css");
   }
   syncFull() {
+    this.fullCalm = performance.now() + 1000;
     if (this.fullElement() === this.el.stage) this.setFull("api");
     else if (this.full === "api") this.setFull(null);
+    // The screen goes on resizing for a moment after the change; measure again once it has.
+    clearTimeout(this.fullSettle);
+    this.fullSettle = setTimeout(() => { if (this.alive) { this.layout(); this.wake(); } }, 400);
   }
   setFull(mode) {
     if (mode === this.full) return;
@@ -845,7 +854,8 @@ export class World {
     for (const b of this.slips) on(b, "click", () => this.visit(b.dataset.fleetVisit));
     // Asking for less motion part-way through settles an open session where it stands.
     on(this.reduced, "change", () => { const a = this.card && this.agent(this.card); if (a) this.drawSession(a.data); });
-    on(document, "visibilitychange", () => this.wake());
+    // Coming back to the tab, measure again: the window may have changed size while nothing was drawn.
+    on(document, "visibilitychange", () => { if (document.visibilityState === "visible" && this.ready) this.layout(); this.wake(); });
     this.ro = new ResizeObserver(() => this.layout());
     this.ro.observe(this.el.stage);
     this.io = new IntersectionObserver(([e]) => { this.inView = e.isIntersecting; this.wake(); });
@@ -1031,7 +1041,9 @@ export class World {
     const gap = (now - (this.last ?? now)) / 1000;
     this.last = now;
     // The world steps at most a twentieth of a second a frame; the card's session keeps to the clock on the wall.
-    this.step(Math.min(gap, 0.05), now, true, Math.min(gap, 0.25));
+    // One bad frame mustn't stop the glen for good: it's reported once and the next frame goes on.
+    try { this.step(Math.min(gap, 0.05), now, true, Math.min(gap, 0.25)); }
+    catch (err) { if (!this.stumbled) { this.stumbled = true; console.error(err); } }
     this.wake();
   }
   // Keep painting while the world is on screen; rest when it isn't.
@@ -1050,6 +1062,7 @@ export class World {
     const st = (o.at && stationById(o.at)) || spawnStation(this.hourNow);
     const seed = o.seed ?? (Math.random() * 4294967296) >>> 0, R = rng(seed);
     this.r.clouds = makeClouds(rng(seed ^ 0x5bd1e995));
+    this.r.groundAt = (x, z) => this.ground(x, z);
     const box = this.el.window?.getBoundingClientRect(), tall = box && box.width > 1 ? box.height > box.width * 1.1 : null;
     const [sx, sz] = spawnPoint(st, R, tall);
     this.P.x = sx; this.P.z = sz;
@@ -1199,7 +1212,7 @@ export class World {
     for (const off of this.offs) off();
     this.offs = [];
     this.ro?.disconnect(); this.io?.disconnect();
-    clearTimeout(this.sayTimer);
+    clearTimeout(this.sayTimer); clearTimeout(this.fullLater); clearTimeout(this.fullSettle);
     this.map.dispose();
     this.trail.save(true);
     this.r.dispose();

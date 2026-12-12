@@ -891,11 +891,13 @@ void main() {
   vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   gl_Position = vec4(mix(uBox.xy, uBox.zw, c) / uView.xy * 2. - 1., 0, 1);
 }`;
-// A fair-weather cloud over the page: overlapping puffs, softly joined, lit by the same sky as the land.
+// A fair-weather cloud over the glen: overlapping puffs, softly joined, lit by the same sky as the land. Its shadow
+// lies on the land below, smaller for being further off, and the cloud thins away where it drifts out over the page.
 const CLOUD_FS = HEAD_FS + COMMON + `
 uniform vec4 uPuff[12];  // centre (css px, y up), radius, and how far it stands out towards the eye
-uniform vec4 uShade;     // where its shadow falls on the page, how dark, and the cloud's own opacity
-uniform vec3 uMid, uSun, uSunCol, uAmb, uUp, uBack;
+uniform vec4 uShade;     // where its shadow falls (css px from the cloud), how dark, and the cloud's own opacity
+uniform vec4 uMid;       // the cloud's centre and size (css px, y up), and its shadow's scale beside it
+uniform vec3 uSun, uSunCol, uAmb, uUp, uBack;
 uniform float uSoft, uNight;
 out vec4 o;
 vec2 rel(vec2 p, vec4 b) { vec2 d = p - b.xy; d.y *= d.y < 0. ? 1.35 : 1.; return d; }
@@ -905,7 +907,7 @@ void main() {
   for (int i = 0; i < 12; i++) {
     vec4 b = uPuff[i];
     if (b.z <= 0.) continue;
-    vec2 d = rel(p, b), q = (p - b.xy - uShade.xy) / (b.z * vec2(1.4, .44));
+    vec2 d = rel(p, b), q = (p - uMid.xy - (b.xy - uMid.xy) * uMid.w - uShade.xy) / (b.z * uMid.w * vec2(1.4, .5));
     float d2 = dot(d, d);
     cover = max(cover, b.z - sqrt(d2));
     if (d2 < b.z * b.z) top = max(top, b.w + sqrt(b.z * b.z - d2));
@@ -920,7 +922,7 @@ void main() {
     float h = sqrt(b.z * b.z - d2), w = exp((b.w + h - top) * uSoft);
     n += w * vec3(d, h) / b.z; ws += w;
   }
-  float a = smoothstep(0., 1.2, cover) * uShade.w;
+  float a = smoothstep(0., 1.2, cover) * uShade.w * (1. - smoothstep(-1., .5, winSD(p) / uMid.z));
   vec3 col = vec3(0);
   if (ws > 0.) {
     n /= ws;
@@ -930,7 +932,7 @@ void main() {
     vec3 base = vec3(.985, .978, .962), lit = base * (uAmb * (.7 + .3 * above) + uSunCol * diff);
     col = mix(base, lit, .5) * mix(vec3(1), vec3(.8, .8, .93), under) * mix(vec3(1), vec3(.76, .77, .82), uNight) + grain() * .035;
   }
-  float sa = uShade.z * (1. - exp(-dusk * 1.3)) * (1. - a);
+  float sa = uShade.z * (1. - exp(-dusk * 1.3)) * (1. - a) * veil(p);
   o = vec4(col * a + vec3(.28, .3, .42) * sa, a + sa);
 }`;
 
@@ -1201,8 +1203,8 @@ export function sky(hour) {
 }
 
 // ---- clouds ---------------------------------------------------------------------
-// Fair-weather clouds drifting across the top of the window on the wind: a flat-bottomed row of puffs with bigger ones
-// heaped on top and a few standing forward. Puffs are [x, y, radius, forwardness] in units of the cloud's size.
+// Fair-weather clouds over the glen: a flat-bottomed row of puffs with bigger ones heaped on top and a few standing
+// forward. Puffs are [x, y, radius, forwardness] in units of the cloud's size.
 function cloudShape(R) {
   const puffs = [], heap = R();
   const row = (n, span, y, r, z) => {
@@ -1211,24 +1213,33 @@ function cloudShape(R) {
   const long = 1 - heap;
   row(4 + (R() < 0.5 ? 1 : 0), 2.2 + long * 1.1, -0.2, [0.34, 0.44], 0);
   row(3 + (R() < 0.4 ? 1 : 0), 1.4 + long * 0.7, 0.14, [0.42, 0.52], 0.08);
+  row(1 + (heap > 0.45 ? 1 : 0), 0.4 + heap * 0.4, 0.4 + heap * 0.12, [0.42, 0.56], 0.12);
   row(1 + (R() < 0.5 ? 1 : 0), 1 + R() * 0.5, -0.14, [0.3, 0.38], 0.36);
-  if (heap > 0.35) row(1 + (R() < 0.5 ? 1 : 0), 0.6, 0.46 + heap * 0.08, [0.46, 0.56], 0.12);
   return puffs.slice(0, 12);
 }
-// Each lane of sky carries one cloud at a time across the window and, once it has gone, another of a new shape, size
-// and height; now and then a lane stays empty for a crossing, so the sky never settles into a pattern.
+// The sky over the glen is a loose grid of cells carried along on the wind. Each cell grows a cloud somewhere inside
+// itself, lets it drift and billow a while on a heading and pace slightly its own, then lets it thin away puff by
+// puff; the next one it grows has a new shape, height and spot, and now and then the cell stays clear for a spell.
+const SKY = { cell: 30, speed: 0.34, clear: 0.3 };
 export function makeClouds(R) {
-  return [0, 1, 2].map(i => ({ seed: (R() * 4294967296) >>> 0, at: (i + R() * 0.6) / 3, secs: 150 + R() * 90, y: i % 2 ? 0.02 : 0.1, shapes: new Map() }));
+  return { seed: (R() * 4294967296) >>> 0, cache: new Map() };
 }
-function cloudPass(cl, lap) {
-  let s = cl.shapes.get(lap);
-  if (!s) {
-    const R = rng((cl.seed ^ Math.imul(lap + 7, 0x9e3779b1)) >>> 0);
-    s = { gone: lap !== 0 && R() < 0.22, k: 0.7 + R() * 0.45, y: cl.y + R() * 0.1, ph: R() * 6.28, puffs: cloudShape(R) };
-    if (cl.shapes.size > 4) cl.shapes.clear();
-    cl.shapes.set(lap, s);
+function cloudAt(sky, i, j, t) {
+  const C = SKY.cell, s = sky.seed;
+  const cell = rng((s ^ Math.imul(i + 4099, 0x27d4eb2d) ^ Math.imul(j + 4099, 0x165667b1)) >>> 0);
+  const life = 110 + cell() * 130, at = t / life + cell(), gen = Math.floor(at), key = `${i},${j},${gen}`;
+  let c = sky.cache.get(key);
+  if (!c) {
+    const R = rng((s ^ Math.imul(i + 4099, 0x9e3779b1) ^ Math.imul(j + 4099, 0x85ebca6b) ^ Math.imul(gen + 7, 0xc2b2ae35)) >>> 0);
+    const turn = (R() - 0.5) * 0.7, pace = (R() - 0.5) * 0.5, puffs = cloudShape(R);
+    c = {
+      gone: R() < SKY.clear, x: (i + 0.15 + R() * 0.7) * C, z: (j + 0.15 + R() * 0.7) * C, y: 9 + R() * 3.5, k: 0.85 + R() * 0.5,
+      turn, pace, ph: R() * 6.28, puffs, th: puffs.map(() => R() * 0.3),
+    };
+    if (sky.cache.size > 120) sky.cache.clear();
+    sky.cache.set(key, c);
   }
-  return s;
+  return { c, u: at - gen, age: (at - gen) * life };
 }
 
 // ---- the renderer -------------------------------------------------------------
@@ -1276,7 +1287,7 @@ export class Renderer {
     this.sets = { static: null, dynamic: null };
     this.glows = { data: new Float32Array(0), count: 0 };
     this.lights = new Float32Array(32); this.cut = new Float32Array(8);
-    this.clouds = []; this.puffs = new Float32Array(48);
+    this.clouds = null; this.puffs = new Float32Array(48); this.cloudA = {}; this.cloudB = {};
     this.origin = [0, 0];
     this.size = { W: 1, H: 1, dpr: 1 };
     this.scale = 1; this.slow = 0; this.fast = 0;
@@ -1559,9 +1570,21 @@ export class Renderer {
   }
 
   resize(W, H, dpr) {
+    const was = this.size;
     this.size = { W: Math.max(W, 1), H: Math.max(H, 1), dpr: Math.min(dpr || 1, 1.5) };
+    if (this.size.W !== was.W || this.size.H !== was.H || this.size.dpr !== was.dpr) {
+      // A new size is judged afresh: the frames around it (full screen's own animation among them) don't count against it,
+      // and it starts at the sharpest scale that paints fewer pixels than the last size that ran slow.
+      this.born = undefined; this.slow = 0; this.fast = 0;
+      if (this.slowPx) {
+        let s = 1;
+        while (s > 0.6 && this.px(s) > this.slowPx * 0.76) s *= 0.85;
+        this.scale = Math.max(0.6, s);
+      }
+    }
     this.applySize();
   }
+  px(s) { const { W, H, dpr } = this.size; return W * H * (dpr * s) ** 2; }
   applySize() {
     const { W, H, dpr } = this.size, s = dpr * this.scale;
     const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
@@ -1647,12 +1670,13 @@ export class Renderer {
     if (dt > 24) {
       this.fast = 0;
       if (++this.slow > 24 && this.scale > 0.6) {
-        this.ceil = this.scale; this.scale = Math.max(0.6, this.scale * 0.85); this.slow = 0; this.applySize();
+        this.slowPx = this.px(this.scale); this.scale = Math.max(0.6, this.scale * 0.85); this.slow = 0; this.applySize();
       }
     } else {
       this.slow = Math.max(0, this.slow - 1);
       const next = Math.min(1, this.scale / 0.85);
-      if (dt < 18 && ++this.fast > 240 && next < (this.ceil ?? 2) - 0.01 && next > this.scale) { this.scale = next; this.fast = 0; this.applySize(); }
+      // It climbs back a step after a long easy run, but never to as many pixels as last ran slow.
+      if (dt < 18 && ++this.fast > 240 && next > this.scale && !(this.px(next) > (this.slowPx ?? Infinity) * 0.95)) { this.scale = next; this.fast = 0; this.applySize(); }
     }
   }
   uni(pr, vals) {
@@ -1748,44 +1772,71 @@ export class Renderer {
       gl.disable(gl.BLEND); gl.depthMask(true);
     }
     if (P) this.finish(common, L, target);
-    this.drawClouds(common, L, sway ? time : 0, winScale);
+    this.drawClouds(common, L, sway ? time : 0, winScale, wind);
     gl.bindVertexArray(null);
   }
-  // The clouds drift across the top of the window on the wind, high enough that the glen slides beneath them faster
-  // than they move with it; each fades in as it comes over one side and out as it leaves by the other.
-  drawClouds(common, L, t, winScale) {
-    const k = ss(0.85, 1, winScale);
-    if (!this.clouds.length || k <= 0) return;
-    const gl = this.gl, pr = this.prog.cloud, { H } = this.size, w = this.win, P = this.puffs, sun = L.sun;
-    const tall = w.h > w.w * 1.1, size = Math.min(Math.max(w.w * (tall ? 0.05 : 0.025), 16), 40) * (0.75 + 0.25 * k);
-    // Each cloud floats well above the glen, so its shadow falls where the sun puts it, clear of the cloud itself.
-    const s = Math.sin(PITCH), c = Math.cos(PITCH), sy = Math.max(sun[1], 0.2), alt = 5 * size;
-    const dx = Math.min(Math.max((-sun[0] / sy) * alt, -1.7 * size), 1.7 * size);
-    const dy = Math.min(Math.max(-(c - (s * sun[2]) / sy) * alt, -2.1 * size), -1.15 * size);
-    const pad = 2.6 * size, span = w.w + 2 * pad, drift = ((this.T?.[0] ?? 0) + this.origin[0]) * this.ppuNow * 0.12;
+  // The clouds belong to the glen's sky, not the window. Each hangs at its own height over the land, carried on the wind,
+  // so as the visitor walks they pass overhead a little faster than the ground beneath (being nearer the eye), and
+  // their shadows slide across the fields below them. They come and go at the frame's edges, and form and thin away
+  // in open sky.
+  drawClouds(common, L, t, winScale, wind) {
+    const sky = this.clouds, k = ss(0.85, 1, winScale) * (1 - this.cut[3]);
+    if (!sky || k <= 0 || !this.T) return;
+    const gl = this.gl, pr = this.prog.cloud, { W, H } = this.size, w = this.win, P = this.puffs, sun = L.sun, o = this.origin;
+    const A = this.cloudA, B = this.cloudB, C = SKY.cell, D = this.D, ground = this.groundAt ?? (() => this.T[1]);
+    // The whole sky drifts downwind, its course wandering a little over the minutes.
+    const wl = Math.hypot(wind[0], wind[1]) || 1, ux = wind[0] / wl, uz = wind[1] / wl;
+    const veer = Math.sin(t / 97) * 9 + Math.sin(t / 43 + 1.3) * 3;
+    const ox = ux * SKY.speed * t - uz * veer, oz = uz * SKY.speed * t + ux * veer;
+    const tx = this.T[0] + o[0], tz = this.T[2] + o[1], reach = (Math.hypot(w.w, w.h) / this.ppuNow) * 0.7 + 16;
+    const i0 = Math.floor((tx - reach - ox) / C) - 1, i1 = Math.floor((tx + reach - ox) / C) + 1;
+    const j0 = Math.floor((tz - reach - oz) / C) - 1, j1 = Math.floor((tz + reach - oz) / C) + 1;
+    const sy = Math.max(sun[1], 0.25), s = Math.sin(PITCH), c = Math.cos(PITCH), px = H / (2 * TAN);
+    let drawn = 0;
     gl.useProgram(pr.p);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.empty);
-    this.clouds.slice(0, tall ? 2 : 3).forEach(cl => {
-      const pos = cl.at + t / cl.secs - drift / span, lap = Math.floor(pos), u = pos - lap, pass = cloudPass(cl, lap);
-      const fade = ss(0, 0.16, u) * ss(0, 0.16, 1 - u);
-      if (pass.gone || fade <= 0) return;
-      const z = size * pass.k, fy = tall ? pass.y * 0.6 : pass.y;
-      const cx = w.x - pad + u * span, cy = H - (w.y + w.h * fy + 1.2 * z + Math.sin(t * 0.21 + pass.ph) * 0.06 * z);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (drawn >= 6) break;
+      const { c: cl, u, age } = cloudAt(sky, i, j, t);
+      const form = ss(0, 0.22, u), life = Math.min(form, ss(0, 0.3, 1 - u));
+      if (cl.gone || life < 0.01) continue;
+      // Its own heading and pace, relative to the sky around it.
+      const v = SKY.speed * (1 + cl.pace), hx = ux * Math.cos(cl.turn) - uz * Math.sin(cl.turn), hz = uz * Math.cos(cl.turn) + ux * Math.sin(cl.turn);
+      const x = cl.x + ox + (hx * v - ux * SKY.speed) * age, z = cl.z + oz + (hz * v - uz * SKY.speed) * age, y = cl.y;
+      this.project(x, y, z, A);
+      if (A.w < D * 0.3) continue;
+      const size = cl.k * (px / A.w) * (0.7 + 0.3 * form), cx = A.x, cy = H - A.y;
+      if (cx < w.x - 4 * size || cx > w.x + w.w + 4 * size || cy < H - w.y - w.h - 3 * size || cy > H - w.y + 12 * size) continue;
+      // The shadow lies where the sun's ray through the cloud meets the ground.
+      let g = ground(x, z), gx = x, gz = z;
+      for (let n = 0; n < 2; n++) {
+        const lift = Math.max(y - Math.max(g, SEA_Y), 1), dx = (-sun[0] / sy) * lift, dz = (-sun[2] / sy) * lift;
+        const f = Math.min(1, lift / (Math.hypot(dx, dz) || 1));
+        gx = x + dx * f; gz = z + dz * f; g = ground(gx, gz);
+      }
+      this.project(gx, Math.max(g, SEA_Y), gz, B);
+      const far = B.w > 0 ? A.w / B.w : 0, sdx = B.x - A.x, sdy = A.y - B.y;
+      const fade = k * ss(0.4, 0.58, A.w / D) * ss(0, 0.45, life);
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       P.fill(0);
-      pass.puffs.forEach(([px, py, pr2, pz], i) => {
-        const r = pr2 * z * (1 + 0.03 * Math.sin(t * 0.35 + i * 1.7 + pass.ph)), x = cx + px * z, y = cy + py * z;
-        P.set([x, y, r, pz * z], i * 4);
-        x0 = Math.min(x0, x - r, x + dx - 2.2 * r); x1 = Math.max(x1, x + r, x + dx + 2.2 * r);
-        y0 = Math.min(y0, y - r * 1.4, y + dy - r); y1 = Math.max(y1, y + r, y + dy + r);
+      cl.puffs.forEach(([qx, qy, qr, qz], n) => {
+        const r = qr * size * (1 + 0.03 * Math.sin(t * 0.35 + n * 1.7 + cl.ph)) * (0.4 + 0.6 * ss(cl.th[n], cl.th[n] + 0.6, life));
+        // The puffs shift about one another as it drifts, so it slowly changes shape.
+        const mx = qx + 0.07 * Math.sin(t * 0.05 + n * 2.1 + cl.ph), my = qy + 0.04 * Math.sin(t * 0.04 + n * 1.3 - cl.ph);
+        const px2 = cx + mx * size, py = cy + my * size, sx = cx + mx * size * far + sdx, sy2 = cy + my * size * far + sdy;
+        P.set([px2, py, r, qz * size], n * 4);
+        x0 = Math.min(x0, px2 - r, sx - 2.2 * r * far); x1 = Math.max(x1, px2 + r, sx + 2.2 * r * far);
+        y0 = Math.min(y0, py - r * 1.4, sy2 - r * far); y1 = Math.max(y1, py + r, sy2 + r * far);
       });
+      if (x1 < 0 || x0 > W || y1 < 0 || y0 > H) continue;
       this.uni(pr, {
-        uView: common.uView, uBox: [x0 - 2, y0 - 2, x1 + 2, y1 + 2], uPuff: P, uSoft: 5 / z, uMid: [cx, cy, z], uNight: L.night,
-        uShade: [dx, dy, 0.34 * k * fade * (1 - 0.7 * L.night), k * fade], uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uUp: this.up, uBack: [0, s, c],
+        ...common, uBox: [x0 - 2, y0 - 2, x1 + 2, y1 + 2], uPuff: P, uSoft: 5 / size, uMid: [cx, cy, size, far], uNight: L.night,
+        uShade: [sdx, sdy, 0.4 * fade * (1 - 0.7 * L.night), fade], uSun: sun, uSunCol: L.sunCol, uAmb: L.amb, uUp: this.up, uBack: [0, s, c],
       });
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    });
+      drawn++;
+    }
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   }
   dispose() {

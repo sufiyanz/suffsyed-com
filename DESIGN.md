@@ -298,7 +298,14 @@ environment, so it never weighs on the home page or the reader.
   the limits). Full screen is all glen: the window becomes the whole screen and
   `setWindow(…, bleed)` draws its painted edge 35% past it, so no corner or fade
   shows, and the page's margin (heading, slips, keys) is hidden; only the tools,
-  the E slip, name tags and cards float over it. The window's focus ring appears
+  the E slip, name tags and cards float over it. Going in and out must never cost
+  the glen: a request to leave within a second of the screen changing waits until
+  it has settled (`fullCalm`; leaving mid-animation can make a host webview bounce
+  and reload), the window is laid out again once the change settles and whenever
+  the page comes back into view, and the frame loop survives an error in any one
+  frame. The renderer's adaptive resolution remembers the pixel count at which
+  frames last ran slow (`slowPx`), not a scale, so the sharper scale full screen
+  gave up comes back as soon as the window is smaller. The window's focus ring appears
   only after Tab (`.is-keyed`), never after a click into the glen or back from a
   slip. Under the heading, ten "Drop in on" slips, one per house (a row to
   swipe along at 700 px and below), travel to a house from anywhere in the glen:
@@ -343,9 +350,17 @@ environment, so it never weighs on the home page or the reader.
   on it as buttons, found ones as paper slips and the rest as dashed pins; any of
   them travels there (`world.travel`), and opening the map starts from the one the
   visitor stands at. The count reads "n of 10 places found".
-- **Clouds** drift: three lanes cross the window at their own height, speed and
-  parallax, fading in at one edge and out at the other, and each lap brings a new
-  shape (some laps bring none), so no cloud hangs in one place.
+- **Clouds** belong to the glen, not the window (`cloudAt`, `drawClouds` in
+  `render.js`). The sky is a loose grid of 30-unit cells carried downwind, its
+  course veering a little over the minutes; walking under them is real parallax,
+  and they come and go at the frame's edge as the view moves. Each cell grows a
+  fair-weather cloud of its own (`cloudShape`: a flat-bottomed row of puffs with
+  bigger ones heaped on top and a few standing forward), lets it drift on a
+  heading and pace slightly its own for two to four minutes, its puffs shifting
+  about one another, then thins it away puff by puff; the next has a new shape,
+  height and spot, and about a third of the time the cell stays clear. Each throws
+  a soft shadow where the sun's ray through it meets the ground, and takes the
+  sky's warmth at dusk. At most six are drawn at once.
 - **Looks** (`?look=`; `storybook` is the default): a post-processing pass
   (`POST_FS` in `render.js`, run by `Renderer.finish`) can retouch the painted glen
   so the visitor's house stands apart from the land around it. With a look on, the
