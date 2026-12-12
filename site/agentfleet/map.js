@@ -2,9 +2,10 @@
 import { sample, field, STATIONS, PALETTE, LANE_HALF, STUDY, rng } from "./land.js";
 import { wayToStudy } from "./errands.js";
 
-// The stretch of land the trail and the map cover: all ten houses and the country between them, two units a cell.
+// The stretch of land the trail and the map cover: every house, the country between them and the near sands, two
+// units a cell.
 // Beyond it the glen runs on, unmapped.
-export const BOX = { x0: -176, z0: -200, cell: 2, w: 224, h: 192 };
+export const BOX = { x0: -304, z0: -200, cell: 2, w: 280, h: 192 };
 // The visitor marks the ground once per four-unit step; each mark paints solid out to CORE and fades out to REACH.
 const STEP = 4, CORE = 14, REACH = 46, FIND = 26, MAX_STEPS = 12000, KEY = "fleet-trail";
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -88,7 +89,7 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 const rgb = (r, g, b) => [r * 255, g * 255, b * 255];
 const SAND = rgb(0.87, 0.79, 0.54), LAWN = rgb(0.7, 0.78, 0.38), HEDGE = rgb(0.35, 0.53, 0.24), WALL = rgb(0.72, 0.7, 0.64);
 const MOOR = rgb(0.71, 0.67, 0.43), HEATHER = rgb(0.63, 0.51, 0.6), SHALLOW = rgb(0.52, 0.76, 0.9), DEEP = rgb(0.22, 0.5, 0.78);
-const SEA_DEEP = rgb(0.24, 0.36, 0.48), SHORE = rgb(0.88, 0.81, 0.58);
+const SEA_DEEP = rgb(0.24, 0.36, 0.48), SHORE = rgb(0.88, 0.81, 0.58), DUNE = rgb(0.95, 0.8, 0.55), DUNE_PAPER = [240, 226, 200];
 
 // The map lays out the glen as two sheets at twice the trail's grain: the land in its own colours, and the same land in
 // pencil. Both maps show the pencil, washed over in colour wherever the visitor has been: the big one, opened from the
@@ -234,6 +235,12 @@ export class GlenMap {
         c = mix(c, mix(MOOR, HEATHER, Math.min(Math.max((Math.sin(x * 0.05) * Math.cos(z * 0.043) + 0.2) * 1.4, 0), 1)), ss(0.3, 0.7, s.high));
         c = mix(c, LAWN, ss(0.4, 0.6, s.yard));
         if (wet < 1.2) { c = mix(c, SHORE, 0.7); line = Math.max(line, 0.5 * (1 - ss(0, 1.2, wet))); }
+        // The sands: apricot in colour, and on the plan a warmer paper with the dunes drawn in as contours.
+        if (s.sand > 0.02) {
+          c = mix(c, DUNE, ss(0, 0.6, s.sand)); p = mix(p, DUNE_PAPER, ss(0, 0.6, s.sand));
+          const f = s.h / 1.3 - Math.floor(s.h / 1.3);
+          line = Math.max(line * (1 - s.sand), 0.14 * ss(0.3, 0.8, s.sand) * (1 - ss(0.04, 0.12, Math.min(f, 1 - f))));
+        }
         if (s.lane < LANE_HALF + 0.3) { c = SAND; p = mix(PAPER, [222, 208, 180], 0.85); line = Math.max(line, 0.16 * ss(LANE_HALF + 0.3, LANE_HALF - 0.4, s.lane)); }
         c = c.map(v => v * shade);
         p = p.map(v => v * (1 + (shade - 1) * 0.55));

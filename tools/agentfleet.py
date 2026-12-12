@@ -330,7 +330,7 @@ def mini_map(data):
     total = len(data["houses"])
     return (f'<button class="fleet-mini" type="button" data-fleet-map-open aria-haspopup="dialog" aria-expanded="false" aria-controls="fleet-map" aria-keyshortcuts="M">'
             f'<span class="fleet-mini__fold"><span class="fleet-mini__chart"><span class="fleet-mini__sheet">'
-            f'<canvas class="fleet-mini__canvas" data-fleet-mini width="448" height="384" aria-hidden="true"></canvas>'
+            f'<canvas class="fleet-mini__canvas" data-fleet-mini width="560" height="384" aria-hidden="true"></canvas>'
             f'<span class="fleet-mini__cue" aria-hidden="true">Open the map</span></span></span></span>'
             f'<span class="fleet-mini__foot">{MAP_ICON}<span class="fleet-mini__label">Map</span>'
             f'<span class="fleet-mini__count" data-fleet-mini-count aria-hidden="true">0/{total}</span>'

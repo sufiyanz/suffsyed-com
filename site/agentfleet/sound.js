@@ -2,7 +2,7 @@
 // wanted. It stays off until the visitor asks for it, and is remembered after.
 //
 // Beds of filtered noise follow the land under the visitor: wind on the tops, the burn, lapping at a loch, surf on the
-// shore, a mill wheel, a café's murmur, the forge, crickets at night. One-off calls come from whatever makes them:
+// shore, a mill wheel, a café's murmur, the forge, crickets at night, and sand blowing off the dune crests. One-off calls come from whatever makes them:
 // a sheep, the smith's anvil, the foghorn, a bird. Footsteps follow the feet, and the story has its own small sounds:
 // a courier's bell going by, the letterbox, and a chime for the say-so. Over it all, quietly, the haven's own music
 // (score.js): made up as it goes, never the same twice, and softer indoors.
@@ -154,6 +154,7 @@ export class Sound {
       forge: this.bed("brown", m, ["lowpass", 220, 0.8]),
       murmur: [0, 1, 2].map(() => this.bed("pink", m, ["bandpass", 500, 2.5])),
       crickets: this.crickets(o),
+      drift: this.bed("white", o, ["highpass", 2400, 0.4], ["bandpass", 4800, 0.6]),
     };
     this.homes = new WeakMap();
     this.places = [...STATIONS, STUDY];
@@ -346,6 +347,14 @@ export class Sound {
       filters: [["lowpass", 280, 1.2, 700], ["peaking", 500, 2, null, 6]],
     });
   }
+  // A camel's complaint: a low gargling burble that rises and sinks, rougher than a cow's.
+  grumble(d, t, calf = false) {
+    const f = calf ? rand(150, 190) : rand(78, 98), dur = rand(1.1, 1.6);
+    this.tone(d, t, {
+      type: "sawtooth", f, glide: [[dur * 0.3, f * 1.25], [dur, f * 0.8]], dur, a: 0.12, g: 0.26, trem: [rand(14, 19), 0.6],
+      filters: [["lowpass", 900, 1, 420], ["peaking", 380, 3, null, 8]],
+    });
+  }
   quack(d, t) {
     for (let i = 0, n = 2 + ((Math.random() * 2) | 0); i < n; i++) {
       const f = rand(520, 600);
@@ -407,6 +416,9 @@ export class Sound {
     } else if (kind === "wade") {
       this.hiss(d, t, { kind: "pink", dur: 0.32, a: 0.03, g: 0.13 * k, filters: [["bandpass", rand(420, 560), 0.9, 900]] });
       this.tone(d, t + 0.05, { f: rand(700, 900), glide: [[0.06, 1400]], dur: 0.07, g: 0.025 * k });
+    } else if (kind === "sand") {
+      this.hiss(d, t, { kind: "pink", dur: 0.2, a: 0.03, g: 0.075 * k, filters: [["bandpass", rand(480, 640), 0.6, 320]] });
+      this.hiss(d, t + 0.04, { dur: 0.12, a: 0.02, g: 0.018 * k, filters: [["highpass", 3800, 0.5]] });
     } else if (kind === "hoof") {
       this.tone(d, t, { f: 330, glide: [[0.05, 210]], dur: 0.06, g: 0.16 * k });
       this.hiss(d, t, { dur: 0.03, g: 0.08 * k, filters: [["bandpass", 1600, 1.2]] });
@@ -468,7 +480,8 @@ export class Sound {
     const g = w.at(P.x, P.z), inside = w.inside ? 1 : clamp(w.cutK, 0, 1), open = 1 - inside, h = w.hourNow ?? 12, night = sky(h).night;
     const room = inside > 0.5 && w.room ? this.home(w.room) : null, R = (room && ROOMS[room]) || {};
     const dist = id => { const s = this.station[id]; return s ? Math.hypot(s.x - P.x, s.z - P.z) : Infinity; };
-    this.surface = w.deck(P.x, P.z) != null ? "wood" : g.lane < LANE_HALF + 0.2 ? "gravel" : "grass";
+    const sands = clamp(g.sand ?? 0, 0, 1);
+    this.surface = w.deck(P.x, P.z) != null ? "wood" : g.lane < LANE_HALF + 0.2 ? "gravel" : sands > 0.5 ? "sand" : "grass";
 
     // Indoors the world outside goes dull and quiet.
     this.out.gain.setTargetAtTime(1 - 0.7 * inside, now, 0.2);
@@ -485,6 +498,9 @@ export class Sound {
     B.air.f[0].frequency.setTargetAtTime(260 + 520 * gust * exposure, now, 0.6);
     this.set(B.gust, 0.014 * exposure * gust * gust, Math.sin(now * 0.13) * 0.4, 0.6);
     B.gust.f[0].frequency.setTargetAtTime(600 + 900 * gust, now, 0.6);
+    // On the dunes the gusts lift a fine hiss of sand off the crests and pour it down the lee.
+    this.set(B.drift, 0.022 * sands * (0.25 + 0.75 * gust * gust), Math.sin(now * 0.09 + 1) * 0.5, 0.5);
+    B.drift.f[1].frequency.setTargetAtTime(3800 + 2200 * gust, now, 0.5);
 
     // The burn babbles: its pitch wanders from moment to moment.
     this.set(B.burn, 0.3 * near(g.Wr, 5), side("Wr", g.Wr), 0.25);
@@ -525,9 +541,10 @@ export class Sound {
     }
     this.set(B.forge, (0.03 * near(dist("smithy"), 6) * open + (R.forge ?? 0) * inside * 0.07) * rand(0.7, 1), 0, 0.12);
     // Crickets in the grass after dark.
-    this.set(B.crickets, 0.02 * night * open * (1 - near(g.sea, 15)), 0, 0.8);
-    // The music: slower and in the minor after dark, the chimes ringing when the wind gets up, softer indoors.
-    this.score.plan(now, { night, wind: clamp(exposure * gust * 1.6, 0, 1), level: 1 - 0.4 * inside });
+    this.set(B.crickets, 0.02 * night * open * (1 - near(g.sea, 15)) * (1 - 0.8 * sands * (1 - near(g.W, 10))), 0, 0.8);
+    // The music: slower and in the minor after dark, the chimes ringing when the wind gets up, softer indoors; out on
+    // the sands it turns to hijaz and an oud takes the strings.
+    this.score.plan(now, { night, sands, wind: clamp(exposure * gust * 1.6, 0, 1), level: 1 - 0.4 * inside });
 
     // Coming in: some doors have a bell.
     if (room !== this.roomWas) {
@@ -567,7 +584,7 @@ export class Sound {
     // The beasts: one now and then, and any that's just been startled.
     let pick1 = null, seen = 0;
     for (const m of w.life?.each() ?? []) {
-      if (m.k !== "sheep" && m.k !== "cow" && m.k !== "duck") continue;
+      if (m.k !== "sheep" && m.k !== "cow" && m.k !== "duck" && m.k !== "camel") continue;
       const d = Math.hypot(m.x - P.x, m.z - P.z);
       if (d > 35) continue;
       if (m.state === "flee" && !m.shied && now > (this.due.shy ?? 0)) { m.shied = true; this.due.shy = now + 0.7; this.beast(m, now + 0.05); }
@@ -585,7 +602,7 @@ export class Sound {
   }
   place(x, z, ref, g, life, play) { const d = this.from(x, z, ref, g, life); if (d) play(d); }
   beast(m, t) {
-    this.place(m.x, m.z, 10, 1, 3, d => (m.k === "cow" ? this.moo(d, t) : m.k === "duck" ? this.quack(d, t) : this.baa(d, t, !!m.lamb)));
+    this.place(m.x, m.z, 10, 1, 3, d => (m.k === "cow" ? this.moo(d, t) : m.k === "duck" ? this.quack(d, t) : m.k === "camel" ? this.grumble(d, t, !!m.lamb) : this.baa(d, t, !!m.lamb)));
   }
   // Now and then: once due, it plays if it may, and is due again a while later either way.
   every(kind, lo, hi, ok, play) {

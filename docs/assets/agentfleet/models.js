@@ -304,8 +304,9 @@ function gorse(p, it) {
 function rock(p, it) {
   const y = ground(it.x, it.z);
   p.frame(it.x, y - 0.18 * it.s, it.z, it.yaw, it.s, it.v * 3);
-  p.add(LUMP, 0, 0.32, 0, 0.9, 0.6, 0.75, K.rock, STONE);
-  if (it.v > 0.45) p.add(LUMP, 0.85, 0.12, 0.35, 0.45, 0.32, 0.4, shade(K.rock, 1.05), STONE);
+  const col = it.red ? pick(REDROCK, it.v) : K.rock;
+  p.add(LUMP, 0, 0.32, 0, 0.9, 0.6, 0.75, col, STONE);
+  if (it.v > 0.45) p.add(LUMP, 0.85, 0.12, 0.35, 0.45, 0.32, 0.4, shade(col, 1.05), STONE);
   p.solid(0, 0, 0.8);
 }
 function bale(p, it) {
@@ -436,6 +437,100 @@ function hydrangea(p, it) {
     p.add(BALL, Math.cos(a) * d, hy, Math.sin(a) * d, 0.24, 0.2, 0.24, pick(HYDRANGEA, (base + r() * 0.35) % 1), PUFF, 0.5);
   }
   p.solid(0, 0, 0.7);
+}
+
+// ---- the Sands ------------------------------------------------------------------------------------------------
+// Out past the moor the ground dries to dunes, and the settlers who wanted heat and a long quiet went there.
+const PALMS = ["#5f8a3a", "#6b9442", "#567f36"].map(C), PALM_BARK = C("#8a6a48"), PALM_DRY = C("#a6884f");
+const DATE_FRUIT = ["#b5562a", "#d08a2e", "#8a3a22"].map(C);
+const ACACIAS = ["#7d8f45", "#8a9a4e", "#6f8440"].map(C), SCRUBS = ["#8f8f5a", "#9c9a62", "#7f8752"].map(C);
+const DUNEGRASS = ["#d8c58a", "#c9b27a", "#e2d39e"].map(C), REDROCK = ["#b8735a", "#c4845f", "#a9654f"].map(C);
+// A date palm: a ringed trunk bowing towards the water (its +z), a fountain of fronds, the dates hung in amber.
+function palm(p, it) {
+  const y = ground(it.x, it.z), r = rng(Math.floor(it.v * 1e6) + 51), H = 5.2 + it.v * 2.4, L = (it.lean ?? 0.15) * H;
+  const g = pick(PALMS, (it.v * 3.7) % 1), SW = 0.22;
+  p.frame(it.x, y - 0.12, it.z, it.yaw, it.s, it.v * 9);
+  p.add(BALL, 0, 0.12, 0, 0.36, 0.3, 0.36, PALM_BARK, MATTE, SW);
+  let py = 0, pz = 0;
+  for (let k = 1; k <= 8; k++) {
+    const t = k / 8, ny = H * t, nz = L * t * t, d = 0.44 - 0.16 * t;
+    p.seg(0, py, pz, 0, ny, nz, d, shade(PALM_BARK, k & 1 ? 0.9 : 1.04), MATTE, SW);
+    p.add(BALL, 0, ny, nz, d * 0.56, 0.05, d * 0.56, shade(PALM_BARK, 0.78), MATTE, SW);
+    py = ny; pz = nz;
+  }
+  p.add(BALL, 0, H + 0.08, L, 0.34, 0.3, 0.34, shade(PALM_BARK, 0.82), MATTE, SW);
+  // Three tiers of fronds, the high ones arching, the low ones bowed right over; two dead ones hang brown below.
+  const n = 10 + Math.floor(it.v * 4);
+  for (let j = 0; j < n + 2; j++) {
+    const dead = j >= n, a = (j / n) * TAU + r() * 0.35, tier = j % 3;
+    const lift = dead ? -1.15 : 0.95 - tier * 0.42 + r() * 0.15, droop = dead ? 0.05 : 0.5 + r() * 0.35, len = dead ? 1.9 : 2.5 + r() * 0.9;
+    const col = dead ? PALM_DRY : shade(g, 0.86 + tier * 0.08 + r() * 0.06);
+    p.push(0, H + (dead ? -0.25 : 0.05), L, a);
+    let y0 = 0, z0 = 0;
+    for (let k = 1; k <= 3; k++) {
+      const u = k / 3, z1 = len * u * Math.cos(lift), y1 = len * (Math.sin(lift) * u - droop * u * u);
+      const dz = z1 - z0, dy = y1 - y0, sl = Math.hypot(dz, dy), pitch = -Math.atan2(dy, dz), w = 0.46 * (1.1 - 0.6 * (k - 0.5) / 3);
+      p.seg(0, y0, z0, 0, y1, z1, 0.05, shade(col, 0.8), LEAF, SW);
+      for (const sx of [-1, 1]) p.add(BALL, sx * w * 0.85, (y0 + y1) / 2 + w * 0.2, (z0 + z1) / 2, w, 0.025, sl * 0.58, col, LEAF, SW, 0, 0, pitch, sx * 0.4);
+      y0 = y1; z0 = z1;
+    }
+    p.pop();
+  }
+  for (let k = 0; k < 3; k++) if (r() < 0.75) {
+    const b = r() * TAU, dx = Math.cos(b) * 0.36, dz = L + Math.sin(b) * 0.36;
+    p.seg(0, H - 0.05, L, dx, H - 0.42, dz, 0.04, K.straw, MATTE, SW);
+    p.add(LUMP, dx, H - 0.6, dz, 0.2, 0.28, 0.2, pick(DATE_FRUIT, r()), MATTE, SW);
+  }
+  p.solid(0, 0, 0.32);
+}
+// An umbrella thorn: a few crooked limbs holding one flat crown up to the sun, weavers' nests hung under it.
+function acacia(p, it) {
+  const y = ground(it.x, it.z), r = rng(Math.floor(it.v * 1e6) + 53), g = pick(ACACIAS, it.v), bark = C("#6e5640"), T = 3.2 + it.v * 0.9, SW = 0.6;
+  p.frame(it.x, y - 0.08, it.z, it.yaw, it.s, it.v * 9);
+  p.seg(0, 0, 0, 0.12, 1.4, 0.04, 0.3, bark, MATTE, SW);
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.7 + r() * 0.6, d = 1.0 + r() * 0.9, ex = 0.12 + Math.cos(a) * d, ez = 0.04 + Math.sin(a) * d, ey = T - 0.3 - r() * 0.3;
+    p.seg(0.12, 1.35, 0.04, ex, ey, ez, 0.15, bark, MATTE, SW);
+    p.seg(ex, ey, ez, ex + Math.cos(a) * 0.7, T - 0.05, ez + Math.sin(a) * 0.7, 0.08, bark, MATTE, SW);
+  }
+  p.add(BALL, 0.1, T - 0.06, 0.04, 2.55, 0.14, 2.35, shade(g, 0.66), LEAF, SW);
+  p.add(LUMP, 0.1, T + 0.12, 0.04, 2.7, 0.38, 2.5, g, LEAF, SW);
+  p.add(LUMP, 0.3, T + 0.42, -0.1, 1.7, 0.28, 1.6, shade(g, 1.08), LEAF, SW);
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.05 + r() * 0.5, d = 2.0 + r() * 0.6;
+    p.add(LUMP, 0.1 + Math.cos(a) * d, T + 0.05 + r() * 0.1, 0.04 + Math.sin(a) * d, 0.8 + r() * 0.3, 0.26, 0.75 + r() * 0.3, shade(g, 0.92 + r() * 0.14), LEAF, SW);
+  }
+  for (let k = 0; k < 14; k++) {
+    const a = r() * TAU, d = 1.9 + r() * 0.6, top = T + 0.12 + 0.38 * Math.sqrt(Math.max(0, 1 - (d / 2.7) ** 2));
+    p.add(BALL, 0.1 + Math.cos(a) * d, top + 0.05, 0.04 + Math.sin(a) * d, 0.08, 0.08, 0.08, K.gorse, PUFF, SW);
+  }
+  for (let k = 0, m = 2 + Math.floor(it.v * 3); k < m; k++) {
+    const a = r() * TAU, d = 1.1 + r() * 1.0, nx = 0.1 + Math.cos(a) * d, nz = 0.04 + Math.sin(a) * d;
+    p.seg(nx, T - 0.1, nz, nx, T - 0.4, nz, 0.02, K.straw, MATTE, SW);
+    p.add(BALL, nx, T - 0.55, nz, 0.15, 0.19, 0.15, K.straw, WOOL, SW);
+  }
+  p.solid(0.08, 0.02, 0.3);
+}
+// Saltbush: low grey-green mounds, a few with tiny pink flowers after the rare rain.
+function scrub(p, it) {
+  const y = ground(it.x, it.z), g = pick(SCRUBS, it.v), r = rng(Math.floor(it.v * 1e6) + 57);
+  p.frame(it.x, y - 0.1, it.z, it.yaw, it.s, it.v * 7);
+  p.add(LUMP, 0, 0.32, 0, 0.62, 0.4, 0.55, g, LEAF, 0.5);
+  p.add(LUMP, 0.5, 0.22, 0.25, 0.4, 0.3, 0.38, shade(g, 1.08), LEAF, 0.5);
+  p.add(LUMP, -0.45, 0.2, -0.18, 0.38, 0.28, 0.4, shade(g, 0.92), LEAF, 0.5);
+  if (it.v > 0.6) for (let k = 0; k < 7; k++) {
+    const a = r() * TAU, d = r() * 0.45;
+    p.add(BALL, Math.cos(a) * d, 0.62 + r() * 0.08, Math.sin(a) * d, 0.055, 0.055, 0.055, C("#e7a0b8"), PUFF, 0.5);
+  }
+  p.solid(0, 0, 0.5);
+}
+// Pale marram on the dune shoulders, combed one way by the wind.
+function dunegrass(p, it) {
+  const r = rng(Math.floor(it.v * 1e6) + 59), n = 3 + Math.floor(it.v * 4);
+  for (let k = 0; k < n; k++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * 0.9 * it.s, x = it.x + Math.cos(a) * d, z = it.z + Math.sin(a) * d, h = (0.5 + r() * 0.4) * it.s;
+    tuftAt(p, x, z, h * 0.9, h, pick(DUNEGRASS, r()), 28, 0.55, r() * TAU, r() * 6);
+  }
 }
 
 // ---- dwellings ----------------------------------------------------------------
@@ -878,8 +973,370 @@ function wagasa(p, it) {
   p.lamp(0, 0, 6, 0.5);
   p.block(0, 0, 2.25, 1.75);
 }
+// ---- the Sands: camps and wonders ------------------------------------------------------------------------------
+const KILIM = ["#a8322d", "#2f3f6e", "#c98a2b", "#7a2335", "#e2c78f", "#3d6b5e"].map(C);
+const LANTERN_GLASS = ["#ffb347", "#ff7a5c", "#5fd0c0", "#f7d26a", "#d58cff"].map(C);
+const TENT_CLOTH = [C("#3e322b"), C("#4c3e34")], TENT_STRIPE = C("#ead9b4");
+// A pierced brass lantern hung on a thread: a domed cap, coloured glass that holds the light, a little drop below.
+function brassLantern(p, x, y, z, s = 1, col = LANTERN_GLASS[0], sway = 0.3) {
+  p.seg(x, y, z, x, y - 0.2 * s, z, 0.015, K.dark, MATTE, sway);
+  p.add(CONE, x, y - 0.32 * s, z, 0.24 * s, 0.13 * s, 0.24 * s, K.brass, MATTE, sway);
+  p.add(BALL, x, y - 0.42 * s, z, 0.13 * s, 0.15 * s, 0.13 * s, col, GLOW, sway, 1);
+  p.add(CONE, x, y - 0.52 * s, z, 0.22 * s, 0.12 * s, 0.22 * s, K.brass, MATTE, sway, 0, 0, PI);
+  p.add(BALL, x, y - 0.67 * s, z, 0.03 * s, 0.05 * s, 0.03 * s, K.brass, MATTE, sway);
+  p.glow(x, y - 0.42 * s, z, 1.1 * s, col, 0.6);
+}
+// A dallah, the beaked coffee pot that sits at every hearth in the Sands.
+function dallah(p, x, y, z, yaw = 0, s = 1) {
+  p.push(x, y, z, yaw, 0, 0, s);
+  p.add(BALL, 0, 0.11, 0, 0.12, 0.11, 0.12, K.brass, STONE);
+  p.add(CYL, 0, 0.18, 0, 0.11, 0.12, 0.11, K.brass, STONE);
+  p.add(CONE, 0, 0.29, 0, 0.18, 0.1, 0.18, K.brass, STONE);
+  p.add(BALL, 0, 0.4, 0, 0.025, 0.035, 0.025, K.gold, STONE);
+  p.seg(0, 0.12, 0.09, 0, 0.3, 0.2, 0.04, K.brass, STONE);
+  p.seg(0, 0.3, 0.2, 0, 0.33, 0.27, 0.025, K.brass, STONE);
+  p.add(TORUS, 0, 0.2, -0.12, 0.16, 0.16, 0.25, K.brass, STONE, 0, 0, HALF);
+  p.pop();
+}
+// A woven rug laid on the sand: a field, a border, a medallion, fringes at the ends.
+function kilim(p, x, z, yaw, w, l, v, y = 0.02) {
+  const a = pick(KILIM, v), b = pick(KILIM, (v * 7.3) % 1), c = pick(KILIM, (v * 3.1 + 0.5) % 1);
+  p.push(x, y, z, yaw);
+  p.add(BOX, 0, 0, 0, w, 0.03, l, a);
+  p.add(BOX, 0, 0.008, 0, w * 0.78, 0.03, l * 0.84, b);
+  p.add(BOX, 0, 0.016, 0, w * 0.5, 0.03, l * 0.5, a, MATTE, 0, 0, HALF / 2);
+  p.add(BOX, 0, 0.024, 0, w * 0.22, 0.03, l * 0.22, c, MATTE, 0, 0, HALF / 2);
+  for (const e of [-1, 1]) for (let k = 0, n = Math.round(w / 0.12); k < n; k++) p.add(BOX, -w / 2 + (k + 0.5) * (w / n), 0, e * (l / 2 + 0.05), 0.025, 0.01, 0.1, K.cream);
+  p.pop();
+}
+function cushion(p, x, z, yaw, v, y = 0.1) {
+  p.add(BALL, x, y, z, 0.32, 0.12, 0.22, pick(KILIM, v), WOOL, 0, 0, yaw);
+  p.add(BALL, x, y + 0.03, z, 0.06, 0.13, 0.06, K.gold, MATTE, 0, 0, yaw);
+}
+// A long low tent of black goat hair, the beit al-sha'ar, open at the front (+z) to the lane or the fire, its roof
+// stitched with gold thread that keeps the starlight after dark. Each household has added something of its own.
+function tent(p, it) {
+  const [lo] = footing8(it.x, it.z, 3.4), r = rng(Math.floor(it.v * 1e6) + 61);
+  p.frame(it.x, lo - 0.05, it.z, it.yaw, 1, it.v * 5);
+  const W = 7.4, strips = 6, sw = W / strips;
+  // The roof: two slopes off a ridge at z 0, the long front one held open on poles, the short back one pulled down.
+  for (const [cy, cz, len, pitch] of [[2.025, 1.0, 2.08, 0.268], [1.825, -1.0, 2.22, -0.444]]) {
+    for (let k = 0; k < strips; k++) p.add(BOX, -W / 2 + sw * (k + 0.5), cy, cz, sw + 0.01, 0.06, len, TENT_CLOTH[k & 1], MATTE, 0.02, 0, 0, pitch);
+    for (let k = 1; k < strips; k++) p.add(BOX, -W / 2 + sw * k, cy, cz, 0.16, 0.075, len, TENT_STRIPE, MATTE, 0.02, 0, 0, pitch);
+  }
+  // The woven band along the ridge, and the cloth lifting into a peak over each pole.
+  for (let k = 0; k < 12; k++) p.add(BOX, -W / 2 + (k + 0.5) * (W / 12), 2.33, 0, W / 12 + 0.01, 0.05, 0.42, pick(KILIM, (it.v * 5 + k * 0.37) % 1), MATTE, 0.02);
+  for (const x of [-2.4, 0, 2.4]) p.add(LUMP, x, 2.3, 0, 0.55, 0.2, 0.7, TENT_CLOTH[1], MATTE, 0.02);
+  // A valance along the open front, tasselled red and cream.
+  p.add(BOX, 0, 1.66, 2.05, W, 0.2, 0.04, K.oxblood, MATTE, 0.02);
+  for (let k = 0; k < 15; k++) {
+    const x = -W / 2 + 0.25 + k * ((W - 0.5) / 14);
+    p.seg(x, 1.56, 2.06, x, 1.42, 2.06, 0.02, K.cream, MATTE, 0.02);
+    p.add(BALL, x, 1.4, 2.06, 0.035, 0.05, 0.035, k & 1 ? K.gold : K.red, MATTE, 0.02);
+  }
+  // Stitched stars on the front slope.
+  for (let k = 0; k < 12; k++) {
+    const x = -W / 2 + 0.3 + r() * (W - 0.6), z = 0.4 + r() * 1.5;
+    p.add(BALL, x, 2.3 - 0.275 * z + 0.05, z, 0.06, 0.02, 0.06, K.gold, GLOW, 0.02, 0.6);
+  }
+  // The back wall and the closed back half of each end.
+  p.add(BOX, 0, 0.68, -2.12, W, 1.36, 0.06, TENT_CLOTH[0], MATTE, 0.02, 0, 0, 0.18);
+  for (const e of [-1, 1]) {
+    p.add(BOX, e * W / 2, 0.68, -1.05, 0.06, 1.36, 2.1, TENT_CLOTH[1], MATTE, 0.02);
+    p.add(BOX, e * W / 2, 1.58, -0.5, 0.06, 0.46, 1.0, TENT_CLOTH[1], MATTE, 0.02);
+    p.add(BOX, e * W / 2, 1.96, -0.2, 0.06, 0.3, 0.4, TENT_CLOTH[1], MATTE, 0.02);
+  }
+  // Poles.
+  for (const x of [-2.4, 0, 2.4]) p.seg(x, 0, 0, x, 2.3, 0, 0.09, K.wood);
+  for (const x of [-3.5, -1.2, 1.2, 3.5]) p.seg(x, 0, 2.0, x, 1.75, 2.0, 0.08, K.wood);
+  // The qata, the woven curtain that parts the tent, and the sitting room on its left.
+  p.add(BOX, 0.9, 0.9, -0.7, 0.05, 1.8, 2.7, K.oxblood);
+  for (let k = 0; k < 5; k++) p.add(BOX, 0.88, 0.3 + k * 0.32, -0.7, 0.05, 0.08, 2.7, pick(KILIM, (it.v + k * 0.21) % 1));
+  for (let k = 0; k < 6; k++) p.add(BOX, 0.875, 0.46 + (k % 3) * 0.32, -1.7 + k * 0.38, 0.05, 0.12, 0.12, K.cream, MATTE, 0, 0, 0, HALF / 2);
+  kilim(p, -1.4, -0.4, 0, 3.6, 2.8, it.v);
+  for (let k = 0; k < 4; k++) cushion(p, -3.0 + k * 0.95, -1.6, 0, (it.v + k * 0.17) % 1);
+  cushion(p, -3.3, -0.4, HALF, (it.v + 0.6) % 1);
+  // Out front in the open, a second rug with the coffee things on it, for whoever passes.
+  kilim(p, -0.6, 2.2, 0, 2.6, 1.6, (it.v + 0.5) % 1);
+  for (const e of [-1, 1]) cushion(p, -0.6 + e * 1.0, 2.25, HALF, (it.v + 0.3 + e * 0.1 + 1) % 1);
+  p.add(CYL, -0.6, 0.04, 2.2, 0.75, 0.03, 0.75, K.brass, STONE);
+  dallah(p, -0.75, 0.07, 2.15, it.v * 6);
+  for (let k = 0; k < 4; k++) p.add(CYL, -0.4 + Math.cos(k * 1.6) * 0.18, 0.07, 2.25 + Math.sin(k * 1.6) * 0.18, 0.06, 0.06, 0.06, K.cream);
+  brassLantern(p, -1.2, 2.25, 0.0, 1.1, pick(LANTERN_GLASS, it.v), 0.02);
+  // On the right, the working half: saddlebags, a water skin, rolled bedding.
+  p.add(BOX, 2.2, 0.25, -1.5, 1.1, 0.5, 0.5, pick(KILIM, (it.v + 0.4) % 1));
+  p.add(BALL, 3.0, 0.3, -1.4, 0.3, 0.3, 0.25, K.saddle);
+  p.add(CYL, 2.3, 0.22, -0.6, 0.44, 1.2, 0.44, K.cream, WOOL, 0, 0, 0, 0, -HALF);
+  // Guy ropes out to stakes on the real sand.
+  const peg = (x0, y0, z0, lx, lz) => {
+    const [wx, wz] = fAt(it, lx, lz), gy = ground(wx, wz) - lo + 0.05;
+    p.seg(x0, y0, z0, lx, gy + 0.18, lz, 0.025, K.rope);
+    p.add(CYL, lx, gy - 0.05, lz, 0.06, 0.28, 0.06, K.wood);
+  };
+  for (const e of [-1, 1]) { peg(e * W / 2, 2.3, 0, e * 5.8, 0); peg(e * W / 2, 1.75, 2.0, e * 5.2, 3.6); peg(e * W / 2, 1.35, -2.05, e * 5.0, -3.5); }
+  for (const x of [-2.4, 2.4]) peg(x, 1.4, -2.1, x, -3.9);
+  // What this household loves.
+  const q = Math.floor(it.v * 4);
+  if (q === 0) {
+    // Bells on the poles, and a sky lantern tethered high above the roof.
+    for (const x of [-3.5, 3.5]) { p.add(BALL, x, 1.55, 2.1, 0.06, 0.07, 0.06, K.brass, STONE, 0.1); }
+    const [sx, sz] = fAt(it, 3.4, 4.6), sy = ground(sx, sz) - lo;
+    p.add(CYL, 3.4, sy, 4.6, 0.08, 0.3, 0.08, K.wood);
+    p.seg(3.4, sy + 0.3, 4.6, 2.4, 8.6, 3.2, 0.012, K.cream, MATTE, 0.08);
+    p.add(CYL, 2.4, 8.6, 3.2, 0.48, 0.75, 0.48, pick(LANTERN_GLASS, (it.v * 5) % 1), GLOW, 0.08, 1);
+    p.add(CYL, 2.4, 8.55, 3.2, 0.5, 0.05, 0.5, K.dark, MATTE, 0.08);
+    p.glow(2.4, 8.95, 3.2, 2.0, K.warm, 0.7);
+  } else if (q === 1) {
+    // A brass telescope on a tripod, aimed at whatever star they are naming this week.
+    for (let k = 0; k < 3; k++) p.seg(2.6, 1.0, 3.5, 2.6 + Math.cos(k * 2.09) * 0.45, 0, 3.5 + Math.sin(k * 2.09) * 0.45, 0.04, K.wood);
+    p.push(2.6, 1.05, 3.5, it.v * 9, -0.75);
+    p.add(CYL, 0, 0, -0.6, 0.12, 1.5, 0.12, K.brass, STONE, 0, 0, 0, HALF);
+    p.add(CYL, 0, 0, 0.75, 0.17, 0.2, 0.17, K.brass, STONE, 0, 0, 0, HALF);
+    p.pop();
+    p.solid(2.6, 3.5, 0.45);
+  } else if (q === 2) {
+    // A ground loom pegged out in front, a kilim half woven on it.
+    p.seg(-3.4, 0.08, 3.0, -1.4, 0.08, 3.0, 0.07, K.wood);
+    p.seg(-3.4, 0.08, 5.0, -1.4, 0.08, 5.0, 0.07, K.wood);
+    for (let k = 0; k < 14; k++) { const x = -3.3 + k * 0.14; p.seg(x, 0.08, 3.0, x, 0.08, 5.0, 0.008, K.cream); }
+    for (let k = 0; k < 5; k++) p.add(BOX, -2.4, 0.06, 3.15 + k * 0.17, 1.9, 0.02, 0.17, pick(KILIM, (it.v * 3 + k * 0.23) % 1));
+    p.add(BALL, -1.1, 0.12, 3.6, 0.14, 0.12, 0.14, K.red, WOOL);
+  } else {
+    // Herb pots and a perch, the household falcon hooded and dozing.
+    for (let k = 0; k < 5; k++) {
+      const x = -3.3 + k * 0.4, h = 0.25 + (k % 2) * 0.1;
+      p.add(CYL, x, 0, 2.6, 0.26, h, 0.26, K.pot);
+      p.add(LUMP, x, h + 0.08, 2.6, 0.16, 0.13, 0.16, k & 1 ? C("#6e9a4a") : C("#8aa65a"), LEAF, 0.4);
+    }
+    p.seg(2.8, 0, 3.4, 2.8, 1.2, 3.4, 0.06, K.wood);
+    p.seg(2.55, 1.2, 3.4, 3.05, 1.2, 3.4, 0.07, K.wood);
+    p.add(BALL, 2.8, 1.42, 3.4, 0.15, 0.22, 0.13, C("#8a6a4a"));
+    p.add(BALL, 2.8, 1.36, 3.5, 0.11, 0.15, 0.06, C("#efe2c8"));
+    p.add(BALL, 2.8, 1.68, 3.42, 0.09, 0.09, 0.09, K.oxblood);
+    p.add(CONE, 2.8, 1.66, 3.5, 0.05, 0.07, 0.05, K.dark, MATTE, 0, 0, 0, HALF);
+    p.add(BOX, 2.8, 1.25, 3.27, 0.12, 0.2, 0.06, C("#6b5038"), MATTE, 0, 0, 0, 0.4);
+    p.solid(2.8, 3.4, 0.3);
+  }
+  if (!it.camp) {
+    // A brazier at the threshold for the evening.
+    p.seg(0, 0, 3.4, 0, 0.45, 3.4, 0.08, K.iron);
+    p.add(BALL, 0, 0.55, 3.4, 0.3, 0.14, 0.3, K.iron, STONE);
+    p.add(BALL, 0, 0.62, 3.4, 0.22, 0.06, 0.22, K.ember, GLOW, 0, 1);
+    p.glow(0, 0.8, 3.4, 1.6, K.warm, 0.7);
+    p.solid(0, 3.4, 0.35);
+  }
+  p.lamp(-1.2, 0.6, 7, 0.75);
+  p.block(0, -1.2, 3.8, 1.05);
+  p.block(0.9, 0.3, 0.1, 0.36);
+  for (const x of [-3.5, -1.2, 1.2, 3.5]) p.solid(x, 2.0, 0.14);
+}
+// The fire the camp sits round: a ring of sandstone, embers, a dallah on the coals and rugs laid for whoever comes.
+function hearth(p, it) {
+  const [lo] = footing8(it.x, it.z, 2.6), r = rng(Math.floor(it.v * 1e6) + 63);
+  p.frame(it.x, lo - 0.04, it.z, it.yaw, 1, it.v * 5);
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * TAU + r() * 0.2;
+    p.add(LUMP, Math.cos(a) * 0.78, 0.1, Math.sin(a) * 0.78, 0.24, 0.18, 0.2, shade(K.sandstone, 0.85 + r() * 0.2), STONE, 0, 0, a);
+  }
+  p.add(BALL, 0, 0.0, 0, 0.62, 0.06, 0.62, K.coal);
+  for (let k = 0; k < 9; k++) { const a = r() * TAU, d = r() * 0.45; p.add(BALL, Math.cos(a) * d, 0.06, Math.sin(a) * d, 0.08, 0.04, 0.08, K.ember, GLOW, 0, 1); }
+  for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.3; p.seg(Math.cos(a) * 0.5, 0.06, Math.sin(a) * 0.5, -Math.cos(a) * 0.12, 0.3, -Math.sin(a) * 0.12, 0.11, K.trunk); }
+  p.add(CONE, 0, 0.05, 0, 0.5, 0.85, 0.5, K.ember, GLOW, 0.5, 1);
+  p.add(CONE, 0.06, 0.1, 0.04, 0.3, 0.6, 0.3, K.bulb, GLOW, 0.5, 1);
+  p.glow(0, 0.55, 0, 3.4, K.warm, 0.9);
+  dallah(p, 0.42, 0.1, 0.3, it.v * 4, 0.9);
+  p.add(CYL, 1.25, 0.02, -0.35, 0.7, 0.03, 0.7, K.brass, STONE);
+  for (let k = 0; k < 5; k++) p.add(CYL, 1.25 + Math.cos(k * 1.26) * 0.2, 0.05, -0.35 + Math.sin(k * 1.26) * 0.2, 0.06, 0.06, 0.06, K.cream);
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * TAU + 0.7 + r() * 0.3, x = Math.cos(a) * 2.2, z = Math.sin(a) * 2.2, yaw = Math.atan2(x, z);
+    kilim(p, x, z, yaw, 1.6, 1.2, (it.v + k * 0.31) % 1);
+    cushion(p, x * 1.22, z * 1.22, yaw + HALF, (it.v + k * 0.47) % 1, 0.12);
+  }
+  p.lamp(0, 0, 8, 0.8);
+  p.chimney(0, 0.7, 0);
+  p.solid(0, 0, 0.9);
+}
+// Wind-carved red sandstone: either an arch someone hung a swing from, or a pillar whose capstone has
+// quietly decided to float a hand's breadth above the rest, a seam of light where it let go.
+function hoodoo(p, it) {
+  const [lo] = footing8(it.x, it.z, 3), r = rng(Math.floor(it.v * 1e6) + 67), base = pick(REDROCK, it.v);
+  const band = y => shade(base, 0.86 + 0.14 * Math.sin(y * 2.6) + r() * 0.05);
+  p.frame(it.x, lo - 0.2, it.z, it.yaw, it.s, it.v * 3);
+  if (it.v < 0.5) {
+    const W = 2.6 + it.v * 2.4, Hh = 4.2 + it.v * 2.8;
+    for (const e of [-1, 1]) {
+      for (let y = 0.3; y < Hh; y += 0.75) {
+        const w = 0.95 - 0.12 * Math.sin((y / Hh) * PI) + r() * 0.12;
+        p.add(LUMP, e * W + (r() - 0.5) * 0.15, y, (r() - 0.5) * 0.15, w, 0.5, w * 0.85, band(y), STONE, 0, 0, r() * TAU);
+      }
+      p.solid(e * W, 0, 1.0);
+    }
+    for (let k = 0; k <= 10; k++) {
+      const t = (k / 10) * PI, x = -Math.cos(t) * W, y = Hh + Math.sin(t) * W * 0.55;
+      p.add(LUMP, x, y, 0, 0.8 - 0.1 * Math.sin(t), 0.62, 0.78, band(y), STONE, 0, 0, t);
+    }
+    p.add(LUMP, 0, Hh + W * 0.55 + 0.5, 0, 0.9, 0.35, 0.7, band(Hh + 2), STONE);
+    // A rope swing under the span.
+    const sy = Hh + W * 0.55 - 0.6;
+    for (const e of [-0.4, 0.4]) p.seg(e, sy, 0, e, 0.75, 0, 0.03, K.rope);
+    p.add(BOX, 0, 0.72, 0, 1.0, 0.06, 0.3, K.plank);
+  } else {
+    const n = 4 + Math.floor(it.v * 2);
+    let y = 0.2;
+    for (let k = 0; k < n; k++) {
+      const w = 1.25 - k * 0.12 + (k === n - 1 ? 0.25 : 0) + r() * 0.1, h = 0.75 + r() * 0.15;
+      p.add(LUMP, (r() - 0.5) * 0.2, y + h * 0.5, (r() - 0.5) * 0.2, w, h * 0.75, w * 0.9, band(y), STONE, 0, 0, r() * TAU);
+      y += h;
+    }
+    // The capstone, and the light coming out of the gap under it.
+    const cy = y + 0.75;
+    p.add(LUMP, 0, cy + 0.2, 0, 1.45, 0.5, 1.3, band(cy), STONE, 0, 0, it.v * 7);
+    p.add(BALL, 0, cy - 0.38, 0, 1.0, 0.04, 0.9, K.bulb, GLOW, 0, 1);
+    p.glow(0, cy - 0.38, 0, 3.4, K.warm, 0.7);
+    for (let k = 0; k < 5; k++) { const a = r() * TAU; p.add(BALL, Math.cos(a) * 1.4, cy - 0.6 - r() * 1.2, Math.sin(a) * 1.4, 0.06, 0.06, 0.06, K.bulb, GLOW, 0, 1); }
+    p.lamp(0, 0, 6, 0.5);
+    p.solid(0, 0, 1.2);
+  }
+}
+
+// The Sands' own follies. A pavilion on a carpet that never came down; an organ of pipes the wind plays at dusk;
+// an hourglass whose sand falls up; a dead tree that the settlers hung with every lantern they ever made.
+function skyTent(p, it) {
+  const [lo] = footing8(it.x, it.z, 3.6), r = rng(Math.floor(it.v * 1e6) + 71), Y = 3.4, SW = 0.04;
+  const a = pick(KILIM, it.v), b = pick(KILIM, (it.v * 5.1) % 1), c = pick(KILIM, (it.v * 2.3 + 0.4) % 1);
+  p.frame(it.x, lo - 0.05, it.z, it.yaw, 1, it.v * 5);
+  // The carpet, its border, its medallion, both ends curled up as if it had just landed.
+  p.add(BOX, 0, Y, 0, 3.6, 0.06, 5.2, a, MATTE, SW);
+  p.add(BOX, 0, Y + 0.012, 0, 3.1, 0.06, 4.6, b, MATTE, SW);
+  p.add(BOX, 0, Y + 0.024, 1.1, 1.6, 0.06, 1.6, a, MATTE, SW, 0, HALF / 2);
+  p.add(BOX, 0, Y + 0.036, 1.1, 0.7, 0.06, 0.7, c, MATTE, SW, 0, HALF / 2);
+  for (const e of [-1, 1]) {
+    p.add(CYL, -1.8, Y + 0.13, e * 2.66, 0.28, 3.6, 0.28, a, MATTE, SW, 0, 0, 0, -HALF);
+    for (let k = 0; k < 16; k++) { const x = -1.7 + k * 0.227; p.seg(x, Y + 0.02, e * 2.78, x, Y - 0.24, e * 2.8, 0.018, K.cream, MATTE, SW); }
+  }
+  p.glow(0, Y - 0.35, 0, 4.2, K.warm, 0.3);
+  for (let k = 0; k < 7; k++) p.add(BALL, (r() - 0.5) * 3, Y - 0.4 - r() * 2.4, (r() - 0.5) * 4.4, 0.04, 0.04, 0.04, K.bulb, GLOW, SW, 1);
+  // A round pavilion of twelve striped panels, its door lit.
+  const R = 1.1, cz = -0.9;
+  for (let k = 0; k < 12; k++) {
+    const t = (k / 12) * TAU, door = k === 0;
+    p.add(BOX, Math.sin(t) * R, Y + 0.78, cz + Math.cos(t) * R, 0.6, 1.5, 0.04, door ? K.bulb : k & 1 ? c : K.cream, door ? GLOW : MATTE, SW, door ? 1 : 0, t);
+  }
+  p.add(CONE, 0, Y + 1.52, cz, 2.9, 1.25, 2.9, c, MATTE, SW);
+  p.add(CONE, 0, Y + 1.5, cz, 3.0, 0.22, 3.0, K.gold, MATTE, SW);
+  p.seg(0, Y + 2.7, cz, 0, Y + 3.5, cz, 0.04, K.brass, MATTE, SW);
+  p.add(BALL, 0, Y + 2.8, cz, 0.12, 0.12, 0.12, K.gold, STONE, SW);
+  p.add(BOX, 0.32, Y + 3.36, cz, 0.6, 0.2, 0.02, K.red, MATTE, SW);
+  p.glow(0, Y + 0.8, cz + R + 0.1, 1.8, K.warm, 0.6);
+  for (let k = 0; k < 3; k++) cushion(p, -0.9 + k * 0.9, 1.6, 0, (it.v + k * 0.29) % 1, Y + 0.1);
+  dallah(p, 0.55, Y + 0.04, 0.55, it.v * 5, 0.9);
+  // Tethered at the corners, in case it ever remembers how to fly.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const lx = sx * 3.3, lz = sz * 4.0, [wx, wz] = fAt(it, lx, lz), gy = ground(wx, wz) - lo + 0.05;
+    p.seg(sx * 1.75, Y, sz * 2.5, lx, gy + 0.25, lz, 0.025, K.rope);
+    p.add(CYL, lx, gy - 0.05, lz, 0.09, 0.35, 0.09, K.wood);
+  }
+  // Floating stepping stones, spiralling up to the carpet's edge.
+  for (let k = 0; k < 6; k++) {
+    const f = -2.2 + k * 0.42, sy = 0.45 + k * 0.52;
+    p.add(CYL, Math.sin(f) * 3.0, sy, Math.cos(f) * 3.0, 0.95, 0.16, 0.8, shade(K.sandstone, 0.9 + r() * 0.2), STONE, SW, 0, f);
+    p.add(BALL, Math.sin(f) * 3.0, sy - 0.03, Math.cos(f) * 3.0, 0.12, 0.03, 0.12, K.bulb, GLOW, SW, 1);
+  }
+  p.lamp(0, 0, 8, 0.6);
+}
+function windOrgan(p, it) {
+  const [lo] = footing8(it.x, it.z, 2.4), r = rng(Math.floor(it.v * 1e6) + 73), SW = 0.05, metals = [K.brass, K.pot, K.copper];
+  p.frame(it.x, lo - 0.12, it.z, it.yaw, 1, it.v * 5);
+  p.add(CYL, 0, 0, 0, 4.4, 0.6, 4.4, K.sandstone, STONE);
+  p.add(CYL, 0, 0.55, 0, 3.9, 0.12, 3.9, shade(K.sandstone, 1.1), STONE);
+  const tops = [];
+  for (let k = 0; k < 11; k++) {
+    const a = k * 2.39996 + it.v * 3, d = 0.2 + Math.sqrt(k / 11) * 1.45, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const h = 6.6 - k * 0.44 + r() * 0.3, w = 0.42 - k * 0.017, col = metals[k % 3], ma = Math.atan2(x, z);
+    p.add(CYL, x, 0.62, z, w, h, w, col, STONE, SW);
+    p.add(TORUS, x, 0.62 + h, z, w * 1.08, w * 1.08, 1.4, shade(col, 1.15), STONE, SW, 0, 0, HALF);
+    p.add(CYL, x, 0.6 + h, z, w * 0.78, 0.04, w * 0.78, K.dark, MATTE, SW);
+    p.add(BOX, x + Math.sin(ma) * w * 0.48, 1.4 + (k % 3) * 0.3, z + Math.cos(ma) * w * 0.48, w * 0.55, 0.2, 0.03, K.dark, MATTE, SW, 0, ma);
+    p.add(CYL, x, 0.62 + h * 0.3, z, w * 1.04, 0.08, w * 1.04, shade(col, 0.8), STONE, SW);
+    if (k < 3) tops.push([x, 0.62 + h - 0.15, z]);
+  }
+  for (let k = 0; k < 6; k++) { const a = r() * TAU, d = 1.2 + r() * 1.5; p.add(BALL, Math.cos(a) * d, 3 + r() * 4, Math.sin(a) * d, 0.045, 0.045, 0.045, K.bulb, GLOW, SW, 1); }
+  p.lamp(0, 0, 6, 0.35);
+  p.solid(0, 0, 2.2);
+  // Ribbons tied below the tallest mouths, streaming downwind; each hangs from its own knot so it flutters there.
+  for (const [k, [x, y, z]] of tops.entries()) {
+    const W = p.world(x, y, z), col = pick(KILIM, (it.v + k * 0.37) % 1);
+    p.frame(W[0], W[1], W[2], Math.atan2(1, -0.3) + (k - 1) * 0.3, 1, it.v * 5 + k);
+    for (let j = 0; j < 6; j++) p.add(BOX, 0, -0.06 * j * j * 0.4 - 0.02, 0.18 + j * 0.34, 0.1, 0.012, 0.36, j & 1 ? col : shade(col, 1.2), MATTE, 40, 0, 0, 0.1 + j * 0.05);
+  }
+}
+function hourglass(p, it) {
+  const [lo] = footing8(it.x, it.z, 2), r = rng(Math.floor(it.v * 1e6) + 77), H = 5.2, sand = C("#ecca86");
+  p.frame(it.x, lo - 0.08, it.z, it.yaw, 1, it.v * 5);
+  p.add(HEX, 0, 0, 0, 3.0, 0.52, 3.0, K.sandstone, STONE);
+  p.add(CYL, 0, 0.5, 0, 2.4, 0.12, 2.4, K.brass, STONE);
+  p.add(CYL, 0, H - 0.12, 0, 2.4, 0.14, 2.4, K.brass, STONE);
+  p.add(CONE, 0, H + 0.02, 0, 1.0, 0.4, 1.0, K.brass, STONE);
+  p.add(BALL, 0, H + 0.5, 0, 0.13, 0.13, 0.13, K.gold, STONE);
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.094 + 0.5, x = Math.cos(a) * 1.04, z = Math.sin(a) * 1.04;
+    p.seg(x, 0.6, z, x, H - 0.12, z, 0.13, K.wood);
+    for (const y of [0.66, H - 0.2, H * 0.5]) p.add(CYL, x, y - 0.05, z, 0.17, 0.1, 0.17, K.brass, STONE);
+  }
+  // The glass. Below, the last grains; above, the pile hanging from the dome, and the thin bright stream rising into it.
+  p.add(BALL, 0, 1.62, 0, 0.92, 0.92, 0.92, K.pane, GLASS);
+  p.add(BALL, 0, H - 1.28, 0, 0.92, 0.92, 0.92, K.pane, GLASS);
+  p.add(CYL, 0, 2.42, 0, 0.2, 0.6, 0.2, K.pane, GLASS);
+  p.add(BALL, 0, 0.9, 0, 0.52, 0.1, 0.52, sand);
+  p.add(BALL, 0, H - 0.88, 0, 0.74, 0.42, 0.74, sand);
+  p.add(CONE, 0, H - 1.06, 0, 1.0, 0.32, 1.0, sand, MATTE, 0, 0, 0, PI);
+  p.add(CYL, 0, 2.2, 0, 0.035, 1.75, 0.035, sand, GLOW, 0, 0.9);
+  for (let k = 0; k < 8; k++) { const a = r() * TAU, d = r() * 0.4; p.add(BALL, Math.cos(a) * d, 1.2 + r() * 2.6, Math.sin(a) * d, 0.025, 0.025, 0.025, sand, GLOW, 0, 1); }
+  p.glow(0, 2.7, 0, 2.4, K.warm, 0.55);
+  // A bench to watch it from.
+  p.push(2.7, 0, 0.3, -HALF);
+  p.add(BOX, 0, 0.44, 0, 1.6, 0.08, 0.45, K.plank);
+  for (const e of [-0.65, 0.65]) p.add(BOX, e, 0.2, 0, 0.08, 0.4, 0.36, K.wood);
+  p.pop();
+  p.lamp(0, 0, 6, 0.5);
+  p.solid(0, 0, 1.6);
+  p.solid(2.7, 0.3, 0.6);
+}
+function lanternTree(p, it) {
+  const [lo] = footing8(it.x, it.z, 2), r = rng(Math.floor(it.v * 1e6) + 79), bark = C("#d8cbb4"), SW = 0.3;
+  p.frame(it.x, lo - 0.1, it.z, it.yaw, 1, it.v * 5);
+  p.add(BALL, 0, 0.1, 0, 0.62, 0.35, 0.62, shade(bark, 0.88), MATTE, SW);
+  p.seg(0, 0, 0, 0.15, 2.6, 0.1, 0.55, bark, MATTE, SW);
+  const tips = [];
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.256 + r() * 0.4, d = 1.5 + r() * 0.8, ex = 0.15 + Math.cos(a) * d, ez = 0.1 + Math.sin(a) * d, ey = 3.5 + r() * 1.0;
+    p.seg(0.15, 2.5, 0.1, ex, ey, ez, 0.26, bark, MATTE, SW);
+    for (let j = 0; j < 2; j++) {
+      const b = a + (j ? 0.65 : -0.65) + (r() - 0.5) * 0.3, dd = 0.9 + r() * 0.6, tx = ex + Math.cos(b) * dd, tz = ez + Math.sin(b) * dd, ty = ey + 0.4 + r() * 0.7;
+      p.seg(ex, ey, ez, tx, ty, tz, 0.12, bark, MATTE, SW);
+      tips.push([tx, ty, tz], [(ex + tx) / 2, (ey + ty) / 2, (ez + tz) / 2]);
+    }
+  }
+  for (const [k, [tx, ty, tz]] of tips.entries()) {
+    if (k % 2 && r() < 0.6) continue;
+    const drop = 0.4 + r() * 1.1;
+    p.seg(tx, ty, tz, tx, ty - drop, tz, 0.012, K.dark, MATTE, SW);
+    brassLantern(p, tx, ty - drop, tz, 0.9 + r() * 0.35, pick(LANTERN_GLASS, r()), SW);
+  }
+  // Paper wishes knotted to the lower limbs.
+  for (let k = 0; k < 10; k++) {
+    const [tx, ty, tz] = tips[Math.floor(r() * tips.length)], u = 0.3 + r() * 0.5;
+    p.add(BOX, 0.15 + (tx - 0.15) * u, 2.5 + (ty - 2.5) * u - 0.12, 0.1 + (tz - 0.1) * u, 0.07, 0.2, 0.01, K.cream, MATTE, SW, 0, r() * TAU);
+  }
+  kilim(p, 0.2, 2.3, 0.2, 2.6, 1.7, it.v);
+  for (let k = 0; k < 3; k++) cushion(p, -0.6 + k * 0.8, 3.0, 0.2, (it.v + k * 0.33) % 1);
+  p.lamp(0, 0, 9, 0.7);
+  p.solid(0.08, 0.05, 0.45);
+}
+const DUNE_FOLLY = [skyTent, windOrgan, hourglass, lanternTree];
+
 const FOLLY = [pagodaBroch, skyIsle, moonGate, wagasa];
-function folly(p, it) { FOLLY[it.form % FOLLY.length](p, it); }
+function folly(p, it) { const F = it.sand ? DUNE_FOLLY : FOLLY; F[it.form % F.length](p, it); }
 // The stretches of [a, b] left between holes, each hole [x, w].
 const spans = (a, b, holes) => {
   const out = [];
@@ -6862,29 +7319,140 @@ export function deer(p, x, y, z, yaw, o = {}) {
 }
 // A grey heron stock-still at the burn's edge, neck folded, until it strikes: `strike` from 0 to 1 is the stab.
 const HERON = C("#a7adb2"), HERON_LEG = C("#9a8a5a");
+// At the oases of the Sands the herons are flamingos.
+const FLAMINGO = C("#f19bab"), FLAMINGO_NECK = C("#f4b0bc"), FLAMINGO_LEG = C("#e07a8c"), FLAMINGO_BEAK = C("#f3e6d8");
 export function heron(p, x, y, z, yaw, o = {}) {
-  const t = o.t ?? 0, v = o.v ?? 0, k = o.strike ?? 0, w = o.walk ?? 0, gait = o.gait ?? 0, dark = C("#3b3f45");
+  const t = o.t ?? 0, v = o.v ?? 0, k = o.strike ?? 0, w = o.walk ?? 0, gait = o.gait ?? 0, dark = C("#3b3f45"), pink = !!o.pink;
+  const body = pink ? FLAMINGO : HERON, neck = pink ? FLAMINGO_NECK : K.wool, leg = pink ? FLAMINGO_LEG : HERON_LEG;
   p.frame(x, y, z, yaw, 1, v * 9);
   for (let s = 0; s < 2; s++) {
     const sx = s ? -1 : 1, a = gait + s * PI, fz = w * 0.16 * Math.sin(a), fy = w * 0.08 * Math.max(0, Math.cos(a));
-    p.seg(sx * 0.05, 0.7, 0, sx * 0.05, 0.36 + fy, fz * 0.5 - 0.04, 0.03, HERON_LEG);
-    p.seg(sx * 0.05, 0.36 + fy, fz * 0.5 - 0.04, sx * 0.05, 0.02 + fy, fz, 0.025, HERON_LEG);
-    p.add(BALL, sx * 0.05, 0.01 + fy, fz + 0.05, 0.035, 0.01, 0.09, HERON_LEG);
+    p.seg(sx * 0.05, 0.7, 0, sx * 0.05, 0.36 + fy, fz * 0.5 - 0.04, 0.03, leg);
+    p.seg(sx * 0.05, 0.36 + fy, fz * 0.5 - 0.04, sx * 0.05, 0.02 + fy, fz, 0.025, leg);
+    p.add(BALL, sx * 0.05, 0.01 + fy, fz + 0.05, 0.035, 0.01, 0.09, leg);
   }
   p.push(0, 0, 0, 0, 0.35 * k);
-  p.add(BALL, 0, 0.88, 0, 0.17, 0.17, 0.36, HERON, MATTE, 0, 0, 0, -0.45);
-  p.add(BALL, 0, 0.93, -0.04, 0.18, 0.13, 0.34, shade(HERON, 0.82), MATTE, 0, 0, 0, -0.45);
+  p.add(BALL, 0, 0.88, 0, 0.17, 0.17, 0.36, body, MATTE, 0, 0, 0, -0.45);
+  p.add(BALL, 0, 0.93, -0.04, 0.18, 0.13, 0.34, shade(body, 0.82), MATTE, 0, 0, 0, -0.45);
   p.add(BALL, 0, 0.78, -0.33, 0.1, 0.05, 0.13, dark);
   const mx = 0, my = 1.28 - 0.42 * k, mz = 0.16 + 0.32 * k, hx = 0, hy = 1.44 - 0.92 * k, hz = 0.3 + 0.6 * k;
   const look = (1 - k) * 0.5 * Math.sin(t * 0.27 + v * 11);
-  p.seg(0, 1.0, 0.2, mx, my, mz, 0.1, K.wool);
-  p.seg(mx, my, mz, hx, hy - 0.03, hz - 0.05, 0.08, K.wool);
+  p.seg(0, 1.0, 0.2, mx, my, mz, 0.1, neck);
+  p.seg(mx, my, mz, hx, hy - 0.03, hz - 0.05, 0.08, neck);
   p.push(hx, hy, hz, look, -0.1 + 1.25 * k);
-  p.add(BALL, 0, 0, 0, 0.07, 0.07, 0.1, K.wool);
-  p.add(CONE, 0, -0.01, 0.07, 0.07, 0.3, 0.05, C("#e3b23c"), MATTE, 0, 0, 0, HALF);
-  p.seg(0, 0.04, -0.03, 0, 0.02, -0.22, 0.02, dark);
+  p.add(BALL, 0, 0, 0, 0.07, 0.07, 0.1, neck);
+  if (pink) {
+    // The flamingo's beak, pale and bent sharply down, dipped in black.
+    p.seg(0, -0.01, 0.06, 0, -0.03, 0.17, 0.05, FLAMINGO_BEAK);
+    p.seg(0, -0.03, 0.17, 0, -0.12, 0.22, 0.035, K.ink);
+  } else {
+    p.add(CONE, 0, -0.01, 0.07, 0.07, 0.3, 0.05, C("#e3b23c"), MATTE, 0, 0, 0, HALF);
+    p.seg(0, 0.04, -0.03, 0, 0.02, -0.22, 0.02, dark);
+  }
   for (const sx of [-1, 1]) p.add(BALL, sx * 0.05, 0.02, 0.0, 0.02, 0.025, 0.06, dark);
   p.pop().pop();
+  return p;
+}
+// A dromedary of the caravans, in a kilim saddle-cloth with a brass bell under its chin; the long S of its neck
+// dips right down to browse.
+const CAMELS = ["#c9a26b", "#b8895a", "#e0c9a0", "#8a6440"].map(C);
+export function camel(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0, run = o.run ?? 0, gait = o.gait ?? 0, s = (o.lamb ? 0.6 : 1) * (0.94 + v * 0.12);
+  const coat = pick(CAMELS, v), dark = shade(coat, 0.78), bob = w * (0.02 + 0.05 * run) * Math.cos(2 * gait), sw = Math.sin(t * 0.8 + v * 7) * 0.1;
+  const k1 = pick(KILIM, (v * 3.3) % 1), k2 = pick(KILIM, (v * 7.7) % 1);
+  p.frame(x, y, z, yaw, s, v * 9);
+  lean4(o);
+  legs4(p, 0.2, 0.2, 0.55, -0.55, 1.3 + bob, gait, ((o.stride ?? 1.3) / s) * w, run, (0.12 + 0.06 * run) * w, 0.13, coat, C("#6b5a48"));
+  tilt(p, 1.3).push(0, bob, 0);
+  p.add(BALL, 0, 1.55, 0, 0.42, 0.42, 0.85, coat);
+  p.add(BALL, 0, 1.38, 0.1, 0.36, 0.3, 0.62, shade(coat, 0.92));
+  p.add(BALL, 0, 1.95, -0.05, 0.36, 0.42, 0.45, coat);
+  if (!o.lamb) {
+    p.add(BALL, 0, 2.2, -0.05, 0.42, 0.2, 0.5, k1);
+    for (const sx of [-1, 1]) {
+      p.add(BOX, sx * 0.42, 1.72, -0.05, 0.03, 0.5, 0.78, k1, MATTE, 0, 0, 0, 0, sx * 0.22);
+      p.add(BOX, sx * 0.475, 1.48, -0.05, 0.035, 0.08, 0.8, k2, MATTE, 0, 0, 0, 0, sx * 0.22);
+      for (let k = 0; k < 4; k++) p.add(BALL, sx * 0.49, 1.38, -0.38 + k * 0.22, 0.03, 0.06, 0.03, K.gold);
+    }
+  }
+  p.seg(0, 1.7, -0.8, sw, 1.05, -0.92, 0.06, dark);
+  p.add(BALL, sw, 1.0, -0.92, 0.06, 0.12, 0.06, dark, WOOL);
+  const hy = 2.05 - 1.75 * g, hz = 1.35 + 0.25 * g, my = 1.45 - 0.35 * g, mz = 1.05, look = (1 - g) * 0.35 * Math.sin(t * 0.29 + v * 13);
+  p.seg(0, 1.68, 0.66, 0, my, mz, 0.32, coat);
+  p.seg(0, my, mz, 0, hy - 0.1, hz - 0.08, 0.22, coat);
+  if (!o.lamb) {
+    p.seg(0, my - 0.12, mz + 0.05, 0, my - 0.32, mz + 0.05, 0.015, K.rope);
+    p.add(CONE, 0, my - 0.48, mz + 0.05, 0.14, 0.17, 0.14, K.brass, STONE);
+  }
+  p.push(0, hy, hz, look, 0.2 + 1.0 * g + Math.sin(t * 2.1 + v * 5) * 0.05 * g);
+  p.add(BALL, 0, 0, 0.06, 0.13, 0.14, 0.28, coat);
+  p.add(BALL, 0, -0.04, 0.3, 0.11, 0.1, 0.13, shade(coat, 1.08));
+  p.add(BALL, 0, -0.11, 0.32, 0.08, 0.04, 0.1, dark);
+  if (!o.lamb) p.add(TORUS, 0, -0.03, 0.22, 0.26, 0.25, 0.6, k2);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.09, 0.13, -0.14, 0.03, 0.06, 0.03, dark, MATTE, 0, 0, 0, 0, -sx * 0.4);
+    p.add(BALL, sx * 0.115, 0.06, 0.06, 0.025, 0.03, 0.03, K.ink);
+    p.add(BALL, sx * 0.05, -0.02, 0.42, 0.018, 0.012, 0.012, K.ink);
+  }
+  p.pop().pop().pop().pop();
+  return p;
+}
+// A fennec: a fox the size of a cat, sand-pale, with ears like sails and a black-tipped brush.
+const FENNEC = C("#e6c89a"), FENNEC_EAR = C("#f0b9a8");
+export function fennec(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0, run = o.run ?? 0, gait = o.gait ?? 0, s = 0.42;
+  const bob = w * (0.012 + 0.04 * run) * Math.cos(2 * gait), sw = Math.sin(t * 1.3 + v * 7) * (0.2 - 0.12 * run), leg = shade(FENNEC, 0.88);
+  p.frame(x, y, z, yaw, s, v * 9);
+  lean4(o);
+  legs4(p, 0.09, 0.1, 0.3, -0.3, 0.42 + bob, gait, ((o.stride ?? 0.45) / s) * w, run, (0.08 + 0.06 * run) * w, 0.07, leg, null);
+  tilt(p, 0.42).push(0, bob, 0);
+  p.add(BALL, 0, 0.55, 0, 0.17, 0.17, 0.4, FENNEC);
+  p.add(BALL, 0, 0.49, 0.2, 0.12, 0.12, 0.17, K.wool);
+  p.seg(0, 0.58, -0.36, sw, 0.5 + 0.08 * run, -0.8, 0.26, FENNEC, WOOL);
+  p.add(BALL, sw * 1.15, 0.48 + 0.1 * run, -0.94, 0.1, 0.1, 0.13, K.ink, WOOL);
+  const hy = 0.78 - 0.5 * g, hz = 0.44 + 0.12 * g, look = (1 - g) * 0.5 * Math.sin(t * 0.47 + v * 11);
+  p.seg(0, 0.6, 0.3, 0, hy - 0.04, hz - 0.08, 0.2, FENNEC);
+  p.push(0, hy, hz, look, 0.1 + 0.9 * g);
+  p.add(BALL, 0, 0, 0, 0.16, 0.14, 0.15, FENNEC);
+  p.add(BALL, 0, -0.05, 0.05, 0.13, 0.07, 0.12, K.wool);
+  p.add(CONE, 0, -0.02, 0.1, 0.12, 0.2, 0.09, FENNEC, MATTE, 0, 0, 0, HALF);
+  p.add(BALL, 0, -0.01, 0.3, 0.025, 0.025, 0.025, K.ink);
+  for (const sx of [-1, 1]) {
+    p.add(CONE, sx * 0.1, 0.08, -0.03, 0.22, 0.44, 0.07, FENNEC, MATTE, 0, 0, 0, -0.1, -sx * 0.42);
+    p.add(CONE, sx * 0.1, 0.1, -0.005, 0.14, 0.32, 0.03, FENNEC_EAR, MATTE, 0, 0, 0, -0.1, -sx * 0.42);
+    p.add(BALL, sx * 0.075, 0.04, 0.12, 0.026, 0.024, 0.016, K.ink);
+  }
+  p.pop().pop().pop().pop();
+  return p;
+}
+// An Arabian oryx: white as the noon sand, legs and face masked dark, horns long and straight as reeds.
+const ORYX = C("#f1ece2"), ORYX_DARK = C("#4e4136"), ORYX_HORN = C("#3a332e");
+export function oryx(p, x, y, z, yaw, o = {}) {
+  const v = o.v ?? 0, t = o.t ?? 0, g = o.graze ?? 0, w = o.walk ?? 0, run = o.run ?? 0, gait = o.gait ?? 0, s = 0.86 + v * 0.1;
+  const bob = w * (0.015 + 0.05 * run) * Math.cos(2 * gait);
+  p.frame(x, y, z, yaw, s, v * 9);
+  lean4(o);
+  legs4(p, 0.14, 0.14, 0.42, -0.42, 0.95 + bob, gait, ((o.stride ?? 1.2) / s) * w, run, (0.12 + 0.08 * run) * w, 0.075, ORYX_DARK, K.hoof);
+  tilt(p, 0.95).push(0, bob, 0);
+  p.add(BALL, 0, 1.12, 0, 0.3, 0.3, 0.64, ORYX);
+  p.add(BALL, 0, 1.0, 0.05, 0.25, 0.2, 0.5, shade(ORYX, 0.94));
+  p.add(BALL, 0, 1.3, 0.38, 0.12, 0.1, 0.2, shade(ORYX, 0.9));
+  p.seg(0, 1.2, -0.6, 0, 0.82, -0.7, 0.05, ORYX);
+  p.add(BALL, 0, 0.76, -0.7, 0.05, 0.12, 0.05, ORYX_DARK);
+  const hy = 1.82 - 1.22 * g, hz = 0.76 + 0.22 * g, look = (1 - g) * 0.35 * Math.sin(t * 0.33 + v * 13);
+  p.seg(0, 1.22, 0.48, 0, hy - 0.08, hz - 0.1, 0.24, ORYX);
+  p.push(0, hy, hz, look, 0.95 + 0.55 * g + Math.sin(t * 2.4 + v * 5) * 0.05 * g);
+  p.add(BALL, 0, 0, 0.04, 0.12, 0.14, 0.26, ORYX);
+  p.add(BALL, 0, 0.06, 0.1, 0.07, 0.05, 0.2, ORYX_DARK);
+  p.add(BALL, 0, -0.03, 0.27, 0.08, 0.08, 0.07, ORYX_DARK);
+  for (const sx of [-1, 1]) {
+    p.add(BALL, sx * 0.1, 0.0, 0.04, 0.03, 0.09, 0.14, ORYX_DARK);
+    p.add(BALL, sx * 0.13, 0.1, -0.12, 0.04, 0.1, 0.06, ORYX, MATTE, 0, 0, 0, -1.1, -sx * 0.8);
+    p.add(BALL, sx * 0.105, 0.06, 0.06, 0.025, 0.03, 0.025, K.ink);
+    p.seg(sx * 0.05, 0.12, -0.04, sx * 0.1, 0.3, -0.86, 0.04, ORYX_HORN);
+    p.seg(sx * 0.1, 0.3, -0.86, sx * 0.11, 0.32, -0.98, 0.022, ORYX_HORN);
+  }
+  p.pop().pop().pop().pop();
   return p;
 }
 
@@ -7168,6 +7736,56 @@ export function skyBoat(p, x, y, z, yaw, o = {}) {
   return p;
 }
 
+// A flying carpet, front toward +z: a kilim riding the warm air off the dunes with a ripple running down it to the
+// tasselled tail, an agent sat near the front with a dallah and a cup beside them, and a brass lantern lit after dark.
+export function flyingCarpet(p, x, y, z, yaw, o = {}) {
+  const t = o.t ?? 0, v = o.v ?? 0, night = o.night ?? 0, ph = v * 31;
+  const a = pick(KILIM, v), b = pick(KILIM, (v * 7.3) % 1), c = pick(KILIM, (v * 3.1 + 0.5) % 1);
+  const W = 1.5, L = 2.6, N = 12, dz = L / N;
+  p.frame(x, y, z, yaw, 1, ph).anchor(x, z, y - 1);
+  p.push(0, 0, 0, 0, o.pitch ?? 0, o.roll ?? 0);
+  // u runs from the front edge (0) to the tail (1): still under the rider, swelling and flapping toward the back.
+  const wave = u => 0.16 * u * u * Math.sin(u * 5.2 - t * 3.1 + ph) + 0.04 * u * Math.sin(t * 1.3 + ph);
+  for (let k = 0; k < N; k++) {
+    const u0 = k / N, u1 = (k + 1) / N, y0 = wave(u0), y1 = wave(u1), zm = L / 2 - (u0 + u1) / 2 * L, ym = (y0 + y1) / 2;
+    const pitch = -Math.atan2(y0 - y1, dz), len = Math.hypot(dz, y0 - y1) + 0.02;
+    // Border, field and a stepped medallion woven through the middle third.
+    p.add(BOX, 0, ym, zm, W, 0.035, len, a, WOOL, 0, 0, 0, pitch);
+    if (k > 0 && k < N - 1) p.add(BOX, 0, ym + 0.012, zm, W * 0.76, 0.035, len, b, WOOL, 0, 0, 0, pitch);
+    const m = 1 - Math.abs(k + 0.5 - N / 2) / (N * 0.3);
+    if (m > 0) p.add(BOX, 0, ym + 0.022, zm, W * 0.5 * m, 0.035, len, c, WOOL, 0, 0, 0, pitch);
+  }
+  // Tassels: forward ones hang still; the tail's stream out behind.
+  const yt = wave(1);
+  for (let k = 0; k < 6; k++) {
+    const tx = -W / 2 + 0.1 + k * (W - 0.2) / 5, f = Math.sin(t * 5 + k * 1.3 + ph) * 0.06;
+    p.seg(tx, 0, L / 2, tx, -0.08, L / 2 + 0.12, 0.025, K.cream, WOOL);
+    p.seg(tx, yt, -L / 2, tx, yt + f - 0.03, -L / 2 - 0.22, 0.025, K.cream, WOOL);
+  }
+  // The rider, cross-legged and looking about, with the coffee at their knee.
+  dallah(p, 0.48, 0.02, 0.55, 0.6, 0.8);
+  p.add(CYL, 0.38, 0.05, 0.82, 0.05, 0.05, 0.05, K.cream);
+  if (o.crew) {
+    p.push(0, 0.03, 0.25);
+    person(p, 0, 0, 0, 0, o.crew, { frame: false, pose: "sit", t });
+    p.pop();
+  }
+  const lit = Math.min(night * 1.5, 1);
+  if (lit > 0.02) brassLantern(p, -0.55, 0.55, 0.95, 0.75, LANTERN_GLASS[0], 0);
+  if (lit > 0.02) p.add(CYL, -0.55, 0.28, 0.95, 0.02, 0.56, 0.02, K.brass);
+  p.pop();
+  return p;
+}
+// A sky lantern: a paper bag drawn tight over a wire hoop, a small flame inside lifting it.
+export function skyLantern(p, x, y, z, s, lit, col = K.warm) {
+  p.frame(x, y, z, 0, s);
+  p.add(CYL, 0, 0.36, 0, 0.44, 0.62, 0.44, col, GLOW, 0, Math.min(1, lit * 1.3));
+  p.add(BALL, 0, 0.67, 0, 0.22, 0.1, 0.22, col, GLOW, 0, Math.min(1, lit * 1.3));
+  p.add(TORUS, 0, 0.06, 0, 0.42, 0.42, 0.3, K.dark, MATTE, 0, 0, 0, HALF);
+  p.add(BALL, 0, 0.16, 0, 0.07, 0.1, 0.07, K.bulb, GLOW, 0, lit);
+  p.glow(0, 0.36, 0, 3.4 * s, col, Math.min(1, lit * 1.15));
+}
+
 // ---- dressing a chunk -------------------------------------------------------------
 // The fold keeps a few ewes and a lamb in its pen.
 const PEN = [[-1.4, 0.4, 0.6], [1.3, 0.7, -2.2], [-0.2, 1.6, 2.6], [0.6, -0.1, 1.1, true]];
@@ -7202,8 +7820,8 @@ function coble(p, it) {
   p.add(BOX, 0.58, 0.6, 3.5, 0.24, 0.16, 0.02, K.red);
 }
 const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)), birch: (p, it) => birch(p, it.x, it.z, it.s, it.v),
-  grass, susuki, drift, maple, bamboo, hydrangea, folly };
-const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck", "wanderer", "fox", "hare", "deer", "heron"]);
+  grass, susuki, drift, maple, bamboo, hydrangea, folly, palm, acacia, scrub, dunegrass, hoodoo, tent, hearth };
+const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck", "wanderer", "fox", "hare", "deer", "heron", "camel", "fennec", "oryx"]);
 // Everything that stands still in a chunk, plus what the living world needs from it.
 export function buildStatic(chunk, items = chunkContent(chunk)) {
   const p = new Parts(256).reset(chunk.ox, chunk.oz);
@@ -7211,7 +7829,7 @@ export function buildStatic(chunk, items = chunkContent(chunk)) {
   GRID = chunk.grid; ROOMS = p.rooms;
   try {
     items.forEach((it, i) => {
-      if (it.k === "folly" || it.k === "cottage") p.marks.push(it);
+      if (it.k === "folly" || it.k === "cottage" || it.k === "tent") p.marks.push(it);
       if (it.k === "blossom") tree(p, it, true);
       else if (STILL[it.k]) STILL[it.k](p, it);
       else if (it.k === "bridge") { bridge(p, it); p.bridges.push(it); }

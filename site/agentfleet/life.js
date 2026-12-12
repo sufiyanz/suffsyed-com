@@ -2,7 +2,7 @@
 import { MESH, MAT } from "./render.js";
 import { field, rng, WATER_Y, LANE, vCentre, hCentre, vSlope, hSlope, crossing, vOpen, hOpen } from "./land.js";
 import {
-  person, bike, sheep, cow, pony, duck, collie, fox, hare, deer, heron, kettleCar, mossBus, boat, puff, lantern, millWheel, lookOf,
+  person, bike, sheep, cow, pony, duck, collie, fox, hare, deer, heron, camel, fennec, oryx, kettleCar, mossBus, boat, puff, lantern, millWheel, lookOf,
   stationLayout, walkStride, cairnStack, PLAYER, BIKES, C,
 } from "./models.js";
 
@@ -28,6 +28,10 @@ const BEAST = {
   fox: { pace: 0.9, flee: 3.2, step: 0.62, r: 0.3, reach: 9, shy: true, wild: true, wary: 6, draw: fox, foot: [0.2, 0.45, 0.5] },
   hare: { pace: 0.8, flee: 4.5, step: 0.8, r: 0.25, reach: 6, shy: true, wild: true, wary: 5, draw: hare, foot: [0.16, 0.3, 0.5] },
   deer: { pace: 0.7, flee: 3.5, step: 1.2, r: 0.6, reach: 8, shy: true, wild: true, wary: 9, draw: deer, foot: [0.4, 0.9, 0.55] },
+  // Out on the Sands: camels in their saddle-cloths, unhurried and unbothered, and the shy ones of the dunes.
+  camel: { pace: 0.5, flee: 1.4, step: 1.3, r: 0.9, reach: 4.5, draw: camel, foot: [0.6, 1.2, 0.6] },
+  fennec: { pace: 0.9, flee: 4, step: 0.45, r: 0.2, reach: 8, shy: true, wild: true, wary: 5, draw: fennec, foot: [0.14, 0.3, 0.5] },
+  oryx: { pace: 0.7, flee: 3.5, step: 1.2, r: 0.6, reach: 9, shy: true, wild: true, wary: 9, draw: oryx, foot: [0.4, 0.9, 0.55] },
 };
 // A stride lengthens as a beast breaks into a run.
 const strideOf = (B, run) => B.step * (1 + 0.6 * run);
@@ -665,10 +669,10 @@ export class Life {
     const B = BEAST[m.k];
     if (B) {
       B.draw(p, m.x, m.y, m.z, m.yaw, { v: m.v, t, graze: m.graze, walk: m.walk, run: m.run, gait: m.gait, stride: strideOf(B, m.run), gx: m.gx, gz: m.gz, lamb: m.lamb });
-      const [rx, rz, k] = B.foot, s = m.k === "sheep" ? (m.lamb ? 0.62 : 1) : 1;
+      const [rx, rz, k] = B.foot, s = m.lamb ? (m.k === "camel" ? 0.6 : 0.62) : 1;
       p.blob(m.x, m.y, m.z, rx * s, rz * s, m.yaw, k);
     } else if (m.k === "duck") duck(p, m.x, m.z, m.yaw, { t, v: m.v });
-    else if (m.k === "heron") heron(p, m.x, m.y, m.z, m.yaw, { t, v: m.v, strike: m.strike });
+    else if (m.k === "heron") heron(p, m.x, m.y, m.z, m.yaw, { t, v: m.v, strike: m.strike, pink: m.flamingo });
     else if (m.k === "boat") boat(p, m.x, m.z, m.yaw, { t, v: m.v });
     else if (m.k === "bike") {
       bike(p, m.x, m.y, m.z, m.yaw, { col: m.col, basket: m.basket });

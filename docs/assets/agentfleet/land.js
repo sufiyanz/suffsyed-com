@@ -7,7 +7,7 @@ export const WATER_Y = -0.12;
 export const SEA_Y = -4.6;
 export const CLIFF = 4.2;
 export const FIELD_CELL = 22;
-export const VERT_FLOATS = 16;
+export const VERT_FLOATS = 17;
 export const OFF = 1048576;
 export const PALETTE = ["#9cc25a", "#a9c65c", "#86b054", "#95bb62", "#b4c95c", "#8db65e", "#cfc35a", "#d8c67c", "#a3c258"];
 
@@ -123,6 +123,26 @@ function landHeight(x, z) {
   const roll = fbm(x / 95, z / 95, 3, 61);
   const hills = highMask(x, z) * 11 * Math.max(0, fbm(x / 38, z / 38, 3, 71) - 0.32);
   return 0.3 + roll * 2 + hills;
+}
+// West of the parish the glen gives out into the sands: open desert running on for ever, its edge wandering.
+export function sandMask(x, z) {
+  if (x > -140) return 0;
+  const e = x + 34 * (fbm(z / 160 + 4.1, x / 160 - 2.7, 2, 921) - 0.5) + 8 * (vnoise(x / 23, z / 23, 922) - 0.5);
+  return smoothstep(-172, -208, e);
+}
+// Dunes: long ridges laid across the wind, a gentle slope up the windward side and a steep slip face below the crest,
+// the crests bending and breaking as they go. They lie down flat along the caravan tracks, and in the pans
+// between them, where the camps pitch.
+export const dunePan = (x, z) => smoothstep(0.5, 0.7, vnoise(x / 52 - 1.3, z / 52 + 2.9, 928));
+function dunes(x, z, sand, lane) {
+  if (sand <= 0) return 0;
+  const pan = dunePan(x, z);
+  const bend = 9 * (vnoise(x / 41, z / 41, 923) - 0.5) + 22 * (fbm(x / 130, z / 130, 2, 924) - 0.5);
+  const u = (x * 0.96 - z * 0.28 + bend) / 27, t = u - Math.floor(u);
+  const ridge = t < 0.76 ? smoothstep(0, 0.76, t) : 1 - smoothstep(0.76, 1, t);
+  const A = (1.6 + 3.4 * vnoise(x / 63 + 3.3, z / 63 - 1.9, 925)) * (0.55 + 0.45 * smoothstep(0.25, 0.75, vnoise(z / 19, u * 0.6, 926)));
+  const swell = 3.2 * fbm(x / 150 - 2.2, z / 150 + 5.4, 2, 927);
+  return sand * (A * ridge * (1 - 0.9 * pan) + swell) * smoothstep(LANE_HALF + 2, LANE_HALF + 15, lane);
 }
 
 function riverDist(x, z) {
@@ -312,8 +332,8 @@ function pondAt(i, j) {
   const h = hash3(i + OFF, j + OFF, 801);
   if ((h & 0xff) < 190) {
     const x = (i + 0.15 + (((h >>> 8) & 0xff) / 255) * 0.7) * POND, z = (j + 0.15 + (((h >>> 16) & 0xff) / 255) * 0.7) * POND;
-    const r = 3.4 + ((h >>> 24) / 255) * 2.4;
-    let ok = laneDist(x, z) > r + LANE_HALF + 6 && highMask(x, z) < 0.3 && riverDist(x, z) > r + 7 && lochDist(x, z) > r + 7 && seaDist(x, z, laneDist(x, z)) > r + 30;
+    const sand = sandMask(x, z), r = (3.4 + ((h >>> 24) / 255) * 2.4) * (1 + 0.7 * sand);
+    let ok = (sand < 0.3 || ((h >>> 4) & 7) < 2) && laneDist(x, z) > r + LANE_HALF + 6 && highMask(x, z) < 0.3 && riverDist(x, z) > r + 7 && lochDist(x, z) > r + 7 && seaDist(x, z, laneDist(x, z)) > r + 30;
     for (const st of STATIONS) {
       const d = Math.hypot(x - st.x, z - st.z), off = Math.atan2(x - st.x, z - st.z) - st.yaw;
       if (d < r + 17 || (d < 48 && Math.cos(off) > 0.6)) ok = false;
@@ -360,7 +380,10 @@ function water(x, z, F, gx, gz, L, lx, lz, sv, sh) {
   // Near the sea a burn sinks into the turf well short of the cliffs.
   const S = seaDist(x, z, lane);
   if (S < 26) rw -= (1 - smoothstep(10, 26, S)) * (rw + 12);
-  let wl = Math.max((0.7 - L) / Math.max(Math.hypot(lx, lz), 0.0015), LANE_HALF + 7 - lane);
+  // In the sands the burns run dry, leaving only their wadis, and the lochs are gone; the oases are the ponds.
+  const sand = sandMask(x, z);
+  if (sand > 0) rw -= smoothstep(0.1, 0.6, sand) * (rw + 12);
+  let wl = Math.max((0.7 - L) / Math.max(Math.hypot(lx, lz), 0.0015), LANE_HALF + 7 - lane) + smoothstep(0.1, 0.6, sand) * 90;
   for (const st of STATIONS) {
     const d = Math.hypot(x - st.x, z - st.z);
     if (d < 40) {
@@ -385,11 +408,11 @@ function water(x, z, F, gx, gz, L, lx, lz, sv, sh) {
     wl = reach > wl ? reach + Math.max(0, 1.2 - (reach - wl)) * 0.4 : wl + Math.max(0, 1.2 - (wl - reach)) * 0.4;
   }
   const W = Math.min(Math.abs(rs) - rw, wl);
-  return { rs, rw, wl, W, fx, fz, lane, S };
+  return { rs, rw, wl, W, fx, fz, lane, S, sand };
 }
 // W is the inland water's distance (burns, lochs, ponds); S the sea's, whose cliffs drop from the land to SEA_Y.
-function heightAt(x, z, W, S) {
-  let h = landHeight(x, z) + coastLift(x, z, S);
+function heightAt(x, z, W, S, sand = 0, lane = 99) {
+  let h = landHeight(x, z) + coastLift(x, z, S) + dunes(x, z, sand, lane);
   const [st, d] = nearestStation(x, z);
   if (d < 30) h = lerp(st.h, h, smoothstep(13, 26, d));
   const dS = studyDist(x, z);
@@ -422,7 +445,7 @@ export function sample(x, z) {
   const F = riverF(x, z), gx = (riverF(x + 1, z) - riverF(x - 1, z)) / 2, gz = (riverF(x, z + 1) - riverF(x, z - 1)) / 2;
   const L = lochL(x, z), lx = (lochL(x + 1, z) - lochL(x - 1, z)) / 2, lz = (lochL(x, z + 1) - lochL(x, z - 1)) / 2;
   const w = water(x, z, F, gx, gz, L, lx, lz, sv, sh);
-  return { h: heightAt(x, z, w.W, w.S), W: Math.min(w.W, w.S), Wr: Math.abs(w.rs) - w.rw, Wl: w.wl, lane, sv, sh, yard: yardAt(x, z), high: Math.max(highMask(x, z), coastHeath(w.S)) * (1 - dell(x, z)[1]), sea: w.S };
+  return { h: heightAt(x, z, w.W, w.S, w.sand, lane), W: Math.min(w.W, w.S), Wr: Math.abs(w.rs) - w.rw, Wl: w.wl, lane, sv, sh, yard: yardAt(x, z), high: Math.max(highMask(x, z), coastHeath(w.S)) * (1 - dell(x, z)[1]) * (1 - w.sand), sea: w.S, sand: w.sand };
 }
 // The height of open water here: the sea or the inland level.
 export const waterY = (x, z) => (seaDist(x, z, laneDist(x, z)) < 0 ? SEA_Y : WATER_Y);
@@ -457,7 +480,7 @@ export function field(x, z) {
 
 // Chunks: a 33 x 33 vertex grid, plus aprons for normals and river gradients.
 const N = CHUNK + 1, M = N + 2, G = M + 2;
-const KEYS = ["h", "W", "Wr", "Wl", "lane", "yard", "high", "sea"];
+const KEYS = ["h", "W", "Wr", "Wl", "lane", "yard", "high", "sea", "sand"];
 export class Grid {
   constructor(ox, oz) {
     this.ox = ox; this.oz = oz;
@@ -488,7 +511,7 @@ export function buildChunk(cx, cz) {
     const x = ox + i - 1, z = oz + j - 1, g = (j + 1) * G + (i + 1);
     const sv = vLane(x, z), sh = hLane(x, z);
     const w = water(x, z, F[g], (F[g + 1] - F[g - 1]) / 2, (F[g + G] - F[g - G]) / 2, L[g], (L[g + 1] - L[g - 1]) / 2, (L[g + G] - L[g - G]) / 2, sv, sh);
-    H[j * M + i] = heightAt(x, z, w.W, w.S);
+    H[j * M + i] = heightAt(x, z, w.W, w.S, w.sand, w.lane);
     w.sv = sv; w.sh = sh;
     info[j * M + i] = w;
   }
@@ -497,14 +520,14 @@ export function buildChunk(cx, cz) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = (j + 1) * M + (i + 1), o = (j * N + i) * VERT_FLOATS, x = ox + i, z = oz + j, w = info[k];
     const nx = H[k - 1] - H[k + 1], nz = H[k - M] - H[k + M], nl = Math.hypot(nx, 2, nz);
-    const high = Math.max(highMask(x, z), coastHeath(w.S)) * (1 - dell(x, z)[1]), yard = yardAt(x, z);
+    const high = Math.max(highMask(x, z), coastHeath(w.S)) * (1 - dell(x, z)[1]) * (1 - w.sand), yard = yardAt(x, z);
     verts[o] = i; verts[o + 1] = H[k]; verts[o + 2] = j;
     verts[o + 3] = nx / nl; verts[o + 4] = 2 / nl; verts[o + 5] = nz / nl;
     verts[o + 6] = clamp(w.rs, -60, 60); verts[o + 7] = clamp(w.sv, -60, 60); verts[o + 8] = clamp(w.sh, -60, 60); verts[o + 9] = high;
-    verts[o + 10] = w.rw; verts[o + 11] = clamp(w.wl, -60, 60); verts[o + 12] = w.fx; verts[o + 13] = w.fz; verts[o + 14] = yard; verts[o + 15] = clamp(w.S, -60, 60);
+    verts[o + 10] = w.rw; verts[o + 11] = clamp(w.wl, -60, 60); verts[o + 12] = w.fx; verts[o + 13] = w.fz; verts[o + 14] = yard; verts[o + 15] = clamp(w.S, -60, 60); verts[o + 16] = w.sand;
     const g = j * N + i;
     grid.h[g] = H[k]; grid.W[g] = Math.min(w.W, w.S); grid.Wr[g] = Math.abs(w.rs) - w.rw; grid.Wl[g] = w.wl;
-    grid.lane[g] = w.lane; grid.yard[g] = yard; grid.high[g] = high; grid.sea[g] = w.S;
+    grid.lane[g] = w.lane; grid.yard[g] = yard; grid.high[g] = high; grid.sea[g] = w.S; grid.sand[g] = w.sand;
   }
   return { cx, cz, ox, oz, verts, grid };
 }
@@ -602,6 +625,8 @@ export function chunkContent(chunk) {
     return !!g && g.lane > lane && g.W > wet && g.yard < 0.01 && studyDist(x, z) > 11 && walkDist(x, z) > 2.2;
   };
   const inside = (x, z) => x >= ox && z >= oz && x < ox + CHUNK && z < oz + CHUNK;
+  // Out west the glen gives way to the Sands: the green things below keep to the green, and the desert has its own.
+  const dryHere = sandMask(ox + 16, oz + 16) > 0.4, dry = () => s.sand > 0.35;
   // Birch and oak hang over the smithy's dell, thinning out on the near bank so the yard stays in view.
   const sm = SMITHY ??= stationById("smithy");
   if (Math.abs(ox + CHUNK / 2 - sm.x) < CHUNK / 2 + 34 && Math.abs(oz + CHUNK / 2 - sm.z) < CHUNK / 2 + 34) {
@@ -619,14 +644,15 @@ export function chunkContent(chunk) {
   for (let gz = 0; gz < 16; gz++) for (let gx = 0; gx < 16; gx++) {
     const x = ox + gx * 2 + r() * 2, z = oz + gz * 2 + r() * 2, roll = r(), v = r();
     if (roll > 0.42 || !ok(x, z)) continue;
-    if (s.high > 0.5) continue;
+    if (s.high > 0.5 || s.sand > 0.2) continue;
     const f = field(x, z);
     if (f.type !== FIELD.HEDGE || f.border > 0.85) continue;
     out.push({ k: v < 0.085 ? "blossom" : "tree", x, z, s: 0.75 + r() * 0.45, yaw: r() * 6.28, v });
   }
   if (r() < 0.6) {
     const x = ox + 3 + r() * 26, z = oz + 3 + r() * 26, v = r(), sc = 1 + r() * 0.4;
-    if (ok(x, z, 4, 3) && s.high < 0.35) {
+    if (ok(x, z, 4, 3) && dry()) out.push({ k: "acacia", x, z, s: 0.8 + (sc - 1) * 0.8, yaw: v * 6.28, v });
+    else if (s.high < 0.35 && s.sand < 0.2 && ok(x, z, 4, 3)) {
       const f = field(x, z);
       if (f.border > 4 && f.pal !== 7) out.push({ k: v < 0.1 ? "blossom" : "tree", x, z, s: sc, yaw: r() * 6.28, v });
     }
@@ -635,12 +661,18 @@ export function chunkContent(chunk) {
     const x0 = ox + 6 + r() * 20, z0 = oz + 6 + r() * 20, n = 4 + Math.floor(r() * 5);
     for (let k = 0; k < n; k++) {
       const a = r() * 6.28, d = 1.5 + r() * 5, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, v = r();
-      if (inside(x, z) && ok(x, z) && s.sea > 34) out.push({ k: v < 0.06 ? "blossom" : s.high > 0.4 ? "pine" : "tree", x, z, s: 0.8 + r() * 0.5, yaw: r() * 6.28, v });
+      if (inside(x, z) && ok(x, z) && s.sea > 34 && s.sand < 0.2) out.push({ k: v < 0.06 ? "blossom" : s.high > 0.4 ? "pine" : "tree", x, z, s: 0.8 + r() * 0.5, yaw: r() * 6.28, v });
     }
   }
   for (let k = 0; k < 14; k++) {
     const x = ox + r() * CHUNK, z = oz + r() * CHUNK, roll = r(), v = r();
     if (!ok(x, z)) continue;
+    // The sand keeps to saltbush and wind-cut red rock.
+    if (dry()) {
+      if (roll < 0.3) out.push({ k: "scrub", x, z, s: 0.6 + v * 0.6, yaw: v * 6.28, v });
+      else if (roll < 0.38) out.push({ k: "rock", x, z, s: 0.5 + v * 0.9, yaw: v * 6.28, v, red: true });
+      continue;
+    }
     // The sea wind keeps the cliff tops to gorse, heather and bare rock.
     if (s.sea < 34) {
       if (roll < 0.3) out.push({ k: "gorse", x, z, s: 0.6 + v * 0.5, yaw: v * 6.28, v });
@@ -660,6 +692,7 @@ export function chunkContent(chunk) {
       const x = ox + rg() * CHUNK, z = oz + rg() * CHUNK, v = rg(), sc = rg();
       if (!ok(x, z, LANE_HALF + 0.8, 0.9)) continue;
       const f = field(x, z), wild = vnoise(x * 0.05, z * 0.05, 903), wet = s.W < 5;
+      if (dry()) { if (v < 0.3 && s.sand < 0.9) out.push({ k: "dunegrass", x, z, s: 0.8 + sc * 0.4, v }); continue; }
       if (s.sea < 34) { if (v < 0.35) out.push({ k: "grass", x, z, s: 0.8 + sc * 0.3, v, pal: 4 }); continue; }
       if (s.high > 0.2 && s.high < 0.75 && v < 0.4) { out.push({ k: "susuki", x, z, s: 0.85 + sc * 0.35, v }); continue; }
       if (wet && v < 0.3) { out.push({ k: "drift", f: vnoise(x * 0.02, z * 0.02, 904) < 0.5 ? "higanbana" : "iris", x, z, s: 0.7 + sc * 0.5, v }); continue; }
@@ -672,20 +705,20 @@ export function chunkContent(chunk) {
     }
     if (rg() < 0.22) {
       const x = ox + 4 + rg() * 24, z = oz + 4 + rg() * 24, v = rg();
-      if (ok(x, z, 4, 3) && s.high < 0.4 && s.sea > 34) out.push({ k: "maple", x, z, s: 0.85 + rg() * 0.4, yaw: rg() * 6.28, v });
+      if (ok(x, z, 4, 3) && s.high < 0.4 && s.sea > 34 && s.sand < 0.2) out.push({ k: "maple", x, z, s: 0.85 + rg() * 0.4, yaw: rg() * 6.28, v });
     }
     if (vnoise(ox * 0.012, oz * 0.012, 906) > 0.58) for (let t = 0; t < 3; t++) {
       const x = ox + 4 + rg() * 24, z = oz + 4 + rg() * 24, v = rg();
-      if (ok(x, z, 4, 2.5) && s.W < 14 && s.high < 0.45) { out.push({ k: "bamboo", x, z, s: 0.9 + rg() * 0.3, yaw: rg() * 6.28, v }); break; }
+      if (ok(x, z, 4, 2.5) && s.W < 14 && s.high < 0.45 && s.sand < 0.2) { out.push({ k: "bamboo", x, z, s: 0.9 + rg() * 0.3, yaw: rg() * 6.28, v }); break; }
     }
     for (let k = 0; k < 6; k++) {
       const x = ox + rg() * CHUNK, z = oz + rg() * CHUNK, v = rg(), g = at(x, z);
-      if (g && g.lane > LANE_HALF + 1.2 && g.lane < LANE_HALF + 2.6 && v < 0.35 && ok(x, z, LANE_HALF + 1.2, 2)) out.push({ k: "hydrangea", x, z, s: 0.8 + rg() * 0.35, yaw: rg() * 6.28, v });
+      if (g && g.lane > LANE_HALF + 1.2 && g.lane < LANE_HALF + 2.6 && v < 0.35 && ok(x, z, LANE_HALF + 1.2, 2) && s.sand < 0.2) out.push({ k: "hydrangea", x, z, s: 0.8 + rg() * 0.35, yaw: rg() * 6.28, v });
     }
   }
   for (let k = 0; k < 4; k++) {
     const x = ox + 4 + r() * 24, z = oz + 4 + r() * 24, yaw = r() * 3.14;
-    if (!ok(x, z, 4, 4)) continue;
+    if (!ok(x, z, 4, 4) || s.sand > 0.2) continue;
     const f = field(x, z);
     if (f.pal !== 7 || f.border < 3) continue;
     for (let b = 0; b < 3; b++) {
@@ -700,25 +733,28 @@ export function chunkContent(chunk) {
     const x = vertical ? u + side * 7.5 : ox + t, z = vertical ? oz + t : u + side * 7.5;
     if (inside(x, z) && ok(x, z, 5, 5) && laneDist(vertical ? u : x, vertical ? z : u) < 0.5) {
       const yaw = vertical ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : side > 0 ? Math.PI : 0;
-      out.push({ k: "cottage", x, z, yaw, v: r() });
-      if (r() < 0.6) out.push({ k: "bike", x: x + Math.cos(yaw) * 3.75 + Math.sin(yaw) * 0.5, z: z - Math.sin(yaw) * 3.75 + Math.cos(yaw) * 0.5, yaw });
+      const tent = dry();
+      out.push({ k: tent ? "tent" : "cottage", x, z, yaw, v: r() });
+      if (r() < 0.6 && !tent) out.push({ k: "bike", x: x + Math.cos(yaw) * 3.75 + Math.sin(yaw) * 0.5, z: z - Math.sin(yaw) * 3.75 + Math.cos(yaw) * 0.5, yaw });
     }
   }
   if (r() < 0.035) {
     const x0 = ox + 8 + r() * 16, z0 = oz + 8 + r() * 16;
-    if (ok(x0, z0, 9, 8)) for (let k = 0, n = 7 + Math.floor(r() * 3); k < n; k++) {
+    if (ok(x0, z0, 9, 8) && s.sand < 0.2) for (let k = 0, n = 7 + Math.floor(r() * 3); k < n; k++) {
       const a = (k / n) * 6.28 + r() * 0.3;
       out.push({ k: "stone", x: x0 + Math.cos(a) * 4.2, z: z0 + Math.sin(a) * 4.2, s: 0.8 + r() * 0.5, yaw: a + r() });
     }
   }
+  // Camels keep to the sand and everything else to the grass.
   const herd = (kind, n, spread) => {
+    const ofSand = kind === "camel", suits = () => ofSand === s.sand > 0.3;
     for (let t = 0; t < 4; t++) {
       const x0 = ox + 5 + r() * 22, z0 = oz + 5 + r() * 22;
-      if (!ok(x0, z0, 4, 4)) continue;
+      if (!ok(x0, z0, 4, 4) || !suits()) continue;
       const f = field(x0, z0);
       for (let k = 0; k < n; k++) {
-        const a = r() * 6.28, d = r() * spread, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, v = r(), lamb = kind === "sheep" && k > 1 && r() < 0.25;
-        if (inside(x, z) && ok(x, z, 3, 3) && field(x, z).id === f.id) out.push({ k: kind, x, z, yaw: r() * 6.28, field: f.id, home: [x0, z0], v, lamb });
+        const a = r() * 6.28, d = r() * spread, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, v = r(), lamb = (kind === "sheep" || kind === "camel") && k > 1 && r() < 0.25;
+        if (inside(x, z) && ok(x, z, 3, 3) && suits() && field(x, z).id === f.id) out.push({ k: kind, x, z, yaw: r() * 6.28, field: f.id, home: [x0, z0], v, lamb });
       }
       return;
     }
@@ -726,6 +762,7 @@ export function chunkContent(chunk) {
   if (r() < 0.58) herd("sheep", 4 + Math.floor(r() * 6), 7);
   if (r() < 0.18) herd("cow", 2 + Math.floor(r() * 3), 6);
   if (r() < 0.1) herd("pony", 1 + Math.floor(r() * 2), 5);
+  if (dryHere && r() < 0.3) herd("camel", 2 + Math.floor(r() * 3), 8);
   for (const m of stationHerds()) if (inside(m.x, m.z)) out.push({ ...m, home: [...m.home] });
   // The painter's rowing boat lies tied off the end of the jetty.
   for (const st of STATIONS) if (st.id === "painter") {
@@ -740,6 +777,15 @@ export function chunkContent(chunk) {
     }
   }
   for (const pd of pondsIn(ox, oz, ox + CHUNK, oz + CHUNK)) {
+    // An oasis keeps flamingos rather than ducks: they stand in the shallows round its rim.
+    if (sandMask(pd.x, pd.z) > 0.4) {
+      const rp = rng(hash3(cx + OFF, cz + OFF, 928));
+      for (let d = 0, n = 2 + Math.floor(rp() * 4); d < n; d++) {
+        const a = rp() * 6.28, rr = pd.r * (0.78 + rp() * 0.12);
+        out.push({ k: "heron", x: pd.x + Math.cos(a) * rr, z: pd.z + Math.sin(a) * rr, yaw: a + Math.PI, v: rp(), flamingo: true });
+      }
+      continue;
+    }
     if (r() < 0.65) for (let d = 0, n = 2 + Math.floor(r() * 2); d < n; d++) out.push({ k: "duck", x: pd.x + (r() - 0.5) * 2, z: pd.z + (r() - 0.5) * 2, yaw: r() * 6.28, home: [pd.x, pd.z], v: r() });
   }
   for (let k = 0; k < 10; k++) {
@@ -764,18 +810,19 @@ export function chunkContent(chunk) {
       break;
     }
   }
+  if (dryHere) sands(out, chunk, ok, inside, s);
   // The agents who keep no house are out at their pastimes: now and then one sits on a bank with a rod over the water,
   // more often they're out on the open grass. (Who it is, Life decides.)
   const rf = rng(hash3(cx + OFF, cz + OFF, 908));
   if (rf() < 0.6) {
-    const bank = rf() < 0.35, TREES = new Set(["tree", "birch", "blossom", "pine", "maple", "bamboo"]);
+    const bank = rf() < 0.35, TREES = new Set(["tree", "birch", "blossom", "pine", "maple", "bamboo", "palm", "acacia"]);
     // Out under the open sky, with no canopy between them and the view, which looks on from the south.
     const sky = (x, z) => !out.some(o => TREES.has(o.k) && (Math.hypot(o.x - x, o.z - z) < 4.5 || (o.z > z && o.z - z < 9 && Math.abs(o.x - x) < 4)));
     for (let k = 0; k < 16; k++) {
       const x = ox + 3 + rf() * 26, z = oz + 3 + rf() * 26, g = at(x, z);
       if (!g || g.yard > 0.01 || g.sea < 34 || studyDist(x, z) < 11 || walkDist(x, z) < 2.2) continue;
       if (bank ? g.W > 0.5 && g.W < 2.2 && g.lane > LANE_HALF + 1.5 && pondDist(x, z) > 2 : ok(x, z, 3, 2.5) && g.high < 0.75 && sky(x, z)) {
-        out.push({ k: "wanderer", x, z, yaw: rf() * 6.28, v: rf(), bank });
+        out.push({ k: "wanderer", x, z, yaw: rf() * 6.28, v: rf(), bank, sand: g.sand > 0.5 });
         break;
       }
     }
@@ -794,30 +841,36 @@ export function chunkContent(chunk) {
       return;
     }
   };
-  const open = (g, x, z) => ok(x, z, 3, 3) && g.sea > 30;
+  const open = (g, x, z) => ok(x, z, 3, 3) && g.sea > 30 && g.sand < 0.3;
   wild(909, 0.32, "hare", 1 + Math.floor(hash3(cx + OFF, cz + OFF, 912) % 2), (g, x, z) => open(g, x, z) && g.high < 0.6);
   wild(910, 0.08, "fox", 1, open);
   wild(911, 0.3, "deer", 2 + (hash3(cx + OFF, cz + OFF, 913) % 3), (g, x, z) => open(g, x, z) && g.high > 0.2 && g.high < 0.75, 6);
   wild(917, 0.3, "heron", 1, (g, x, z) => g.W < -0.25 && g.W > -1.3 && g.sea > 34 && g.lane > LANE_HALF + 1 && pondDist(x, z) > 2);
+  // And out on the sand: a fennec with ears like sails, and oryx walking the dune crests in file.
+  if (dryHere) {
+    const sandy = (g, x, z) => ok(x, z, 3, 2.5) && g.sand > 0.55;
+    wild(929, 0.22, "fennec", 1 + (hash3(cx + OFF, cz + OFF, 930) % 2), sandy, 3);
+    wild(931, 0.24, "oryx", 2 + (hash3(cx + OFF, cz + OFF, 932) % 3), sandy, 7);
+  }
   // Now and then, out on open level ground well away from the lanes, something a settler built for the joy of it.
   const rq = rng(hash3(cx + OFF, cz + OFF, 918));
   if (rq() < 0.3) {
     // Whatever grows or wanders can make way; anything built, or anyone's flock, cannot.
-    const BUILT = new Set(["cottage", "bike", "station", "study", "bridge", "stone", "bale", "boat", "coble", "skerry", "wanderer"]);
+    const BUILT = new Set(["cottage", "tent", "hearth", "hoodoo", "bike", "station", "study", "bridge", "stone", "bale", "boat", "coble", "skerry", "wanderer"]);
     for (let t = 0; t < 10; t++) {
       const x = ox + 7 + rq() * 18, z = oz + 7 + rq() * 18, g = at(x, z);
       if (!g || g.sea < 30 || g.high > 0.7 || !ok(x, z, LANE_HALF + 6, 2.5) || walkDist(x, z) < 7 || studyDist(x, z) < 16) continue;
-      const fl = field(x, z);
-      if (fl.pal === 6 || fl.pal === 7 || fl.border < 4) continue;
+      const fl = field(x, z), sandy = g.sand > 0.5;
+      if (!sandy && (fl.pal === 6 || fl.pal === 7 || fl.border < 4)) continue;
       let lo = Infinity, hi = -Infinity, wet = false;
       for (let k = 0; k < 9; k++) {
         const gk = at(x + (k ? Math.cos(k * 0.785) * 6 : 0), z + (k ? Math.sin(k * 0.785) * 6 : 0));
         if (!gk || gk.W < 1.2 || gk.yard > 0.01) { wet = true; break; }
         lo = Math.min(lo, gk.h); hi = Math.max(hi, gk.h);
       }
-      if (wet || hi - lo > 1.6 || out.some(o => (BUILT.has(o.k) || o.field) && Math.hypot(o.x - x, o.z - z) < 10)) continue;
+      if (wet || hi - lo > (sandy ? 1.1 : 1.6) || out.some(o => (BUILT.has(o.k) || o.field) && Math.hypot(o.x - x, o.z - z) < 10)) continue;
       for (let k = out.length - 1; k >= 0; k--) if (Math.hypot(out[k].x - x, out[k].z - z) < 6.5) out.splice(k, 1);
-      out.push({ k: "folly", x, z, yaw: (rq() - 0.5) * 1.2, v: rq(), form: hash3(cx + OFF, cz + OFF, 919) % 4 });
+      out.push({ k: "folly", x, z, yaw: (rq() - 0.5) * 1.2, v: rq(), form: hash3(cx + OFF, cz + OFF, 919) % 4, sand: sandy });
       break;
     }
   }
@@ -827,11 +880,67 @@ export function chunkContent(chunk) {
   return out;
 }
 
+// The Sands: date palms ringing each oasis and following the dry wadis, a Bedouin camp now and then (black tents
+// facing a hearth, rugs out, the coffee on the coals) and red rock the wind has carved into stacks and arches.
+const CAMP_CLEARS = new Set(["scrub", "dunegrass", "rock", "acacia", "palm"]);
+function sands(out, chunk, ok, inside, s) {
+  const { cx, cz, ox, oz, grid } = chunk, rd = rng(hash3(cx + OFF, cz + OFF, 933)), lv = {};
+  // Whether the ground within R of a spot stays within `tol` of level, so nothing built ends up half under a dune.
+  const level = (x0, z0, R, tol) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < 13; k++) {
+      const d = k === 0 ? 0 : k < 7 ? R : R * 0.5, a = k * 1.047 + (k > 6 ? 0.52 : 0), g = grid.at(x0 + Math.cos(a) * d, z0 + Math.sin(a) * d, lv);
+      if (!g) return false;
+      lo = Math.min(lo, g.h); hi = Math.max(hi, g.h);
+    }
+    return hi - lo < tol;
+  };
+  // Each oasis plants its own ring, so the palms agree across a chunk edge.
+  for (const pd of pondsIn(ox - 10, oz - 10, ox + CHUNK + 10, oz + CHUNK + 10)) {
+    if (sandMask(pd.x, pd.z) < 0.4) continue;
+    const rp = rng(hash3(Math.round(pd.x) + OFF, Math.round(pd.z) + OFF, 934)), n = 7 + Math.floor(pd.r * 1.2);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.28 + rp() * 0.6, d = pd.r + 1.4 + rp() * 3.6, x = pd.x + Math.cos(a) * d, z = pd.z + Math.sin(a) * d, v = rp(), sc = rp();
+      if (inside(x, z) && ok(x, z, LANE_HALF + 2, 0.9)) out.push({ k: "palm", x, z, s: 0.8 + sc * 0.5, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)), v, lean: 0.12 + v * 0.22 });
+    }
+  }
+  for (let k = 0; k < 12; k++) {
+    const x = ox + rd() * CHUNK, z = oz + rd() * CHUNK, v = rd(), sc = rd();
+    if (!ok(x, z, LANE_HALF + 2, 1) || s.sand < 0.45) continue;
+    if (s.Wr < 15.5 && v < 0.55) out.push({ k: v < 0.36 ? "palm" : "acacia", x, z, s: 0.8 + sc * 0.4, yaw: sc * 6.28, v, lean: 0.1 + sc * 0.2 });
+  }
+  if (rd() < 0.12) {
+    const x = ox + 6 + rd() * 20, z = oz + 6 + rd() * 20, v = rd(), sc = rd(), yaw = rd() * 6.28;
+    if (ok(x, z, LANE_HALF + 6, 2) && s.sand > 0.6 && walkDist(x, z) > 6 && studyDist(x, z) > 16 && level(x, z, 3, 1.4)) out.push({ k: "hoodoo", x, z, s: 0.8 + sc * 0.6, yaw, v });
+  }
+  if (rd() < 0.45) for (let t = 0; t < 10; t++) {
+    const x0 = ox + 9 + rd() * 14, z0 = oz + 9 + rd() * 14;
+    if (!ok(x0, z0, LANE_HALF + 8, 3) || s.sand < 0.55 || walkDist(x0, z0) < 9 || studyDist(x0, z0) < 18 || !level(x0, z0, 3.2, 0.6)) continue;
+    if (out.some(o => (o.k === "hoodoo" || o.k === "station" || o.k === "tent") && Math.hypot(o.x - x0, o.z - z0) < 14)) continue;
+    const n = 2 + Math.floor(rd() * 2), a0 = rd() * 6.28, camp = [{ k: "hearth", x: x0, z: z0, yaw: a0, v: rd() }];
+    for (let k = 0; k < n; k++) {
+      const a = a0 + ((k + 0.5) / n) * 6.28 + (rd() - 0.5) * 0.5, d = 5.6 + rd() * 1.4, x = x0 + Math.sin(a) * d, z = z0 + Math.cos(a) * d;
+      if (ok(x, z, LANE_HALF + 5, 3) && level(x, z, 4.2, 0.8)) camp.push({ k: "tent", x, z, yaw: a + Math.PI, v: rd(), camp: true });
+    }
+    if (camp.length < 2) continue;
+    for (let k = out.length - 1; k >= 0; k--) {
+      const o = out[k];
+      if (CAMP_CLEARS.has(o.k) && camp.some(c => Math.hypot(o.x - c.x, o.z - c.z) < (c.k === "tent" ? 4.2 : 3.4))) out.splice(k, 1);
+    }
+    out.push(...camp);
+    break;
+  }
+}
+
 // The haven's places are named the way its settlers talk: Scots hill-words and Japanese weather-words, either way round.
 const FIRST = ["Whin", "Hoshi", "Gowan", "Komorebi", "Rowan", "Tsuki", "Birk", "Kaze", "Hazel", "Hotaru", "Bonnie", "Kasumi", "Mavis", "Momiji", "Linn", "Nagi", "Heather", "Yuki", "Bramble", "Sora", "Lintie", "Ame"];
 const SECOND = ["Brae", "Burn", "Haugh", "Muir", "Moss", "Knowe", "Glen", "Howe", "Rig", "Shaw", "Lea", "Hara", "Sawa", "Tani"];
+// Out on the Sands they talk the way the desert does, and the settlers there kept the habit of naming it twice.
+const DUNE_FIRST = ["Wadi", "Ain", "Bir", "Qasr", "Ramlat", "Nakhl", "Jebel", "Tal", "Rimal", "Bab"];
+const DUNE_SECOND = ["al-Nujum", "al-Hilal", "Zahra", "al-Qamar", "Layla", "al-Rih", "Sakina", "al-Fajr", "Yasmin", "al-Sahar", "Noor", "al-Baqa"];
 export function regionName(x, z) {
   const h = hash3(Math.round(x / LANE) + OFF, Math.round(z / LANE) + OFF, 77);
+  if (sandMask(x, z) > 0.5) return `${DUNE_FIRST[h % DUNE_FIRST.length]} ${DUNE_SECOND[(h >>> 8) % DUNE_SECOND.length]}`;
   return `${FIRST[h % FIRST.length]} ${SECOND[(h >>> 8) % SECOND.length]}`;
 }
 

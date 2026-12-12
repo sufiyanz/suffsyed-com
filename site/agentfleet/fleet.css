@@ -179,7 +179,7 @@
 .fleet-mini__fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .45s cubic-bezier(.2, .7, .2, 1); }
 .fleet-mini__chart { min-height: 0; overflow: hidden; }
 .fleet-mini__sheet { position: relative; display: block; border-radius: 2px; }
-.fleet-mini__canvas { display: block; width: 100%; height: auto; aspect-ratio: 448 / 384; border-radius: inherit; }
+.fleet-mini__canvas { display: block; width: 100%; height: auto; aspect-ratio: 560 / 384; border-radius: inherit; }
 .fleet-mini__sheet::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #29272021; pointer-events: none; }
 .fleet-mini__cue {
   position: absolute; left: 50%; bottom: 8px; translate: -50% 4px; padding: 5px 9px 4px; border-radius: 2px;
@@ -217,7 +217,7 @@
 .fleet-map__count { margin: 0; font: 400 11px/1.4 var(--font-technical); letter-spacing: .06em; text-transform: uppercase; color: var(--site-muted); }
 .fleet-map__close { position: absolute; top: -6px; right: -8px; padding: 0; rotate: 1deg; }
 .fleet-map__chart {
-  position: relative; aspect-ratio: 448 / 384; max-height: calc(100dvh - 170px); margin-inline: auto; border-radius: 2px;
+  position: relative; aspect-ratio: 560 / 384; max-height: calc(100dvh - 170px); margin-inline: auto; border-radius: 2px;
   box-shadow: inset 0 0 0 1px #2927201a;
 }
 .fleet-map__canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; }

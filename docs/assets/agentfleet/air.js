@@ -1,10 +1,11 @@
 // The air over the haven: blossom petals and butterflies by day, paper darts looping on the breeze, sky skiffs
-// sailing their slow courses under the clouds, and fireflies over the grass after dusk. None of it is kept anywhere:
+// sailing their slow courses under the clouds, and fireflies over the grass after dusk. Over the Sands, carpets ride
+// the warm air off the dunes, and from dusk the camps send up their lanterns. None of it is kept anywhere:
 // it is worked out afresh each frame about wherever the eye is, so it costs nothing to remember and is always there.
 import { MESH, MAT } from "./render.js";
 import { vnoise, hash3, OFF, WATER_Y, rng } from "./land.js";
 import { WIND } from "./life.js";
-import { C, butterfly, paperDart, skyBoat, lookOf } from "./models.js";
+import { C, butterfly, paperDart, skyBoat, flyingCarpet, skyLantern, lookOf } from "./models.js";
 
 const BOX = 48, HALF = BOX / 2;
 const PETALS = ["#f6b8cf", "#f9cfdd", "#fbf3f0", "#f2a7c6", "#fbf3f0", "#f3dd8a"].map(C);
@@ -12,6 +13,7 @@ const FIREFLY = [0.86, 1, 0.5];
 const WINGS = ["#f4c542", "#e8833a", "#5b8fd6", "#d9739c", "#f5ecd5", "#9b7fd1", "#c8553d", "#7cc0c8"].map(C);
 const PENCIL = C("#6b625a");
 const DARTS = ["#fbf8f0", "#e6eef8", "#f8e6ec", "#efe4cc", "#fbf8f0"].map(C);
+const PAPER_LIGHT = ["#ffcf7a", "#ffb35c", "#ffd99a", "#ff9f6b", "#ffe3a8"].map(C);
 const TURN = a => Math.atan2(Math.sin(a), Math.cos(a));
 // Which way something is heading at time t along a course f(t) → [x, z], how fast its heading is swinging, and its speed.
 function course(f, t, out) {
@@ -28,14 +30,14 @@ export class Air {
   // at(x, z) answers the ground there: its height, how far from water, how far from the sea.
   // folk are the wanderers, some of whom crew the sky skiffs.
   constructor(at, folk = []) {
-    this.at = at; this.cells = new Map(); this.flies = new Map(); this.darts = new Map(); this.skiffs = new Map();
+    this.at = at; this.cells = new Map(); this.flies = new Map(); this.darts = new Map(); this.skiffs = new Map(); this.rugs = new Map(); this.wishes = new Map();
     // What flew in view last frame, for the debug hooks: [kind, x, y, z].
     this.seen = [];
     this.crews = folk.map(f => lookOf(f));
     const r = rng(4242);
     this.petals = Array.from({ length: 90 }, () => ({
       x: r() * BOX, z: r() * BOX, f: r(), fall: 0.025 + r() * 0.035, drift: 0.55 + r() * 0.4, spin: (r() - 0.5) * 3,
-      ph: r() * 6.28, size: 0.07 + r() * 0.05, col: PETALS[Math.floor(r() * PETALS.length)], gx: 1e9, gz: 1e9, gy: 0,
+      ph: r() * 6.28, size: 0.07 + r() * 0.05, col: PETALS[Math.floor(r() * PETALS.length)], gx: 1e9, gz: 1e9, gy: 0, gs: 0,
     }));
   }
   floor(x, z) {
@@ -64,13 +66,16 @@ export class Air {
     this.wings(p, t, day, cam, still);
     this.paper(p, t, day, cam, still);
     this.sky(p, t, night, cam, still);
+    this.carpets(p, t, night, cam, still);
+    this.lanterns(p, t, hour, night, cam, still);
     // Petals come in places, where the wind has passed through blossom; they rise again unseen once they've settled.
     if (!still && day > 0.05) for (const q of this.petals) {
       const x = wrap(q.x + WIND[0] * q.drift * t + Math.sin(t * 0.6 + q.ph) * 0.7, cam[0]);
       const z = wrap(q.z + WIND[1] * q.drift * t + Math.cos(t * 0.47 + q.ph) * 0.7, cam[1]);
       const m = ss(0.42, 0.62, vnoise(x * 0.025, z * 0.025, 910)), f = (q.f + t * q.fall) % 1, s = q.size * m * Math.sin(Math.PI * f) * day;
       if (s < 0.012) continue;
-      if (Math.abs(x - q.gx) + Math.abs(z - q.gz) > 3) { q.gx = x; q.gz = z; q.gy = this.floor(x, z); }
+      if (Math.abs(x - q.gx) + Math.abs(z - q.gz) > 3) { q.gx = x; q.gz = z; q.gy = this.floor(x, z); q.gs = this.at(x, z)?.sand ?? 0; }
+      if (q.gs > 0.5) continue;
       const y = q.gy + 0.15 + (1 - f) * 3.4 + 0.25 * Math.sin(t * 1.3 + q.ph);
       p.frame(x, y, z, 0, 1, 0);
       p.add(MESH.BLOOM, 0, 0, 0, s, s * 0.25, s * 0.6, q.col, MAT.PUFF, 0, 0, t * q.spin + q.ph, Math.sin(t * 2 + q.ph) * 1.2, Math.cos(t * 1.7 + q.ph) * 1.2);
@@ -88,7 +93,7 @@ export class Air {
       let c = this.cells.get(key);
       if (c === undefined) {
         const x0 = (i + ((h >>> 8) & 255) / 255) * S, z0 = (j + ((h >>> 16) & 255) / 255) * S, g = this.at(x0, z0);
-        c = g && g.sea > 6 && vnoise(x0 * 0.04, z0 * 0.04, 913) > 0.18 ? [x0, z0] : null;
+        c = g && g.sea > 6 && (g.sand < 0.4 || g.W < 8) && vnoise(x0 * 0.04, z0 * 0.04, 913) > 0.18 ? [x0, z0] : null;
         this.cells.set(key, c);
       }
       if (!c) continue;
@@ -111,7 +116,7 @@ export class Air {
     if (day < 0.3) return;
     const S = 7, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 0 : t;
     for (let j = cj - 7; j <= cj + 5; j++) for (let i = ci - 7; i <= ci + 7; i++) {
-      const c = this.spot(this.flies, i, j, S, 914, 0.32, (g, x, z) => g.W > 2 && g.lane > 2.5 && g.sea > 8 && vnoise(x * 0.03, z * 0.03, 917) > 0.4);
+      const c = this.spot(this.flies, i, j, S, 914, 0.32, (g, x, z) => g.W > 2 && g.lane > 2.5 && g.sea > 8 && g.sand < 0.3 && vnoise(x * 0.03, z * 0.03, 917) > 0.4);
       if (!c) continue;
       if (c.y === null) c.y = this.floor(c.x, c.z);
       const pair = (c.h >>> 30) & 1, col = WINGS[(c.h >>> 26) % WINGS.length];
@@ -205,6 +210,55 @@ export class Air {
         p.add(MESH.BALL, r * 0.7, r * 0.12, r * 0.3, r * 0.7, r * 0.45, r * 0.62, puff, MAT.PUFF);
       }
       p.blob(x, this.floor(x, z), z, 1.5, 2.8, HEAD[0], 0.13 * (1 - night * 0.6));
+    }
+  }
+  // Flying carpets over the Sands: an agent apiece, drifting long lazy loops a few metres over the crests, lifting
+  // ahead of a dune and banking into the turns.
+  carpets(p, t, night, cam, still) {
+    const S = 64, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 0 : t;
+    for (let j = cj - 2; j <= cj + 1; j++) for (let i = ci - 2; i <= ci + 2; i++) {
+      const c = this.spot(this.rugs, i, j, S, 919, 0.8, g => g.sand > 0.6);
+      if (!c) continue;
+      const a = c.ph, b = ((c.h >>> 6) & 255) / 40, s = (c.h >>> 21) & 1 ? 1 : -1;
+      const at = u => [
+        c.x + 22 * Math.sin(0.05 * u + a) + 8 * Math.sin(0.13 * u + b),
+        c.z + 17 * s * Math.sin(0.041 * u + b) + 7 * Math.cos(0.11 * u + a),
+      ];
+      const [x, z] = at(T);
+      if (Math.abs(x - cam[0]) > 65 || z - cam[1] < -75 || z - cam[1] > 40) { c.y = null; continue; }
+      course(at, T, HEAD);
+      const hx = x + Math.sin(HEAD[0]) * 6, hz = z + Math.cos(HEAD[0]) * 6;
+      const want = Math.max(this.floor(x, z), this.floor(hx, hz)) + 4.2 + 0.8 * Math.sin(0.09 * T + b);
+      if (c.y === null || still) c.y = want;
+      else c.y += (want - c.y) * Math.min(1, Math.max(0, T - (c.t ?? T)) * 0.6);
+      c.t = T;
+      const y = c.y + 0.12 * Math.sin(0.9 * T + a), roll = -Math.max(-0.3, Math.min(0.3, HEAD[1] * 2.2));
+      const crew = this.crews.length ? this.crews[(c.h >>> 5) % this.crews.length] : null;
+      flyingCarpet(p, x, y, z, HEAD[0], { t: T, v: ((c.h >>> 9) & 255) / 256, night, crew, roll, pitch: 0.03 * Math.sin(0.7 * T + a) });
+      this.seen.push(["carpet", x, y, z]);
+      p.blob(x, this.floor(x, z), z, 1.1, 1.6, HEAD[0], 0.16 * (1 - night * 0.6));
+    }
+  }
+  // Sky lanterns: from dusk the camps let them go a few at a time, each rising slow and swaying downwind until it is a
+  // spark among the stars, and another is lit below.
+  lanterns(p, t, hour, night, cam, still) {
+    const on = Math.max(night, hour > 17.6 ? ss(17.6, 19.2, hour) : 0);
+    if (on < 0.03) return;
+    const S = 36, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 30 : t, LIFE = 70;
+    for (let j = cj - 3; j <= cj + 2; j++) for (let i = ci - 3; i <= ci + 3; i++) {
+      const c = this.spot(this.wishes, i, j, S, 921, 0.55, g => g.sand > 0.55);
+      if (!c) continue;
+      if (Math.abs(c.x - cam[0]) > 80 || c.z - cam[1] < -95 || c.z - cam[1] > 50) continue;
+      if (c.y === null) c.y = this.floor(c.x, c.z);
+      for (let k = 0; k < 5; k++) {
+        const q = hash3(k, c.h & 4095, 922), age = (T + c.ph * 11 + k * (LIFE / 5) + ((q & 255) / 255) * 6) % LIFE, u = age / LIFE;
+        const rise = age * (0.32 + ((q >>> 8) & 63) / 400), sway = 0.6 * Math.sin(age * 0.35 + k), dx = (q >>> 14 & 7) - 3.5, dz = (q >>> 17 & 7) - 3.5;
+        const x = c.x + dx + WIND[0] * age * 0.06 + sway, z = c.z + dz + WIND[1] * age * 0.06 + 0.5 * Math.cos(age * 0.3 + k);
+        const fade = ss(0, 0.05, u) * (1 - ss(0.75, 1, u)), flick = 0.85 + 0.15 * Math.sin(T * 7 + k * 3.1 + c.ph);
+        if (fade < 0.02) continue;
+        skyLantern(p, x, c.y + 1.2 + rise, z, 1.15 * (0.6 + 0.4 * fade), on * fade * flick, PAPER_LIGHT[(q >>> 20) % PAPER_LIGHT.length]);
+        if (k === 0) this.seen.push(["lantern", x, c.y + 1.2 + rise, z]);
+      }
     }
   }
 }

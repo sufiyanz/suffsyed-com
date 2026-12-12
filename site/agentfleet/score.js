@@ -4,10 +4,13 @@
 // visits hear the same piece, and there is always more silence than sound.
 //
 // By day it keeps to the bright yo scale; from dusk it turns to miyako-bushi, the in scale, and slows. Everything is
-// in D, over the same drone, so whatever plays together agrees. It runs on any AudioContext, live or offline.
+// in D, over the same drone, so whatever plays together agrees. Out on the sands it turns to a hijaz pentatonic, with
+// its wide step from the second up to the third, and the strings drop an octave and go dry, more oud than koto.
+// It runs on any AudioContext, live or offline.
 
 const YO = [0, 2, 5, 7, 9];
 const IN = [0, 1, 5, 7, 8];
+const HIJAZ = [0, 1, 4, 7, 8];
 const D3 = 146.83;
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[(Math.random() * a.length) | 0];
@@ -64,11 +67,12 @@ export class Score {
   }
   // Called every tenth of a second or so with the audio clock: keeps the drone breathing and plays whatever is due.
   // night (0-1) turns the scale and slows it; wind (0-1) rings the chimes; level sets the whole score's volume.
-  plan(now, { night = 0, wind = 0.4, level = 1 } = {}) {
+  plan(now, { night = 0, sands = 0, wind = 0.4, level = 1 } = {}) {
     if (Number.isNaN(this.next)) { this.next = now + rand(2.5, 4); this.chimeAt = now + rand(4, 9); this.bellAt = now + rand(40, 80); }
     this.bus.gain.setTargetAtTime(level, now, 1.6);
     this.drone.g.gain.setTargetAtTime(0.009 * (0.72 + 0.28 * Math.sin(now * 0.05) * Math.sin(now * 0.021 + 1)), now, 2);
-    const scale = night > 0.5 ? IN : YO, slow = 1 + 0.7 * night;
+    this.oud = sands > 0.5;
+    const scale = this.oud ? HIJAZ : night > 0.5 ? IN : YO, slow = 1 + 0.7 * night;
     if (now >= this.next) {
       const t = now + 0.08, r = Math.random();
       let len;
@@ -160,12 +164,13 @@ export class Score {
   }
   // A plucked silk string: a few partials dying away at their own rates, a filter closing over them, and the pick.
   pluck(t, f, k = 1) {
-    const c = this.ctx, g = 0.07 * k, lp = c.createBiquadFilter(), pan = c.createStereoPanner();
-    lp.type = "lowpass"; lp.Q.value = 0.6;
-    lp.frequency.setValueAtTime(5200, t); lp.frequency.exponentialRampToValueAtTime(800, t + 1.4);
+    const oud = this.oud, c = this.ctx, g = (oud ? 0.085 : 0.07) * k, lp = c.createBiquadFilter(), pan = c.createStereoPanner();
+    if (oud) f /= 2;
+    lp.type = "lowpass"; lp.Q.value = oud ? 1.4 : 0.6;
+    lp.frequency.setValueAtTime(oud ? 2600 : 5200, t); lp.frequency.exponentialRampToValueAtTime(oud ? 420 : 800, t + (oud ? 0.7 : 1.4));
     pan.pan.value = rand(-0.4, 0.4);
     lp.connect(pan).connect(this.bus);
-    for (const [r, l, d] of [[1, 1, 2.8], [2, 0.5, 1.6], [3, 0.26, 1], [4.08, 0.12, 0.55], [5.3, 0.06, 0.32]]) {
+    for (const [r, l, d] of oud ? [[1, 1, 1.5], [2, 0.6, 0.9], [3, 0.34, 0.5], [4, 0.16, 0.3]] : [[1, 1, 2.8], [2, 0.5, 1.6], [3, 0.26, 1], [4.08, 0.12, 0.55], [5.3, 0.06, 0.32]]) {
       const o = c.createOscillator(), e = c.createGain();
       o.frequency.value = f * r;
       e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g * l, t + 0.003); e.gain.exponentialRampToValueAtTime(0.0001, t + d);

@@ -273,16 +273,16 @@ vec3 lamps(vec3 P) {
 `;
 const TERRAIN_VS = HEAD + COMMON + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
-layout(location=2) in vec4 aA; layout(location=3) in vec4 aB; layout(location=4) in vec2 aYS;
+layout(location=2) in vec4 aA; layout(location=3) in vec4 aB; layout(location=4) in vec3 aYS;
 uniform vec2 uChunk, uOrigin;
-out vec3 vP, vN; out vec2 vW, vYS; out vec4 vA, vB;
+out vec3 vP, vN, vYS; out vec2 vW; out vec4 vA, vB;
 void main() {
   vP = vec3(aPos.x + uChunk.x, aPos.y, aPos.z + uChunk.y);
   vW = vP.xz + uOrigin; vN = aNrm; vA = aA; vB = aB; vYS = aYS;
   gl_Position = uVP * vec4(vP, 1);
 }`;
 const TERRAIN_FS = HEAD_FS + COMMON + LIGHT + `
-in vec3 vP, vN; in vec2 vW, vYS; in vec4 vA, vB;
+in vec3 vP, vN, vYS; in vec2 vW; in vec4 vA, vB;
 out vec4 o;
 const vec3 PAL[9] = vec3[9](${PALETTE.map(h => `vec3(${hex(h)})`).join(",")});
 const float LANE_HALF = ${LANE_HALF.toFixed(3)}, SEA_Y = ${SEA_Y.toFixed(3)}, CLIFF = ${CLIFF.toFixed(3)};
@@ -666,6 +666,37 @@ void main() {
   }
   vec3 moor = mix(vec3(.71, .67, .43), vec3(.63, .51, .6), smoothstep(.4, .68, vnoise(w * .07, 28u)));
   g = mix(g, moor * (.92 + .14 * vnoise(w * .8, 29u)), smoothstep(.3, .7, high));
+  // The sands: gold drifting to rose, combed into ripples across the wind, sand smoking off in streaks, a dark
+  // gravel bed where a burn once ran, pebbles, and grains that catch the sun by day and hold the stars by night.
+  float desert = vYS.z, glint = 0.;
+  if (desert > 0.) {
+    vec2 wx = vec2(-wd.y, wd.x);
+    vec3 dc = mix(vec3(.94, .8, .57), vec3(.93, .72, .56), smoothstep(.35, .75, vnoise(w * .011 + 7.1, 210u)));
+    dc = mix(dc, vec3(.97, .88, .7), smoothstep(.5, .85, vnoise(w * .05, 211u)) * .45);
+    dc *= .96 + .07 * vnoise(w * .4, 212u);
+    float rp = dot(w, wd) * 6.5 + 3. * vnoise(w * .22, 213u) + .8 * vnoise(w * vec2(1.3, .5), 214u);
+    float rpa = .045 * smoothstep(.3, .8, vnoise(w * .045 + 3.7, 229u));
+    dc *= 1. - rpa * (.5 + .5 * sin(rp)) * (1. - smoothstep(.06, .2, px)) * smoothstep(.2, .9, N.y);
+    float blow = smoothstep(.55, .92, vnoise(vec2(dot(w, wd) * .3 - uTime * 2.6, dot(w, wx) * 1.9), 215u));
+    blow *= smoothstep(.35, .7, vnoise(w * .025 - wd * uTime * .09, 216u)) * uSway;
+    dc = mix(dc, vec3(1., .93, .8), blow * .32);
+    float ra = fwidth(vA.x) > jump ? 99. : abs(vA.x) + (vnoise(w * .3, 217u) - .5) * 1.6;
+    float wadi = 1. - smoothstep(2., 4.2, ra);
+    vec3 grav = mix(vec3(.66, .55, .44), vec3(.5, .43, .37), vnoise(w * 3.1, 218u)) * (.9 + .15 * vnoise(w * 7., 219u));
+    dc = mix(dc, grav, wadi * .85);
+    vec2 pc = floor(w / .8);
+    if (hashf(pc, 220u) < .045 + .25 * wadi) {
+      vec2 po = (pc + .25 + .5 * vec2(hashf(pc, 221u), hashf(pc, 222u))) * .8;
+      float pr = .045 + .06 * hashf(pc, 223u);
+      dc = mix(dc, vec3(.56, .43, .35) * (.8 + .4 * hashf(pc, 224u)), (1. - smoothstep(pr - px * .7, pr + px * .7, distance(w, po))) * .85);
+    }
+    vec2 gc = floor(w / .3);
+    if (hashf(gc, 225u) > .975) {
+      vec2 go = (gc + .5) * .3;
+      glint = (1. - smoothstep(.015, .015 + px, distance(w, go))) * smoothstep(.55, 1., sin(uTime * 2.3 + hashf(gc, 226u) * 40.)) * (1. - smoothstep(.04, .14, px)) * desert;
+    }
+    g = mix(g, dc, desert);
+  }
   // The smithy's dell: a birch and oak wood floor of moss and bracken, the lade coming down the back bank to the
   // sluice, and the tail race wandering off as a rill below the culvert.
   float lwide = LANE_HALF + .22 * (vnoise(w * .5, 30u) - .5) * 2.;
@@ -714,7 +745,7 @@ void main() {
     }
   }
   // Hedges and dry-stone walls along field borders, with gaps for lanes and burns.
-  float allow = smoothstep(lw + .2, lw + .8, lane) * smoothstep(.3, .9, W) * (1. - yd) * (1. - smoothstep(.45, .62, high)) * (1. - wood);
+  float allow = smoothstep(lw + .2, lw + .8, lane) * smoothstep(.3, .9, W) * (1. - yd) * (1. - smoothstep(.45, .62, high)) * (1. - wood) * (1. - smoothstep(.05, .4, desert));
   vec2 wa = uStudy[1].xy, wu = uStudy[1].zw - wa;
   allow *= smoothstep(1.1, 1.7, length(w - wa - wu * clamp(dot(w - wa, wu) / dot(wu, wu), 0., 1.)));
   float ht = type == 1 ? .9 : type == 2 ? .5 : 0.;
@@ -732,6 +763,7 @@ void main() {
   float onLane = 1. - smoothstep(lw - .08, lw + .08, lane);
   vec3 sand = vec3(.87, .79, .54) * (.95 + .08 * vnoise(w * 2., 38u));
   sand *= 1. - .035 * (1. - smoothstep(.05, .2, abs(lane - .5)));
+  sand = mix(sand, vec3(.78, .63, .47) * (.94 + .1 * vnoise(w * 1.4, 227u)), desert * .7);
   g = mix(g, sand, onLane);
   float Wn = W + (vnoise(w * .7, 40u) - .5) * .25;
   g = mix(g, vec3(.88, .81, .58) * (.96 + .06 * vnoise(w * 3., 41u)), 1. - smoothstep(.45 - px, .45 + px, Wn));
@@ -799,6 +831,7 @@ void main() {
         wc += tint * bloom * uNight * .2;
       }
     }
+    wc = mix(wc, mix(vec3(.36, .82, .8), vec3(.1, .52, .6), smoothstep(.2, 3., depth)), desert * .8);
     g = mix(g, wc, wet); N = normalize(mix(N, vec3(0, 1, 0), wet));
   }
   float sea = 0.;
@@ -837,10 +870,11 @@ void main() {
   vec3 col = g * (uAmb + uSunCol * diff * (1. - .65 * sh)) * mix(vec3(1), vec3(.88, .94, 1.06), sh * .6);
   col += g * lamps(vP);
   col *= 1. - .55 * contact(vP, N);
+  col += mix(vec3(1., .96, .86) * .35, vec3(.75, .85, 1.) * .9, uNight) * glint;
   // Mist lies low by the water in places: faint by day, gathering at dawn and dusk and on still nights, drifting.
   float hush = max(max((1. - smoothstep(.3, .6, uSun.y)) * (1. - uNight), uNight * .8), .3);
   float mist = smoothstep(.48, .7, vnoise(w * .012 + 3.7, 198u)) * mix(.4, 1., 1. - smoothstep(1., 16., W)) * hush;
-  mist *= smoothstep(.3, .85, vnoise(w * vec2(.09, .14) + uTime * vec2(.05, .02), 199u) * .7 + vnoise(w * .3 - uTime * .035, 200u) * .45);
+  mist *= smoothstep(.3, .85, vnoise(w * vec2(.09, .14) + uTime * vec2(.05, .02), 199u) * .7 + vnoise(w * .3 - uTime * .035, 200u) * .45) * (1. - .85 * desert);
   // By night only a thin silver veil, lit by the moon, never a wash of colour over the fields.
   vec3 mc = mix(mix(vec3(.96, .95, .97), uSunCol * .5 + .5, .3 * (1. - smoothstep(.3, .6, uSun.y))), max(col * 1.35, vec3(.34, .37, .42)), uNight);
   col = mix(col, mc, mist * mix(.6, .45, uNight));
@@ -1492,7 +1526,7 @@ export class Renderer {
     gl.bindVertexArray(c.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, c.buf); gl.bufferData(gl.ARRAY_BUFFER, c.verts, gl.STATIC_DRAW);
     const S = VERT_FLOATS * 4;
-    [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 4, 40], [4, 2, 56]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, S, off); });
+    [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 4, 40], [4, 3, 56]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, S, off); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.gridIndex);
     gl.bindVertexArray(null);
   }
