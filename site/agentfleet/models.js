@@ -6222,9 +6222,11 @@ export function person(p, x, y, z, yaw, look, o = {}) {
   return p;
 }
 
-// A piece of work on its way between houses: brown paper and string, a band in the colour of each house it has
-// been through, and the red wax of Suff's say-so once it has it. A sack of beans is just a sack. Its base sits at ly.
+// Something on its way between houses: a band in the colour of each house it has been through, and the red wax of
+// Suff's say-so once it has it. Letters go in brown paper and string; a sack of beans is just a sack. Base sits at ly.
 const KRAFT = C("#c49a6c"), TWINE = C("#efe2c4"), SACK = C("#b99a6a");
+// Furoshiki the gifts go round in: indigo, madder, persimmon and matcha.
+const FUROSHIKI = ["#3a5488", "#9b3b36", "#c9773a", "#7d8a4a"].map(C);
 function parcelAt(p, lx, ly, lz, yaw, o = {}) {
   p.push(lx, ly, lz, yaw);
   if (o.sack) {
@@ -6235,7 +6237,20 @@ function parcelAt(p, lx, ly, lz, yaw, o = {}) {
     return p;
   }
   const w = o.w ?? 0.3, h = o.h ?? 0.15, d = o.d ?? 0.22, bands = o.bands ?? [];
-  p.add(BOX, 0, h / 2, 0, w, h, d, o.wrap ?? KRAFT);
+  if (!o.wrap) {
+    // A gift wrapped in cloth: soft corners, the ends tied in a knot on top, a mizuhiki cord from every house it has
+    // passed and, once Suff has seen it, his red seal.
+    const cloth = FUROSHIKI[(o.cloth ?? 0) % FUROSHIKI.length], fold = shade(cloth, 1.18);
+    p.add(BOX, 0, h / 2, 0, w * 0.9, h, d * 0.9, cloth);
+    p.add(BALL, 0, h * 0.52, 0, w * 1.04, h * 1.08, d * 1.04, cloth);
+    for (let k = 0; k < bands.length; k++) p.add(BOX, -w / 2 + 0.06 + k * 0.04, h / 2, 0, 0.018, h + 0.02, d + 0.03, bands[k]);
+    p.add(BALL, 0, h + 0.025, 0, 0.1, 0.07, 0.085, fold);
+    for (const sx of [-1, 1]) p.add(BALL, sx * 0.07, h + 0.065, 0, 0.11, 0.04, 0.07, fold, MATTE, 0.4, 0, 0, 0, -sx * 0.8);
+    if (o.signed) p.add(CYL, w * 0.26, h + 0.01, d * 0.22, 0.06, 0.016, 0.06, K.red);
+    p.pop();
+    return p;
+  }
+  p.add(BOX, 0, h / 2, 0, w, h, d, o.wrap);
   for (let k = 0; k < bands.length; k++) p.add(BOX, -w / 2 + 0.05 + k * 0.045, h / 2, 0, 0.03, h + 0.006, d + 0.006, bands[k]);
   p.add(BOX, 0.06, h / 2, 0, 0.012, h + 0.01, d + 0.01, TWINE);
   p.add(BOX, 0.06, h / 2, 0, w * 0.4, h + 0.01, 0.012, TWINE);

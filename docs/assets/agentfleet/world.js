@@ -1052,7 +1052,7 @@ export class World {
     this.dismissed.delete(STUDY_CARD);
     this.drawStudy(true);
     const n = this.errands.waiting().length;
-    if (tell) this.say(n ? `${n === 1 ? "One piece" : `${n} pieces`} of work waiting for your say-so.` : "Nothing waiting for your say-so just now.");
+    if (tell) this.say(n ? `${n === 1 ? "One thing" : `${n} things`} waiting for your say-so.` : "Nothing waiting for your say-so just now.");
   }
   drawStudy(fresh = false) {
     const box = this.el.card, E = this.errands;
@@ -1076,7 +1076,7 @@ export class World {
         li.append(make("span", "fleet-study__who", ch.title), ...dot(), ch.status || "on its rounds");
         list.append(li);
       }
-      paper.append(make("p", "fleet-card__label", "Never needs the say-so"), list);
+      paper.append(make("p", "fleet-card__label", "Small favours, no say-so needed"), list);
     }
     this.showCard(paper, "#efe6d2", -0.6, fresh);
     this.refocus(box, keep);
@@ -1162,7 +1162,7 @@ export class World {
     if (!box || !c) return;
     const ch = c.chain, keep = this.focusKey(box), paper = make("div", "fleet-card__paper fleet-study");
     const house = make("p", "fleet-card__house");
-    house.append(make("span", "fleet-card__house-name", "The post"), ...dot(), { routine: "a routine errand", round: "on the rounds" }[ch.kind] ?? "for the say-so");
+    house.append(make("span", "fleet-card__house-name", "The post"), ...dot(), { routine: "a small favour", round: "on the rounds" }[ch.kind] ?? "for the say-so");
     const role = ch.kind === "round" ? (ch.does === "lamps" ? "Lighting the lantern on every house’s shelf post" : "Leaving the overnight letter on every house’s shelf") : `Carrying “${ch.title}” between the houses`;
     paper.append(this.closeButton(`Let ${c.name} get on`), house, make("h2", "fleet-card__name", c.name), make("p", "fleet-card__role", role), this.chainBox(ch, false));
     this.showCard(paper, "#f2e2da", 0.8, fresh);

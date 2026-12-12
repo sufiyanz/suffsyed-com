@@ -431,21 +431,25 @@ environment, so it never weighs on the home page or the reader.
   - At 700 px and below the tools and small map sit in a grid at the top-right of
     the painting, the map 124 px wide and without its hover slip or keys.
 - **Couriers and the say-so** (`errands.js`; the `errands` block in
-  `content/agentfleet.json`). The glen's point is one person, many agents and the
-  say-so: every house works on its own, but nothing important leaves without
-  Suff's signature, and here the visitor gives it. A chain is a piece of real
-  work (a future(memo) essay, the End of Design report) passed from agent to
-  agent across houses. Each stop names the agent and what it `makes`, and
-  `{"study": true}` marks where it waits. `kind: "routine"` chains (Monday's
-  coffee) shuttle between two houses and never come to the study.
+  `content/agentfleet.json`). Nobody in Eternia has to work, so what the
+  couriers carry is the agents' own: things they make for one another (a theatre
+  in the old barn, a winter shadow play, the night's almanac) and keepsakes of
+  the work they once did (a future(memo) essay, the End of Design report), each
+  grown from the `now` and `dream` of the agents on its way. The ones they're
+  proudest of still stop at Suff's study, because they like him to see them
+  first, and here the visitor gives the say-so with his signature. Each stop
+  names the agent and what it `makes`, and `{"study": true}` marks where it
+  waits. `kind: "routine"` chains, the small favours (Monday's coffee), shuttle
+  between two houses and never come to the study.
   - Each chain has a **courier** on a bicycle (red jumper, navy cap). It is a
     generator advanced once a frame (`life`, `ride`, `arrive`, `atStudy`), so a
     day of errands reads as a script. Routes run along the lanes, keeping left
     (`leg`, Chaikin-smoothed into a `Route`), and ease into bends and to a stop.
     At each house the courier parks on the flags, carries the parcel to a shelf
-    post by the gate, and waits while the agent works. The parcel is brown paper
-    that picks up a band in each house's paper colour as it goes, and wax once
-    signed.
+    post by the gate, and waits while the agent adds to it. Gifts go round in a
+    furoshiki (indigo, madder, persimmon or matcha, by chain) knotted on top;
+    each house ties on a mizuhiki cord in its paper colour, and Suff's red seal
+    goes on once signed. Small favours go in a sack, the post in cream paper.
   - Couriers give way to the visitor without ever deadlocking. Within 8 m,
     `pedal()` measures the visitor in the route's own frame (`Route.near`, the
     same frame as `dodge`) and swerves up to 1.2 m round them, braking only when

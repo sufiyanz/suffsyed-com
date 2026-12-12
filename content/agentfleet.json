@@ -721,33 +721,33 @@
     }
   ],
   "errands": {
-    "intro": "Nobody here has to work any more, but some of the old crews still like to help with Suff’s bigger pieces, for old times’ sake. A courier cycles the draft from friend to friend, and it waits on the porch of Suff’s cottage for his say-so. Small favours, like the coffee, never come here, and the glen keeps your hours: the post goes round at dawn and the lanterns are lit at dusk.",
+    "intro": "Nobody here has to work any more. What goes round the houses now is the agents’ own: things they make for one another, and keepsakes of the work they once did, carried from friend to friend by bicycle. The ones they’re proudest of still stop on the porch of Suff’s study, because they like him to see them first; while you’re here, the say-so is yours. Small favours, like the coffee, go straight round, and the glen keeps your hours: the post goes round at dawn and the lanterns are lit at dusk.",
     "chains": [
       {
         "id": "oblivious",
-        "title": "What most people are oblivious to",
+        "title": "A keepsake of ‘What most people are oblivious to’",
         "kind": "sayso",
         "courier": "Dot",
         "boot": "waiting",
         "stops": [
           {
             "agent": "hype-debunker",
-            "makes": "What actually shipped this quarter, with the fog taken out"
+            "makes": "Reads it again in the fog, and finds it still holds"
           },
           {
             "agent": "competitor-watcher",
-            "makes": "Who’s quietly building on it, and who’s only announcing"
+            "makes": "Pencils in the margins who turned out to be right"
           },
           {
             "agent": "draft-editor",
-            "makes": "A first draft, edited for clarity and then for rhythm"
+            "makes": "Resets the title in wooden type, for the cover"
           },
           {
             "study": true
           },
           {
             "agent": "reader-insights",
-            "makes": "Sets it out for future(memo) readers"
+            "makes": "Leaves it open at the coffee house for whoever sits down next"
           }
         ],
         "end": {
@@ -757,7 +757,7 @@
       },
       {
         "id": "end-of-design",
-        "title": "The End of Design report",
+        "title": "A keepsake of The End of Design",
         "kind": "sayso",
         "courier": "Wilf",
         "boot": {
@@ -767,22 +767,22 @@
         "stops": [
           {
             "agent": "spec-to-prototype",
-            "makes": "A clickable prototype of every argument"
+            "makes": "Folds every argument into a paper boat, for the endpapers"
           },
           {
             "agent": "brand-keeper",
-            "makes": "Charts and type in the house style"
+            "makes": "Hand-colours the charts in petal and moss"
           },
           {
             "agent": "one-pager-compressor",
-            "makes": "Forty pages that also fit on one"
+            "makes": "Writes the whole report again as a haiku, for the flyleaf"
           },
           {
             "study": true
           },
           {
             "agent": "draft-editor",
-            "makes": "A last pass before it goes out"
+            "makes": "Sews the binding, and leaves the last comma where it is"
           }
         ],
         "end": {
@@ -802,17 +802,17 @@
         "stops": [
           {
             "agent": "bean-sourcer",
-            "makes": "A bag from a small roaster"
+            "makes": "A small bag, roasted over a lantern"
           },
           {
             "agent": "one-on-one-prep",
-            "makes": "Coffee for Monday’s one-to-ones"
+            "makes": "Coffee for whoever arrives on Monday"
           }
         ]
       },
       {
         "id": "barn",
-        "title": "An offer on the barn",
+        "title": "The plans for a theatre in the old barn",
         "kind": "sayso",
         "courier": "Hal",
         "boot": {
@@ -822,35 +822,35 @@
         "stops": [
           {
             "agent": "listing-scout",
-            "makes": "The barn at Lower Farm, found before it was listed"
+            "makes": "Found the old barn at Lower Farm, empty, and left it a present"
           },
           {
             "agent": "project-manager",
-            "makes": "What the conversion would really cost, and how long it would take"
+            "makes": "Plans the conversion with no deadline at all"
           },
           {
             "agent": "deal-underwriter",
-            "makes": "An offer, with the walk-away price written in"
+            "makes": "Seats for agents not yet made, and a door the owls can use"
           },
           {
             "study": true
           },
           {
             "agent": "portfolio-watcher",
-            "makes": "Files it alongside everything else we own"
+            "makes": "Hangs the first lantern, and lets the bees keep the loft"
           }
         ]
       },
       {
         "id": "board-deck",
-        "title": "The quarterly board deck",
+        "title": "The script for the winter shadow play",
         "kind": "sayso",
         "courier": "Kit",
         "hours": [
           8,
           18
         ],
-        "when": "in working hours",
+        "when": "by daylight",
         "boot": {
           "leg": 2,
           "at": 0.1
@@ -858,35 +858,35 @@
         "stops": [
           {
             "agent": "partner-pulse",
-            "makes": "What the partners are saying, in their own words"
+            "makes": "What the gulls want in it, in their own words"
           },
           {
             "agent": "deck-architect",
-            "makes": "The story in twelve slides, built around one decision"
+            "makes": "The story in twelve shadows, built around one choice"
           },
           {
             "agent": "roadmap-red-teamer",
-            "makes": "The three questions the board will ask, answered"
+            "makes": "The three things the audience will shout, answered fondly"
           },
           {
             "study": true
           },
           {
             "agent": "qa-sparring-partner",
-            "makes": "A rehearsal, with the hardest questions first"
+            "makes": "A rehearsal, with the easy questions first"
           }
         ]
       },
       {
         "id": "half-term",
-        "title": "Half term in the Lakes",
+        "title": "A walking holiday on the fells",
         "kind": "sayso",
         "courier": "Bea",
         "hours": [
           15,
           22
         ],
-        "when": "after school",
+        "when": "of an afternoon",
         "boot": {
           "leg": 1,
           "at": 0.4
@@ -894,28 +894,28 @@
         "stops": [
           {
             "agent": "trip-planner",
-            "makes": "Four days in the Lakes, with a plan for the wet ones"
+            "makes": "Four days on the fells, with no plan for the wet ones"
           },
           {
             "agent": "shot-planner",
-            "makes": "Where the light will be good, and when"
+            "makes": "Where the light might be good, if anyone remembers to look"
           },
           {
             "agent": "schedule-juggler",
-            "makes": "Fitted round two school calendars and a board meeting"
+            "makes": "Fitted round three naps a day"
           },
           {
             "study": true
           },
           {
             "agent": "project-manager",
-            "makes": "Books it, and puts the deposits in the diary"
+            "makes": "Packs the picnic, and leaves the bothy keys in a lantern"
           }
         ]
       },
       {
         "id": "night-shift",
-        "title": "The overnight frontier digest",
+        "title": "The night’s almanac",
         "kind": "sayso",
         "courier": "Nell",
         "hours": [
@@ -930,28 +930,28 @@
         "stops": [
           {
             "agent": "model-release-tracker",
-            "makes": "Everything released since this morning, with the changelogs read"
+            "makes": "Every new agent that came in on the tide tonight, with a wave for each"
           },
           {
             "agent": "roadmap-red-teamer",
-            "makes": "Which of it changes our roadmap, argued both ways"
+            "makes": "Whether tomorrow will be clear, argued both ways"
           },
           {
             "agent": "paper-digester",
-            "makes": "The two papers worth reading, in a paragraph each"
+            "makes": "The two stories the seals liked best, a paragraph each"
           },
           {
             "study": true
           },
           {
             "agent": "topic-scout",
-            "makes": "Keeps the best of it for a future memo"
+            "makes": "Keeps the best of it in the notebook of clouds"
           }
         ]
       },
       {
         "id": "ride-film",
-        "title": "Sunday’s ride, cut to a minute",
+        "title": "Sunday’s ride, on film",
         "kind": "routine",
         "courier": "Ted",
         "boot": {
@@ -961,11 +961,11 @@
         "stops": [
           {
             "agent": "ride-logger",
-            "makes": "Sunday’s ride, logged, with the climbs marked"
+            "makes": "Sunday’s ride to the edge of the map, which keeps moving"
           },
           {
             "agent": "video-producer",
-            "makes": "Cut to a minute, keeping the good light"
+            "makes": "Cut to a minute, then slowed back down to an hour"
           }
         ]
       },
@@ -1116,7 +1116,7 @@
         15
       ],
       "credits": [],
-      "by": "The agents here plan shots and cut film all day, but no agent touched these. They’re the one thing in the glen made without one.",
+      "by": "The agents here once planned shots and cut film all day; now they paint whatever the light does. No agent touched these. They’re the one thing in the glen made without one.",
       "link": {
         "href": "/lightworks/",
         "label": "See all the photographs"

@@ -1,6 +1,7 @@
-// Errands: the work in the glen on its way between the houses, by bicycle. Each piece is a parcel in brown paper that
-// picks up a band in each house's colour as it goes. The ones that matter stop at Suff's study and wait in the tray
-// for his say-so (the visitor's, here) before they go on; routine errands, like Monday's coffee, never come there.
+// Errands: what the agents make for one another, on its way between the houses by bicycle. Each piece goes wrapped in
+// a furoshiki that picks up a cord in each house's colour as it goes. The ones they're proudest of stop at Suff's study
+// and wait in the tray for his say-so (the visitor's, here) before they go on; small favours, like Monday's coffee,
+// never come there.
 // Every courier runs a little script, written as a generator that advances one frame at a time.
 import { MESH, MAT } from "./render.js";
 import { STUDY, STATIONS, stationById, crossing, vCentre, hCentre, LANE, LANE_HALF, laneDist, toLocal, outlineDist, rng } from "./land.js";
@@ -221,7 +222,7 @@ export class Errands {
       does: kind === "round" ? (letters ? "letters" : "lamps") : null, hours: d.hours ?? null, shows: d.shows ?? d.hours ?? null, when: d.when ?? "", done: d.done ?? "",
       boot: d.boot ?? { leg: 1, at: 0 }, courier: null,
       bands: [], revised: 0, verdict: null, state: "road", status: "", at: 0, passed: 0, work: null, R: rng(9100 + k * 31),
-      parcel: { at: "gone", x: 0, y: 0, z: 0, yaw: 0, from: null, to: null, k: 0, arc: 0, look: { bands: null, signed: false, sack: kind === "routine" } },
+      parcel: { at: "gone", x: 0, y: 0, z: 0, yaw: 0, from: null, to: null, k: 0, arc: 0, look: { bands: null, signed: false, sack: kind === "routine", cloth: k } },
     };
     ch.parcel.look.bands = ch.bands;
     // The morning post is a bundle of letters in cream paper rather than a parcel.
@@ -230,7 +231,7 @@ export class Errands {
     if (kind === "sayso" && (study < 0 || this.signed[ch.id] === this.today)) {
       ch.state = "done"; ch.parcel.look.signed = true; ch.passed = stops.length;
       for (const s of stops) if (!s.study) ch.bands.push(s.col);
-      ch.status = study < 0 ? "" : `Signed today and delivered to ${stops[stops.length - 1].name}`;
+      ch.status = study < 0 ? "" : `Signed today and given to ${stops[stops.length - 1].name}`;
       return;
     }
     const h = this.hourNow;
@@ -425,7 +426,7 @@ export class Errands {
     const y = w.under(S.post[0], S.post[1]) + 1.0, spot = [S.spot[0], y, S.spot[1], S.post[2]];
     if (how === "collect") this.set(ch, "working", `Collecting ${stop.makes ? lower(stop.makes) : "it"} from ${stop.name}`);
     else if (how === "leave") this.set(ch, "working", `Leaving it with ${stop.name}`);
-    else this.set(ch, "working", `Waiting at ${lower(stop.place)} while ${stop.name} works on it`);
+    else this.set(ch, "working", `Waiting at ${lower(stop.place)} while ${stop.name} adds to it`);
     yield* this.dismount(c);
     yield* this.walk(c, S.stand, S.stand[2]);
     if (how === "collect") {
@@ -445,7 +446,7 @@ export class Errands {
     if (how === "leave" || how === "final") {
       pc.at = "gone";
       if (how === "final") {
-        this.set(ch, "done", `Delivered to ${stop.name}`);
+        this.set(ch, "done", `Given to ${stop.name}`);
         this.emit(ch, "delivered");
       }
       yield* this.wait(c, 0.6);

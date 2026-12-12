@@ -369,7 +369,7 @@ export class GlenMap {
     const here = w.hereId?.(), part = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
     if (id === "study") {
       const n = w.errands?.waiting().length ?? 0;
-      c.replaceChildren(part("b", "Your study"), dusk ? " · one person, the say-so for all of them " : " · where work waits for your say-so ", part("i", n ? `${n} waiting` : "Nothing waiting"));
+      c.replaceChildren(part("b", "Your study"), dusk ? " · one person, the say-so for all of them " : " · where their best things wait for your say-so ", part("i", n ? `${n} waiting` : "Nothing waiting"));
     } else if (h) {
       const state = id === here ? "You're here" : w.trail.found.has(id) ? "Visited" : "Not visited yet";
       c.replaceChildren(part("b", h.place), dusk ? ` · ${plural(h.count | 0, "agent")} ` : ` · ${h.name} `, part("i", state));
