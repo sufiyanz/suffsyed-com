@@ -464,6 +464,36 @@ environment, so it never weighs on the home page or the reader.
   - While a piece's card is open the camera leans in (`leanK`): the zoom grows
     by up to 85% and the view slides three quarters of the way to the piece,
     easing back when the card closes (at once under reduced motion).
+- **The fleet at dusk** (`lanterns()`, `nightfall()` in `map.js`) is the map
+  pulled all the way back: 1 person, 1,000 agents, 10 houses.
+  - How it opens:
+    - "The fleet at dusk" toggle in the map's head (`aria-pressed`).
+    - Zooming out once more at the glen's widest. The first time the zoom hits
+      its end, a slip over the zoom buttons says "Once more for the whole fleet
+      at dusk", and the zoom-out button swaps to a lantern. The button, the "-"
+      key (not a held repeat) and a pinch past the end (ctrl+wheel) all count.
+    - Opening the map in the visitor's evening (18:00 to 06:00), unless they
+      have chosen day or dusk with the toggle since.
+  - Night comes down in 0.9 s: a blue multiply over the chart.
+  - Every house gets one lantern per agent, from the house's `count`, so the
+    numbers are the sum, not typed. The lanterns sit in a sunflower cluster
+    whose radius grows with the square root of the count, kept off the water,
+    and the house sits in a pool of light as big as its cluster.
+  - 5% of each house's lanterns hang along its lane to the study
+    (`wayToStudy` in `errands.js`), which draws in gold.
+  - Houses light nearest the study first, so the glow spreads out from the
+    say-so. Lanterns flicker; sparks run the lanes, warm going to the study and
+    cool coming home with an answer.
+  - Under the map, the caption becomes the tally once most of it is lit, and a
+    house reads "N agents" on hover. Pins step back to rings, and the legend
+    swaps to an agent, the way to your say-so, and a courier.
+  - A status region announces the toggle. The map draws on its own frame loop
+    while open, because the glen holds still.
+  - Reduced motion: it is simply dusk, all lit, with no flicker, no sparks and
+    no loop.
+  - Closing the map always brings focus back into the glen. Safari doesn't
+    focus clicked buttons, so the dialog would otherwise hand focus to the page
+    and M and F would stop working.
 - **Clouds** belong to the glen, not the window (`cloudAt`, `drawClouds` in
   `render.js`). The sky is a loose grid of 30-unit cells carried downwind, its
   course veering a little over the minutes; walking under them is real parallax,

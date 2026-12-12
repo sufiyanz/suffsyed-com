@@ -196,6 +196,17 @@ class JournalTests(unittest.TestCase):
         # Every house to go to, in order, and then the study, where the work that needs Suff's say-so waits.
         self.assertEqual([b["data-fleet-go"] for b in glen.select("[data-fleet-go]")], ids + ["study"])
         self.assertTrue(glen.select_one('[data-fleet-go="study"]').find_parent("li"))
+        # The fleet at dusk: a toggle in the map's head, a legend for night, and a status line for screen readers. Zooming out
+        # past the glen's widest is the other way in, so the zoom group carries the cue that says so.
+        dusk = glen.select_one("button[data-fleet-map-dusk]")
+        self.assertEqual(dusk["aria-pressed"], "false")
+        self.assertIn("at dusk", dusk.get_text())
+        self.assertIsNotNone(glen.select_one(".fleet-map__legend--dusk"))
+        self.assertEqual(glen.select_one("[data-fleet-map-status]")["role"], "status")
+        self.assertIsNotNone(stage.select_one("[data-fleet-zoom-group] .fleet-zoom__cue"))
+        counts = [h.get("count") for h in houses]
+        self.assertTrue(all(isinstance(n, int) and n > 0 for n in counts))
+        self.assertEqual(sum(counts), 1000)
         for house in houses:
             self.assertEqual(len(house["agents"]), 3)
             for agent in house["agents"]:

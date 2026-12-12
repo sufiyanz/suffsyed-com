@@ -155,7 +155,7 @@ export class World {
     this.el = {
       stage: $("[data-fleet-stage]") ?? root, canvas: $("[data-fleet-canvas]"), window: $("[data-fleet-window]"), region: $("[data-fleet-region]"),
       time: $("[data-fleet-time]"), hint: $("[data-fleet-hint]"), tags: $("[data-fleet-tags]"), card: $("[data-fleet-card]"), status: $("[data-fleet-status]"),
-      full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"), tools: $("[data-fleet-tools]"),
+      full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"), tools: $("[data-fleet-tools]"), zoom: $("[data-fleet-zoom-group]"),
     };
     this.zooms = [...root.querySelectorAll("[data-fleet-zoom]")];
     // Every house's agents in one list, each knowing their house and their slot in its yard.
@@ -716,18 +716,42 @@ export class World {
     this.zoomRange = block ? [0.6, 1.4] : ZOOM;
     this.zoomTo = block ? 0.7 : 1;
   }
-  zoomBy(dir) {
+  // Zoomed all the way out, one step further pulls right back off the glen to the whole fleet at dusk (map.js). A key
+  // held down stops at the end rather than running on into it (held).
+  zoomBy(dir, held = false) {
+    const lo = this.zoomRange[0], end = () => this.zoomTo <= lo * 1.001;
+    if (dir < 0 && end()) { if (!held) this.pullBack(); return; }
     this.zoomTo = clamp(this.zoomTo * 1.12 ** dir, ...this.zoomRange);
     this.syncZoom();
+    if (dir < 0 && end()) this.pullHint();
   }
-  // At either end of the zoom its button stays focusable but says it can go no further.
+  pullBack() {
+    this.pull = 0;
+    if (this.map.ok && this.ready && !this.frozen && !this.map.isOpen) this.map.open({ dusk: true });
+  }
+  // Reaching the end says what one more step will do: a slip over the zoom for a moment, and once in a while, aloud.
+  pullHint() {
+    const z = this.el.zoom, now = performance.now();
+    if (!this.map.ok) return;
+    if (z) {
+      z.classList.remove("is-pulling"); void z.offsetWidth; z.classList.add("is-pulling");
+      clearTimeout(this.pullCue);
+      this.pullCue = setTimeout(() => z.classList.remove("is-pulling"), 3600);
+    }
+    if (now - (this.pullSaid ?? -1e9) > 20000) { this.pullSaid = now; this.say("Zoom out once more to see the whole fleet at dusk."); }
+  }
+  // At either end of the zoom its button stays focusable but says it can go no further; zoom out, at its end, offers
+  // the fleet at dusk instead.
   syncZoom() {
     const [lo, hi] = this.zoomRange;
     for (const b of this.zooms) {
-      const end = +b.dataset.fleetZoom < 0 ? this.zoomTo <= lo * 1.001 : this.zoomTo >= hi * 0.999;
-      if (end) b.setAttribute("aria-disabled", "true");
+      const out = +b.dataset.fleetZoom < 0, end = out ? this.zoomTo <= lo * 1.001 : this.zoomTo >= hi * 0.999, pull = out && end && this.map.ok;
+      b.toggleAttribute("data-pull", pull);
+      if (out) { const label = pull ? "See the whole fleet at dusk" : "Zoom out"; b.setAttribute("aria-label", label); b.title = label; }
+      if (end && !pull) b.setAttribute("aria-disabled", "true");
       else b.removeAttribute("aria-disabled");
     }
+    if (!this.zooms.some(b => b.hasAttribute("data-pull"))) { clearTimeout(this.pullCue); this.el.zoom?.classList.remove("is-pulling"); }
   }
   fullElement() { return document.fullscreenElement ?? document.webkitFullscreenElement ?? null; }
   // The whole screen if the browser will give it, otherwise the stage laid over the page (an iPhone has no element full screen).
@@ -1325,7 +1349,7 @@ export class World {
       if (KEYS[e.code]) { this.held.add(e.code); this.started = true; e.preventDefault(); }
       else if (e.code === "KeyE" || e.code === "Enter" || e.code === "Space") { if (!e.repeat) this.act(); e.preventDefault(); }
       else if (e.key === "+" || e.key === "=") this.zoomBy(1);
-      else if (e.key === "-" || e.key === "_") this.zoomBy(-1);
+      else if (e.key === "-" || e.key === "_") this.zoomBy(-1, e.repeat);
     });
     on(c, "keyup", e => { this.shift = e.shiftKey; this.held.delete(e.code); });
     on(c, "blur", () => { this.held.clear(); this.shift = false; });
@@ -1365,13 +1389,28 @@ export class World {
     });
     on(c, "pointercancel", () => { this.pointer = null; });
     // A pinch on a trackpad arrives as a wheel with ctrl held; an ordinary wheel scrolls the page.
-    on(c, "wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); this.zoomTo = clamp(this.zoomTo * Math.exp(-e.deltaY * 0.01), ...this.zoomRange); this.syncZoom(); }, { passive: false });
+    // Pinching out past the furthest zoom gathers into a pull; pull far enough and the glen gives way to the whole fleet.
+    on(c, "wheel", e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const lo = this.zoomRange[0], was = this.zoomTo, now = performance.now();
+      if (e.deltaY > 0 && was <= lo * 1.001 && this.map.ok) {
+        if (now - (this.pullAt ?? -1e9) > 400) this.pull = 0;
+        this.pullAt = now; this.pull = (this.pull ?? 0) + e.deltaY;
+        if (this.pull > 120) this.pullBack();
+        return;
+      }
+      this.pull = 0;
+      this.zoomTo = clamp(was * Math.exp(-e.deltaY * 0.01), ...this.zoomRange);
+      this.syncZoom();
+      if (e.deltaY > 0 && was > lo * 1.001 && this.zoomTo <= lo * 1.001) this.pullHint();
+    }, { passive: false });
     if (this.el.hint) on(this.el.hint, "click", () => { this.act(); c.focus({ preventScroll: true }); });
     // The window's own controls. After a click, the keys go back to walking; from the keyboard, focus stays put.
     const back = e => { if (e.detail) c.focus({ preventScroll: true }); };
     if (this.el.full) on(this.el.full, "click", e => { this.toggleFull(); back(e); });
     this.map.listen();
-    for (const b of this.zooms) on(b, "click", e => { this.zoomBy(Math.sign(+b.dataset.fleetZoom)); back(e); });
+    for (const b of this.zooms) on(b, "click", e => { this.zoomBy(Math.sign(+b.dataset.fleetZoom)); if (!this.map.isOpen) back(e); });
     // Asking for less motion part-way through settles an open session where it stands.
     on(this.reduced, "change", () => { const a = this.card && this.agent(this.card); if (a) this.drawSession(a.data); });
     // Coming back to the tab, measure again: the window may have changed size while nothing was drawn.
@@ -1908,7 +1947,8 @@ if (root) {
       full: mode => { w.setFull(mode ?? null); return w.state(); }, zoom: dir => { w.zoomBy(dir); return w.state(); },
       look: name => { w.useLook(name); w.syncZoom(); w.wake(); return w.r.lookName; },
       pause: (on = true) => { w.paused = on; w.wake(); },
-      map: (open = true) => { if (open) w.map.open(); else w.map.close(); return w.map.isOpen; },
+      map: (open = true, dusk) => { if (open) w.map.open(dusk == null ? {} : { dusk }); else w.map.close(); return w.map.isOpen; },
+      dusk: (on = true) => { w.map.dusk(on); return { on: w.map.night.on, lanterns: w.map.fleet?.lights.length ?? 0, threads: w.map.fleet?.threads.length ?? 0 }; },
       mapReady: () => w.map.ready,
       trail: () => ({ found: [...w.trail.found], steps: w.trail.steps.length / 2, progress: w.trail.progress }),
       forget: () => { w.trail.forget(); w.r.setFound(w.trail.found); w.explore(); w.wake(); return w.trail.found.size; },

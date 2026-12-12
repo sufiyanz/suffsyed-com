@@ -1,5 +1,6 @@
 // The glen's map, and the record of where the visitor has been that the storybook paints in from.
-import { sample, field, STATIONS, PALETTE, LANE_HALF, STUDY } from "./land.js";
+import { sample, field, STATIONS, PALETTE, LANE_HALF, STUDY, rng } from "./land.js";
+import { wayToStudy } from "./errands.js";
 
 // The stretch of land the trail and the map cover: all ten houses and the country between them, two units a cell.
 // Beyond it the glen runs on, unmapped.
@@ -96,6 +97,45 @@ const UP = 2, MW = BOX.w * UP, MH = BOX.h * UP, MCELL = BOX.cell / UP, SPAN_X = 
 // The trail's soft edge as the wash's alpha, worked out once for every shade the trail can hold.
 const ALPHA = Uint8ClampedArray.from({ length: 256 }, (_, v) => (v ? ss(0.5, 0.85, v / 255) * 255 : 0));
 const INK = "40, 36, 44";
+
+// ---- the fleet at dusk ------------------------------------------------------------
+// Pulled right back at nightfall, the glen is its agents: a lantern for each of the thousand, gathered about its house
+// as thickly as the house keeps them, and the lanes from every house threaded in gold to the one study where the say-so
+// is given. Evening blue is laid over the paper by multiplying, so the land still shows through it.
+const DUSK = [58, 70, 112], TAU = Math.PI * 2, GOLDEN = Math.PI * (3 - Math.sqrt(5));
+const clamp01 = x => Math.min(Math.max(x, 0), 1), ease = x => x * x * (3 - 2 * x);
+// Seconds: the blue coming down, and when the houses start to light (nearest the study first) and how far apart.
+const FALL = 0.9, LIFT = 0.35, FIRST = 0.45, APART = 0.17, ROAD = 0.05;
+const plural = (n, one) => `${n.toLocaleString("en-GB")} ${one}${n === 1 ? "" : "s"}`;
+// A lantern seen from above: a hot core in a warm halo, drawn once and stamped a thousand times, added together. The
+// cool one is the say-so on its way back.
+function lanternSprite(size, cool = false) {
+  const c = document.createElement("canvas"), g = c.getContext("2d"), r = size / 2;
+  c.width = c.height = size;
+  if (!g) return c;
+  const halo = g.createRadialGradient(r, r, 0, r, r, r);
+  const stops = cool
+    ? [[0, "255, 253, 246, 1"], [0.14, "246, 240, 222, .9"], [0.3, "220, 224, 230, .32"], [0.62, "200, 210, 230, .07"], [1, "200, 210, 230, 0"]]
+    : [[0, "255, 249, 228, 1"], [0.14, "255, 228, 160, .95"], [0.3, "255, 186, 96, .42"], [0.62, "255, 150, 60, .1"], [1, "255, 140, 50, 0"]];
+  for (const [at, rgba] of stops) halo.addColorStop(at, `rgba(${rgba})`);
+  g.fillStyle = halo; g.fillRect(0, 0, size, size);
+  return c;
+}
+// A thread as a measured polyline, to find points along it.
+function thread(pts) {
+  const S = [0];
+  for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, S, len: S[S.length - 1] };
+}
+function along(T, s) {
+  const { pts, S } = T;
+  s = Math.min(Math.max(s, 0), T.len);
+  let i = 0;
+  while (i < S.length - 2 && S[i + 1] < s) i++;
+  const d = S[i + 1] - S[i], k = d > 1e-6 ? (s - S[i]) / d : 0;
+  return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k];
+}
+const dry = (x, z) => { const s = sample(x, z); return Math.min(s.W, s.sea) > 0.5; };
 export class GlenMap {
   constructor(world, root) {
     const $ = s => root.querySelector(s);
@@ -103,13 +143,16 @@ export class GlenMap {
     this.el = {
       dialog: $("[data-fleet-map]"), canvas: $("[data-fleet-map-canvas]"), count: $("[data-fleet-map-count]"),
       close: $("[data-fleet-map-close]"), open: $("[data-fleet-map-open]"), caption: $("[data-fleet-map-caption]"),
-      you: $("[data-fleet-map-you]"),
+      you: $("[data-fleet-map-you]"), dusk: $("[data-fleet-map-dusk]"), status: $("[data-fleet-map-status]"),
     };
     // The small map: its canvas, its size in css px (kept by the resize observer), and what it last drew.
     this.small = { canvas: $("[data-fleet-mini]"), count: $("[data-fleet-mini-count]"), found: $("[data-fleet-mini-found]"), w: 0, h: 0, key: "", shown: -1, at: 0 };
     this.places = [...root.querySelectorAll("[data-fleet-go]")];
     this.ok = !!(this.el.dialog && this.el.canvas && typeof this.el.dialog.showModal === "function");
     this.row = 0; this.building = 0; this.offs = []; this.fresh = false; this.washRev = -1; this.flash = 0;
+    // The fleet at dusk: whether it's showing and since when (night), the lanterns once laid out (fleet), the frame
+    // that keeps them flickering (raf), and the visitor's own choice this visit, if they've made one (choice).
+    this.night = { on: false, at: -1e9, from: 0 }; this.fleet = null; this.raf = 0; this.choice = null; this.last = 0;
     if (!this.ok) { this.el.open?.setAttribute("hidden", ""); return; }
     const sheet = (w = MW, h = MH) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
     this.colour = sheet(); this.pencil = sheet(); this.wash = sheet(); this.mask = sheet(BOX.w, BOX.h);
@@ -131,6 +174,7 @@ export class GlenMap {
     const d = this.el.dialog, on = (t, ev, f) => { t.addEventListener(ev, f); this.offs.push(() => t.removeEventListener(ev, f)); };
     on(this.el.open, "click", () => this.open());
     on(this.el.close, "click", () => d.close());
+    if (this.el.dusk) on(this.el.dusk, "click", () => { this.choice = !this.night.on; this.dusk(this.choice); });
     on(d, "close", () => this.closed());
     // A click on the backdrop, outside the sheet, puts the map away.
     on(d, "click", e => { if (e.target === d) d.close(); });
@@ -199,26 +243,76 @@ export class GlenMap {
       P.set([p[0], p[1], p[2], 255], k * 4);
     }
   }
-  // The glen holds still while the map is out (World.wake heeds it).
-  open() {
+  // The glen holds still while the map is out (World.wake heeds it). It opens on the fleet at dusk when asked to (the
+  // pull-back), when the visitor last chose it, or else when it's evening where they are.
+  open({ dusk } = {}) {
     const w = this.world;
     if (!this.ok || this.isOpen || w.frozen || !w.ready) return;
     this.build();
     this.sync();
-    this.caption(null);
+    const h = w.hourNow ?? 12;
+    this.dusk(dusk ?? this.choice ?? (h >= 18 || h < 6), { quiet: true, delay: 0.25 });
     this.el.dialog.showModal();
-    // Start from where the visitor stands, when they stand somewhere named.
-    this.places.find(b => b.hasAttribute("aria-current"))?.focus({ preventScroll: true });
+    // Start from where the visitor stands, when they stand somewhere named; at dusk, from the fleet's own toggle, so the
+    // line under the map is the count of it.
+    (this.night.on ? this.el.dusk : this.places.find(b => b.hasAttribute("aria-current")))?.focus({ preventScroll: true });
     w.held.clear(); w.target = null; w.wake();
     this.el.open?.setAttribute("aria-expanded", "true");
     this.draw();
+    this.spin();
   }
   close() { if (this.isOpen) this.el.dialog.close(); }
   toggle() { if (this.isOpen) this.close(); else this.open(); }
   closed() {
+    cancelAnimationFrame(this.raf); this.raf = 0;
     this.el.open?.setAttribute("aria-expanded", "false");
+    // Safari doesn't focus a clicked button, so a map opened from one gives focus back to the page and the glen's
+    // keys go deaf; bring it home.
+    const { stage, canvas } = this.world.el, a = document.activeElement;
+    if (stage && !stage.contains(a)) canvas?.focus({ preventScroll: true });
     this.world.wake();
     this.drawMini(true);
+  }
+  get still() { return !!this.world.reduced?.matches; }
+  // Nightfall over the map, or daylight back. The blue comes down and the houses light one by one, nearest the study
+  // first; with reduced motion it's simply so.
+  dusk(on, { quiet = false, delay = 0 } = {}) {
+    const N = this.night, now = performance.now(), c = this.el.caption;
+    if (on) this.lanterns();
+    if (on !== N.on || delay) { N.from = N.on === on ? 0 : this.fall(now); N.on = on; N.at = now + delay * 1000; }
+    this.el.dialog.classList.toggle("is-dusk", on);
+    this.el.dusk?.setAttribute("aria-pressed", String(on));
+    this.caption(null);
+    // The count comes up under the map once the houses are mostly lit, the once.
+    clearTimeout(this.lit);
+    c?.classList.toggle("is-lighting", on && !this.still);
+    if (on && !this.still) this.lit = setTimeout(() => c?.classList.remove("is-lighting"), 3400);
+    if (this.el.status) this.el.status.textContent = quiet ? "" : on ? `The fleet at dusk: ${this.tally().join(", ")}. A lantern for every agent, and the lanes from each house threaded to your study.` : "The map by day.";
+    if (this.isOpen) { this.draw(); this.spin(); }
+  }
+  // How far night has come down, 0 to 1.
+  fall(now) {
+    const N = this.night;
+    if (this.still) return N.on ? 1 : 0;
+    const t = (now - N.at) / 1000;
+    return N.on ? N.from + (1 - N.from) * ease(clamp01(t / FALL)) : N.from * (1 - ease(clamp01(t / LIFT)));
+  }
+  // One person, the agents, the houses: counted from the houses themselves.
+  tally() {
+    const hs = [...this.world.houses.values()], n = hs.reduce((a, h) => a + (h.count | 0), 0);
+    return ["1 person", plural(n, "agent"), plural(hs.length, "house")];
+  }
+  // Keep drawing while the lanterns flicker, the blue is coming or going, or the threads carry sparks.
+  spin() {
+    if (this.raf || !this.isOpen) return;
+    const run = now => {
+      this.raf = 0;
+      if (!this.isOpen) return;
+      this.draw(now);
+      const N = this.night, settling = N.on ? now < N.at + 1000 * (FALL + 0.2) : now < N.at + 1000 * (LIFT + 0.1);
+      if (!this.still && (settling || N.on)) this.raf = requestAnimationFrame(run);
+    };
+    this.raf = requestAnimationFrame(run);
   }
   // From the map straight to a house: put the map away and carry the visitor there, unless they're already by it.
   async go(id) {
@@ -268,21 +362,139 @@ export class GlenMap {
     S.shown = n;
   }
   // The line under the map: the place under the pointer and how it stands with the visitor, or else where they are.
+  // At dusk it's the count of the fleet instead, and a house says how many agents it keeps.
   caption(id) {
-    const c = this.el.caption, w = this.world, h = id && w.houses.get(id);
+    const c = this.el.caption, w = this.world, h = id && w.houses.get(id), dusk = this.night.on;
     if (!c) return;
-    const here = w.hereId?.(), part = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
+    const here = w.hereId?.(), part = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
     if (id === "study") {
       const n = w.errands?.waiting().length ?? 0;
-      c.replaceChildren(part("b", "Your study"), " · where work waits for your say-so ", part("i", n ? `${n} waiting` : "Nothing waiting"));
+      c.replaceChildren(part("b", "Your study"), dusk ? " · one person, the say-so for all of them " : " · where work waits for your say-so ", part("i", n ? `${n} waiting` : "Nothing waiting"));
     } else if (h) {
       const state = id === here ? "You're here" : w.trail.found.has(id) ? "Visited" : "Not visited yet";
-      c.replaceChildren(part("b", h.place), ` · ${h.name} `, part("i", state));
+      c.replaceChildren(part("b", h.place), dusk ? ` · ${plural(h.count | 0, "agent")} ` : ` · ${h.name} `, part("i", state));
+    } else if (dusk) {
+      const t = part("span", "", "fleet-map__tally");
+      this.tally().forEach((s, k) => {
+        const at = s.indexOf(" ");
+        if (k) t.append(part("span", "·", "fleet-map__dot"));
+        t.append(part("b", s.slice(0, at)), s.slice(at));
+      });
+      c.replaceChildren(t);
     } else {
       const study = Math.hypot(w.P.x - STUDY.x, w.P.z - STUDY.z) < 16, at = here && w.houses.get(here);
       const where = study ? "You’re by your study. " : at ? `You're by ${at.place}. ` : w.regionName ? `You're near ${w.regionName}. ` : "";
       c.replaceChildren(where, "Choose a place to go there.");
     }
+  }
+  // Where the thousand lanterns hang, worked out once. Each house keeps its agents' lanterns about it in a sunflower
+  // whose size goes with how many there are, kept off the water, with a few out along its thread to the study, on their
+  // way. The houses light in turn, nearest the study first, and each lantern a beat apart from its neighbours.
+  lanterns() {
+    if (this.fleet) return this.fleet;
+    const w = this.world, lights = [], threads = [], pools = [];
+    const sts = STATIONS.filter(st => (w.houses.get(st.id)?.count | 0) > 0)
+      .sort((a, b) => Math.hypot(a.x - STUDY.x, a.z - STUDY.z) - Math.hypot(b.x - STUDY.x, b.z - STUDY.z));
+    sts.forEach((st, k) => {
+      const n = w.houses.get(st.id).count | 0, R = rng(4200 + k * 97), T = thread(wayToStudy(st)), lit = FIRST + k * APART;
+      const road = T.len > 12 ? Math.round(n * ROAD) : 0, m = n - road, rad = 4 + 2.1 * Math.sqrt(n);
+      threads.push({ T, lit, R: rng(5100 + k * 61) });
+      pools.push({ x: st.x, z: st.z, r: rad * 1.7, lit });
+      for (let i = 0; i < n; i++) {
+        let x = st.x, z = st.z;
+        if (i < road) {
+          const [px, pz] = along(T, T.len * (0.12 + 0.76 * R())), a = R() * TAU, j = R() * 1.2;
+          x = px + Math.cos(a) * j; z = pz + Math.sin(a) * j;
+        } else {
+          const j = i - road;
+          for (let t = 0; t < 8; t++) {
+            const r = rad * Math.sqrt((j + 0.5) / m) * (0.8 + 0.4 * R()) + t * 0.8, a = j * GOLDEN + (R() - 0.5) * 0.4 + t * 0.7;
+            const cx = st.x + Math.cos(a) * r, cz = st.z + Math.sin(a) * r;
+            if (dry(cx, cz)) { x = cx; z = cz; break; }
+          }
+        }
+        lights.push({ x, z, on: lit + R() * 0.5 + (i < road ? 0.4 : 0), phase: R() * TAU, rate: 1.2 + R() * 2.4, size: 0.75 + R() * 0.5 });
+      }
+    });
+    // Along every thread, a few sparks: work going up to the study (amber) and the say-so coming back (cream).
+    const sparks = [];
+    threads.forEach((th, j) => {
+      if (th.T.len < 12) return;
+      for (let i = 0; i < 2; i++) sparks.push({ th, off: th.R(), v: 26 + th.R() * 14, home: i === 1 && j % 2 === 0 });
+    });
+    return (this.fleet = { lights, threads, sparks, pools, warm: null, cool: null, size: 0 });
+  }
+  // Nightfall laid over the day's map at k (0 to 1): the blue, then the threads, the sparks on them, the lanterns.
+  nightfall(g, W, H, dpr, k, now) {
+    const F = this.lanterns(), still = this.still, t = still ? 1e6 : (now - this.night.at) / 1000;
+    g.save();
+    // The evening blue, multiplied, so the pencil and the wash still read through it; darker at the edges.
+    g.globalCompositeOperation = "multiply";
+    g.fillStyle = `rgb(${DUSK.map(c => Math.round(255 - (255 - c) * k))})`;
+    g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = "source-over";
+    const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.56);
+    vg.addColorStop(0, "rgba(14, 18, 40, 0)"); vg.addColorStop(1, `rgba(14, 18, 40, ${0.5 * k})`);
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    // Each house's thread runs out to the study once the house is lit: a glow, and a fine gold line along it.
+    const sx = W / SPAN_X, sz = H / SPAN_Z, ppm = W / dpr / SPAN_X;
+    const trace = (T, upto) => {
+      const { pts, S } = T;
+      g.moveTo((pts[0][0] - BOX.x0) * sx, (pts[0][1] - BOX.z0) * sz);
+      for (let i = 1; i < pts.length; i++) {
+        if (S[i] > upto) { const [x, z] = along(T, upto); g.lineTo((x - BOX.x0) * sx, (z - BOX.z0) * sz); break; }
+        g.lineTo((pts[i][0] - BOX.x0) * sx, (pts[i][1] - BOX.z0) * sz);
+      }
+    };
+    g.lineCap = "round"; g.lineJoin = "round";
+    for (const [width, colour] of [[4.5, `rgba(255, 176, 90, ${0.12 * k})`], [1.1, `rgba(255, 214, 150, ${0.55 * k})`]]) {
+      g.lineWidth = width * dpr; g.strokeStyle = colour;
+      g.beginPath();
+      for (const th of F.threads) {
+        const e = ease(clamp01((t - th.lit - 0.25) / 1.1));
+        if (e > 0) trace(th.T, th.T.len * e);
+      }
+      g.stroke();
+    }
+    // Light adds up: lanterns and sparks are stamped on with "lighter", so thick clusters burn brighter.
+    const base = Math.min(Math.max(8 * ppm, 6), 12) * dpr, size = Math.ceil(base * 1.7);
+    if (F.size !== size) { F.size = size; F.warm = lanternSprite(size); F.cool = lanternSprite(size, true); }
+    g.globalCompositeOperation = "lighter";
+    // The study first: one warm light for the one person.
+    const [ux, uz] = this.at(STUDY.x, STUDY.z, W, H), us = ease(clamp01((t - 0.1) / 0.7)), ur = Math.max(26 * ppm, 16) * dpr;
+    if (us > 0) {
+      const sg = g.createRadialGradient(ux, uz, 0, ux, uz, ur);
+      sg.addColorStop(0, `rgba(255, 226, 160, ${0.75 * us * k})`); sg.addColorStop(0.35, `rgba(255, 170, 80, ${0.22 * us * k})`); sg.addColorStop(1, "rgba(255, 150, 60, 0)");
+      g.fillStyle = sg; g.fillRect(ux - ur, uz - ur, 2 * ur, 2 * ur);
+    }
+    // Each house's own pool of light, as big as its lanterns are many, coming up as they're lit.
+    for (const P of F.pools) {
+      const e = ease(clamp01((t - P.lit) / 1.2));
+      if (e <= 0) continue;
+      const [x, y] = this.at(P.x, P.z, W, H), r = P.r * sx, pg = g.createRadialGradient(x, y, 0, x, y, r);
+      pg.addColorStop(0, `rgba(255, 170, 80, ${0.26 * e * k})`); pg.addColorStop(0.5, `rgba(255, 140, 60, ${0.1 * e * k})`); pg.addColorStop(1, "rgba(255, 130, 50, 0)");
+      g.fillStyle = pg; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    const secs = now / 1000;
+    for (const L of F.lights) {
+      const e = (t - L.on) / 0.35;
+      if (e <= 0) continue;
+      const fl = still ? 1 : 0.8 + 0.2 * Math.sin(secs * L.rate + L.phase), pop = 1 + 0.6 * (1 - ease(clamp01((t - L.on) / 0.9)));
+      const s = base * L.size * pop, [x, y] = this.at(L.x, L.z, W, H);
+      g.globalAlpha = ease(clamp01(e)) * fl * k * 0.85;
+      g.drawImage(F.warm, x - s / 2, y - s / 2, s, s);
+    }
+    if (!still) {
+      for (const sp of F.sparks) {
+        const e = clamp01((t - sp.th.lit - 1.5) / 0.6);
+        if (e <= 0) continue;
+        const T = sp.th.T, run = (sp.off * T.len + sp.v * t) % T.len, [x, z] = along(T, sp.home ? T.len - run : run);
+        const [px, py] = this.at(x, z, W, H), s = base * 1.25, edge = Math.min(run, T.len - run);
+        g.globalAlpha = e * k * Math.min(edge / 6, 1);
+        g.drawImage(sp.home ? F.cool : F.warm, px - s / 2, py - s / 2, s, s);
+      }
+    }
+    g.restore();
   }
   // Bring the pencil and colour sheets and the wash up to date: the sheets as they're laid, the wash as the trail grows.
   washed() {
@@ -356,7 +568,7 @@ export class GlenMap {
       g.strokeStyle = "rgba(255, 252, 244, .95)"; g.lineWidth = dpr; g.stroke();
     }
   }
-  draw() {
+  draw(now = performance.now()) {
     const cv = this.el.canvas, bw = cv.clientWidth, bh = cv.clientHeight;
     clearTimeout(this.redraw);
     if (bw < 2) return;
@@ -380,6 +592,8 @@ export class GlenMap {
     }
     g.stroke();
     g.setLineDash([]);
+    const k = this.fall(now);
+    if (k > 0.002) this.nightfall(g, W, H, dpr, k, now);
     this.errands(g, W, H, dpr, 1.4);
     const v = this.visitor(g, W, H, dpr, 7);
     g.restore();
@@ -441,7 +655,8 @@ export class GlenMap {
     g.restore();
   }
   dispose() {
-    clearTimeout(this.building); clearTimeout(this.flash); clearTimeout(this.redraw);
+    cancelAnimationFrame(this.raf);
+    clearTimeout(this.building); clearTimeout(this.flash); clearTimeout(this.redraw); clearTimeout(this.lit);
     for (const off of this.offs) off();
     this.ro?.disconnect();
   }

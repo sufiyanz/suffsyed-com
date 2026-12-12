@@ -163,6 +163,15 @@ const near = (pts, [x, z]) => {
   pts.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < best) { best = d; at = i; } });
   return [at, best];
 };
+// The way from a house's gate to the study's door by the lanes, smoothed: the thread the map draws at dusk.
+export function wayToStudy(st) {
+  const L = studyLayout(STUDY);
+  let mid = lanes(lanesOf(st), lanesOf(STUDY));
+  // As a courier's leg does: leave the lane where the study's path meets it, short of the crossroads.
+  const [m, d] = near(mid, L.gate);
+  if (m >= 0 && m < mid.length - 1 && d < 3) mid = mid.slice(0, m + 1);
+  return chaikin(chaikin([[st.x, st.z], shelfOf(st).park.slice(0, 2), st.junction, ...mid.slice(1), L.gate, ...[...L.path].reverse(), [STUDY.x, STUDY.z]]));
+}
 
 export class Errands {
   constructor(world, data = {}, { fresh = false } = {}) {

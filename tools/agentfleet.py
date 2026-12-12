@@ -36,6 +36,7 @@ ZOOM_OUT_ICON = ICON.format('<path d="M3 8h10"/>')
 ZOOM_IN_ICON = ICON.format('<path d="M3 8h10M8 3v10"/>')
 MAP_ICON = ICON.format('<path d="M1.5 3.5 5.5 1.5l5 2 4-2v11l-4 2-5-2-4 2z"/><path d="M5.5 1.5v11M10.5 3.5v11"/>')
 CLOSE_ICON = ICON.format('<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>')
+LANTERN_ICON = ICON.format('<path d="M8 1v1.5M5.5 3.5h5M6 3.5 5 5.5v6l1 2h4l1-2v-6l-1-2"/><path d="M8 7.2c.9.9 1 1.9.4 2.6-.5.5-1.3.4-1.6-.2-.3-.7.3-1.5 1.2-2.4z"/>')
 
 
 def load_fleet(root):
@@ -255,12 +256,15 @@ def glen_map(data):
                    '<span class="sr-only">, where work waits for your say-so<span data-fleet-go-state></span></span></button></li>')
     return f'''<dialog class="fleet-map" id="fleet-map" data-fleet-map aria-labelledby="fleet-map-title" aria-describedby="fleet-map-count">
 <div class="fleet-map__head"><h2 class="fleet-map__title" id="fleet-map-title">Map of the glen</h2><p class="fleet-map__count" id="fleet-map-count" data-fleet-map-count></p>
+<button class="fleet-map__dusk" type="button" data-fleet-map-dusk aria-pressed="false">{LANTERN_ICON}<span>The fleet at dusk</span></button>
 <button class="fleet-tool fleet-map__close" type="button" data-fleet-map-close aria-label="Close the map">{CLOSE_ICON}</button></div>
 <div class="fleet-map__chart"><canvas class="fleet-map__canvas" data-fleet-map-canvas aria-hidden="true"></canvas>
 <ul class="fleet-map__places" aria-label="Places to go">{places}</ul>
 <span class="fleet-map__you" data-fleet-map-you aria-hidden="true" hidden>You</span></div>
 <div class="fleet-map__foot"><p class="fleet-map__caption" data-fleet-map-caption aria-hidden="true">Choose a place to go there.</p>
-<p class="fleet-map__legend" aria-hidden="true"><span class="fleet-map__key is-found">Found</span><span class="fleet-map__key">Not yet visited</span><span class="fleet-map__key is-way">Your way</span></p></div>
+<p class="fleet-map__legend fleet-map__legend--day" aria-hidden="true"><span class="fleet-map__key is-found">Found</span><span class="fleet-map__key">Not yet visited</span><span class="fleet-map__key is-way">Your way</span></p>
+<p class="fleet-map__legend fleet-map__legend--dusk" aria-hidden="true"><span class="fleet-map__key is-agent">An agent</span><span class="fleet-map__key is-thread">The way to your say-so</span><span class="fleet-map__key is-post">A courier</span></p></div>
+<p class="sr-only" data-fleet-map-status role="status"></p>
 </dialog>'''
 
 
@@ -313,8 +317,9 @@ def render_agentfleet(data, size, house_size, out):
 <div class="fleet-tags" data-fleet-tags></div>
 <div class="fleet-tools" data-fleet-tools>
 <button class="fleet-tool fleet-tool--full" type="button" data-fleet-full aria-keyshortcuts="F" title="Full screen">{FULL_ICON}<span class="sr-only" data-fleet-full-label>Full screen</span><kbd aria-hidden="true">F</kbd></button>
-<div class="fleet-zoom" role="group" aria-label="Zoom">
-<button class="fleet-tool" type="button" data-fleet-zoom="-1" aria-label="Zoom out" aria-keyshortcuts="-">{ZOOM_OUT_ICON}</button>
+<div class="fleet-zoom" role="group" aria-label="Zoom" data-fleet-zoom-group>
+<span class="fleet-zoom__cue" aria-hidden="true">Once more for the whole fleet at dusk</span>
+<button class="fleet-tool" type="button" data-fleet-zoom="-1" aria-label="Zoom out" aria-keyshortcuts="-">{ZOOM_OUT_ICON}{LANTERN_ICON}</button>
 <button class="fleet-tool" type="button" data-fleet-zoom="1" aria-label="Zoom in" aria-keyshortcuts="+">{ZOOM_IN_ICON}</button>
 </div>
 {mini_map(data)}
