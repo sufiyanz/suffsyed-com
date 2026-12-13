@@ -1870,6 +1870,8 @@ export class World {
     this.paint(performance.now());
     this.root.classList.add("is-live");
     this.listen();
+    // Straight in: the keys walk from the first moment, unless the visitor has already put them somewhere else.
+    if (!document.activeElement || document.activeElement === document.body) this.el.canvas.focus({ preventScroll: true });
     this.syncZoom();
     this.map.sync();
     this.map.drawMini(true);
@@ -2125,9 +2127,6 @@ export async function start(root, opts = {}) {
     world?.dispose();
     root.classList.add("is-flat");
     root.classList.remove("is-live");
-    // A postcard that arrived as a house's doorway window was sized for the step across; it stays now, so let it fill out.
-    const poster = root.querySelector("[data-fleet-window]");
-    if (poster) poster.sizes = "100vw";
     throw e;
   }
 }

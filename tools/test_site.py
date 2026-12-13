@@ -144,23 +144,30 @@ class JournalTests(unittest.TestCase):
         doorway = home.select_one("main > .doorway")
         houses = json.loads(world.select_one("script[data-fleet-houses]").string)
         ids = [house["id"] for house in houses]
-        # One window per house, in the world's order, each opening the world at that house. The pictures wait for
-        # the reader, and the world's arrival script offers each one's exact sources so the browser reuses its pick.
-        tiles = doorway.select("a.doorway-house")
-        self.assertEqual([a["href"] for a in tiles], [f"/agentfleet/?at={i}" for i in ids])
-        self.assertEqual([a["href"] for a in doorway.select("a:not(.doorway-house)")], ["/agentfleet/"])
-        script = world.select_one(".fleet-poster").find_next_sibling()
+        # The world's name, a step in and a postcard from one of its agents, all leading to the writer's door. The card's
+        # own cover is the same link for the pointer only, so a keyboard meets the step once.
+        links = doorway.select("a")
+        at = links[0]["href"].removeprefix("/agentfleet/?at=")
+        self.assertIn(at, ids)
+        self.assertEqual({a["href"] for a in links}, {f"/agentfleet/?at={at}"})
+        self.assertEqual([(a.get("tabindex"), a.get("aria-hidden")) for a in links], [(None, None), ("-1", "true")])
+        self.assertEqual(doorway.select_one("h2").get_text(), world.select_one(".fleet-arrival__title").get_text())
+        # At ?at=<id> the world's arrival script dresses its postcard in that house's picture. The stamp is that same
+        # picture with the same sources, waiting for the reader, so stepping through grows it into the world's window.
+        postcard = world.select_one(".fleet-poster")
+        script = postcard.find_next_sibling()
         self.assertEqual(script.name, "script")
         arrival = (OUT / script["src"].lstrip("/")).read_text()
         self.assertEqual(world.head.select_one('link[rel="expect"]')["href"], "#" + script.find_next_sibling()["id"])
-        for a in tiles:
-            img = a.select_one("img")
-            self.assertEqual((img["loading"], img["alt"]), ("lazy", ""))
-            self.assertTrue(a.select_one(".doorway-house__phrase").get_text(strip=True))
-            self.assertIn(json.dumps(img["srcset"])[1:-1], arrival)
-            for candidate in img["srcset"].split(","):
-                self.assertTrue((OUT / candidate.split()[0].lstrip("/")).is_file())
-        self.assertEqual(world.select_one(".fleet-poster")["loading"], "lazy")
+        for i in ids:
+            self.assertIn(json.dumps(i) + ":", arrival)
+        self.assertEqual(postcard["loading"], "lazy")
+        img = doorway.select_one(".doorway-stamp > img")
+        self.assertEqual((img["loading"], img["alt"], img["sizes"]), ("lazy", "", postcard["sizes"]))
+        self.assertTrue(img["src"].endswith(f"/{at}.webp"))
+        self.assertIn(json.dumps(at) + ":[" + json.dumps(img["srcset"]) + ",", arrival)
+        for candidate in img["srcset"].split(","):
+            self.assertTrue((OUT / candidate.split()[0].lstrip("/")).is_file())
         # Chromium settles a page's @view-transition opt-in when the parser reaches <body>; a stylesheet still in
         # flight then counts as no opt-in, so both ends of the step declare it inline in the head.
         for page, sheet in ((home, "gallery-home.css"), (world, "agentfleet/fleet.css")):

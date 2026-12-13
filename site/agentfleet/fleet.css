@@ -1,7 +1,7 @@
 /* agent(fleet): the painted glen, the margins around it and the people in it.
    The @view-transition opt-in rides inline in the head; these only shape the step once it is under way. */
 ::view-transition-group(.agentfleet) { animation-duration: .65s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
-/* A doorway window and this one differ in shape, so both pictures stretch to the moving frame rather than spill. */
+/* The home doorway's window and this one differ in shape, so both pictures stretch to the moving frame rather than spill. */
 ::view-transition-old(.agentfleet), ::view-transition-new(.agentfleet) { height: 100%; object-fit: fill; }
 
 .world.writing-frame .sheet { padding: 0; }
@@ -31,8 +31,8 @@
 .fleet-poster {
   max-width: none; object-fit: cover; background: #c9c7a8;
   -webkit-mask: var(--fleet-window) center / 100% 100% no-repeat; mask: var(--fleet-window) center / 100% 100% no-repeat;
-  /* Arriving at a house, the page names the postcard after that house's doorway window (see arrival() in agentfleet.py). */
-  view-transition-name: var(--fleet-window-name, agentfleet-window); view-transition-class: agentfleet;
+  /* The home doorway's window wears the same name, so stepping through (and Back) carries the one picture across. */
+  view-transition-name: agentfleet-window; view-transition-class: agentfleet;
   transition: opacity .8s ease, visibility 0s linear .8s;
 }
 /* Once the glen is painted underneath, the postcard steps aside. */

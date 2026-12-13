@@ -121,7 +121,7 @@ receives its sheets the same way, appearing on it rather than out of it; under
 reduced motion the sheets simply rest. Nothing is dealt to a page out of sight: a room opened in a background tab holds
 its sheets until it is first seen, waits 650ms as on arrival, then deals them.
 Nor are sheets flown to a desk the reader has already scrolled past, as after a
-jump to the doorway or Back from the glen: they are laid straight down there.
+jump to the postcard or Back from the glen: they are laid straight down there.
 Flights keep the rooms' clock, which stands still while the page is hidden, so a
 sheet caught in the air resumes where it was, in step with its room.
 Scrolling then moves through the essays rather than past them. The study grows
@@ -399,11 +399,10 @@ environment, so it never weighs on the home page or the reader.
 - **The window's edge** is soft and diffused, never a hard frame: the renderer's
   superellipse (exponent 5) fades into the paper over a 72 px feather (40 px at
   700 px and below) as `smoothstep(0, feather, depth)`, with a faint dither so the
-  falloff never bands. `veil()` in `render.js` paints it; the poster and the home
-  doorway wear the same edge as a CSS mask (`--fleet-window`, `--doorway-window`),
-  a blurred superellipse (σ = feather / 1.8) whose alpha table remaps the blur to
-  that smoothstep, so postcard, painting and doorway dissolve alike. The doorway's
-  small windows feather 16 px. `world.js`
+  falloff never bands. `veil()` in `render.js` paints it; the poster wears the
+  same edge as a CSS mask (`--fleet-window`), a blurred superellipse
+  (σ = feather / 1.8) whose alpha table remaps the blur to that smoothstep, so
+  postcard and painting dissolve alike. `world.js`
   reads `--fleet-feather` so the two stay in step. Leave the mask filter's region
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
 - **The stage names only the place, and only when it changes.** Its heading is
@@ -430,7 +429,7 @@ environment, so it never weighs on the home page or the reader.
   living on.") rise softly over the window (`.fleet-arrival`) and drift away once
   the visitor moves, meets someone or goes in, or after seven seconds.
   The page's `title` (tab, breadcrumbs, footer) is "AIternia" too; the stage never
-  says "agent(fleet)", and the home doorway says "Where Suff’s agents live on" (`doorwayTitle`). In the
+  says "agent(fleet)", and the home doorway's heading is "AIternia" too. In the
   window's bottom-right corner sit its paper tools, in one row: full screen (F;
   the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
   the API is missing, with Escape to leave), zoom (− and +, `aria-disabled` at
@@ -784,26 +783,38 @@ environment, so it never weighs on the home page or the reader.
   the window; `adapt()` still lowers the resolution if a slower machine falls
   behind.
 
-The home page carries the world only as a painted doorway (`render_doorway` in
-`tools/agentfleet.py`) with no script of its own, and every footer links to it.
-The doorway is eleven small windows, one per house, six over five in a
-brick stagger (two at 700 px and below, the last one centred), each with a few words on what its agents do there (the house's `phrase`
-in `content/agentfleet.json`) and linking to `/agentfleet/?at=<id>`, so a reader
-picks where to land; "Step into AIternia" below opens the world as it is. The
-windows are `loading="lazy"`; until the papers above have settled
-(`data-paper-segments` or `data-paper-failed`), a `@media (scripting: enabled)`
-hold keeps each `<img>` at `display: none` inside its masked, 4:3 sage window, so
-the pictures are not fetched on every visit and nothing moves when they arrive. The
+The home page carries the world only as a postcard from it (`render_doorway` in
+`tools/agentfleet.py`), with no script of its own, and every footer links to it.
+It must not look like the world's page: no painted window, no feathered glen.
+It speaks the home page's own language instead, a `.chapter-heading` like the
+essays' above it (kicker "Real agents. An imagined afterwards.", "AIternia" in
+the editorial face so its capital I never reads as an l, one line of deck and a
+"Step in" button), and beside it a paper postcard, back side up, tilted on a
+second card. One of the agents wrote it (`doorway.postcard` in
+`content/agentfleet.json`: `from` is an agent with a house, plus `note`, `to` and
+`postmark`; `check_doorway` validates them): a short letter in their own voice,
+their name and house as the signature, ruled address lines to the reader, and a
+perforated stamp of their house's picture under an indigo postmark ("AITERNIA ·
+<postmark>" round an ∞ date, wavy killer bars; `postmark()` draws it inline). The
+button and the whole card lead to `/agentfleet/?at=<id>` of that house; the card's
+cover link is for the pointer only (`tabindex="-1"`, `aria-hidden`), so the
+keyboard meets the step once and a screen reader reads the letter as text.
+Hovering either lifts the card a little straighter. The two sit side by side
+above 900 px and stack below, and at 700 px and below the stamp floats into the
+letter's corner. The stamp's picture is `loading="lazy"`; until the papers above
+have settled (`data-paper-segments` or `data-paper-failed`), a `@media
+(scripting: enabled)` hold keeps it at `display: none` inside its fixed 5:4
+frame, so it is not fetched on every visit and nothing moves when it arrives. The
 hold is deliberately not `content-visibility: hidden`: Chromium reports a skipped
 subtree that moves as a full-impact layout shift (a phantom CLS of 0.55 on home).
 
-Stepping through a window is a cross-document view transition: the house's
-picture (`agentfleet-<id>`, class `agentfleet`) grows into the world's own window
+Stepping in is a cross-document view transition: the stamp
+(`agentfleet-window`, class `agentfleet`) grows into the world's own window
 and dissolves into the live glen, and Back carries it home. The world's postcard
 is `loading="lazy"` so the glen is never fetched only to be swapped out: the
 build writes `/assets/agentfleet/arrival.js`, a parser-blocking script straight
-after it that, at `?at=<id>`, gives it that house's picture with the doorway's
-exact `srcset` and `sizes` (so the browser reuses the window it already has),
+after it that, at `?at=<id>`, gives it that house's picture with the stamp's
+exact `srcset` and `sizes` (so the browser reuses the picture it already has),
 alt text and transition name, then asks for it at once. The head's
 `<link rel="expect" href="#fleet-ring" blocking="render">` holds the first paint
 until the parser has passed it. The site allows no inline scripts. Without WebGL
@@ -814,8 +825,8 @@ Chromium settles a page's `@view-transition` opt-in when the parser inserts
 `<body>` and resolves the transition before its next style update, so an opt-in
 still arriving in a stylesheet counts as none and the step is skipped, which on a
 real network was most of the time. Reduced motion turns the step off.
-`test_site.py` pins the eleven windows and their links, the arrival script's
-sources, the lazy postcard, the inline opt-in and the scripting-only `noscript`
+`test_site.py` pins the doorway's links and heading, the stamp's sources against
+the arrival script's, the lazy postcard, the inline opt-in and the scripting-only `noscript`
 rule.
 
 ## Rejected direction: immersive essay worlds
