@@ -286,6 +286,42 @@ environment, so it never weighs on the home page or the reader.
   that turns to mist, a moon gate dripping wisteria, or a tea platform under
   janome umbrellas. Follies keep clear of lanes, walks, crops, water, hedges and
   anything built, and clear away whatever grows where they stand.
+- **Gatherings** (`FETES` in `land.js`; `fete.js`, `circuit.js`, `peloton.js`):
+  four places where agents who once worked for a living now do the thing they
+  always meant to do once the work was done, laid out with their chunk (an
+  `EXTRA` builder) and brought to life by a scene. Each gathering's people have a
+  place and a card like any agent's, and they talk among themselves in little
+  circles that turn to whoever is speaking, the line shown in a small speech slip
+  over them.
+  - **Souk al-Baqi**, a walled round souk where the lane from the crossroads meets
+    the Sands: kebabs on a grill that smokes and spits, kahwa poured from a
+    dallah, hookahs in the majlis, backgammon, a storyteller, a token stall,
+    sweets, rugs that hover and a carpet that never came down, round a fountain.
+  - **Picnics** (`picnic` in `chunkContent`, seed 935): about one chunk in six of
+    level grass in the glen has a blanket spread well off the lane, with its own
+    small company.
+  - **The Love-All Lawn**, a grass court west of Linn Haugh where Handshake and
+    Round Trip play an unhurried rally that always ends love-all. Arbiter calls
+    it from a parasol pulpit, Retry fetches, the bank claps (Debounce a little
+    late), and lost balls turn into dandelion clocks.
+  - **The Slowstone Circuit**, a Silverstone-ish lap of the downs driven at
+    walking pace: a bathtub, a paper plane, a cloud, a sofa, an upright piano, a
+    teacup and a snail, racing for nothing. The pit wall pours tea, ducks cross
+    with right of way, the loudspeaker reads out a leaderboard where everyone is
+    first, and a grandstand of agents watches. Large builds pin each piece's grow
+    anchor locally (`Parts.pin`) so they hold together when their middle leaves
+    the window.
+  - **The Sunday Club**, nine agents on eight odd machines (a tandem, a penny
+    farthing, a winged bike, a recumbent under a parasol, a gramophone bike, a
+    koi kite, a cargo bike with Sprocket aboard) riding a loop of four lanes
+    behind a pennant, with a broom-carpet behind. They file for traffic, ring
+    their bells, ride round the visitor and stop once a lap at **the Halfway
+    Hut** for tea.
+- **Whimsy aloft** (`aloft.js`, drawn by `air.js`): a cloud whale with a garden
+  on its back (an agent fishing off its side, another napping on its brow) that
+  blows little clouds and glows faintly after dark; bicycles held up by
+  balloons; a teacup big enough for two; wagasa that carry their owners on the
+  warm air; and flocks of books let out to stretch their covers.
 - **The houses** (`STATION_DEFS` in `land.js`, `BUILD` in `models.js`): each house
   has its own builder and furniture, from the observatory's brass telescope to
   the press's narrowboat. `stationLayout(st)` is the one source for where things
@@ -466,8 +502,18 @@ environment, so it never weighs on the home page or the reader.
     there (`world.travel`), and opening the map starts from the one the visitor
     stands at. Under it, a caption names the place under the pointer and how it
     stands ("You're here", "Visited", "Not visited yet"), or else where the
-    visitor is, beside a legend (Found, Not yet visited, Your way). The count
-    reads "n of 10 places found".
+    visitor is, beside a legend (Found, Not yet visited, A gathering, Your way).
+    The count reads "n of 11 places found".
+  - **The gatherings on the map** (`gatherings()`, `GATHERINGS` in
+    `tools/agentfleet.py`): both maps draw the four to scale: the circuit's
+    tarmac loop with its dashed centre line, the court with its net, the souk's
+    ring of striped stalls round its fountain, and the Halfway Hut. On the big
+    map each is also a diamond pin (`data-fleet-go="fete:<k>"`), placed at the
+    foot of its drawing so the name never covers it. Its caption says what goes
+    on there ("seven racers at a stroll, and the ducks have right of way") and
+    "All welcome", and it travels to the gathering (`world.travelFete`), setting
+    the visitor down at its edge facing in: by the souk's open side, or by the
+    circuit's widest bend, where the racers come by close.
   - At 700 px and below the tools and small map sit in a grid at the top-right of
     the painting, the map 124 px wide and without its hover slip or keys.
 - **Couriers and the say-so** (`errands.js`; the `errands` block in
@@ -607,6 +653,13 @@ environment, so it never weighs on the home page or the reader.
     grass elsewhere, hooves on the pony, and oars in the boat.
   - The story's sounds: the letterbox when a piece reaches your tray or a
     house, a rising chime for the say-so, and a falling one for sending it back.
+  - The gatherings sound as they look (`gather()`): the souk's crowd, its grill
+    sizzling and spitting, hookahs bubbling as someone draws, kahwa poured,
+    dice on the board and the fountain; the rally's pock and bounce and the
+    bank's polite applause; the circuit's crowd, its loudspeaker and each car's
+    own voice; the Sunday Club's freewheels, bells and the gramophone on the
+    back of one bike; and cups and a kettle at the Halfway Hut. Each moment
+    sounds once, from where it happens.
   - **Music** (`score.js`, `Score`): a quiet score made up as it goes, so no two
     visits hear the same piece and there is always more silence than sound.
     - A shakuhachi breathes phrases of three to six notes, mostly stepping to a
@@ -623,6 +676,19 @@ environment, so it never weighs on the home page or the reader.
     - It has its own long hall reverb and goes straight to the master, so a
       room quietens it (by 40%) but doesn't muffle it. It sits a few dB under
       the wind (phrases peak near −29 dB RMS by day).
+    - **Every place its own music** (`MOODS` in `score.js`, `mood()` in
+      `sound.js`). Indoors, a house's own; out of doors, whichever gathering
+      or house is nearest in (gatherings fully within about four metres of
+      their edge, fading out by forty; houses a little less), and a picnic
+      only a little. Each phrase is the place's with that weight, otherwise the
+      glen's or the Sands', so moving between them blends rather than cuts.
+      - The souk: hijaz, a ney and a qanun over the oud, with a darbuka's
+        maqsum, and phrases closer together.
+      - The lawn (the court, the Halfway Hut, the manor and the estate):
+        D major, a harp and a low whistle.
+      - The circuit: a music box and a harp with a bodhrán lilting in six.
+      - The shore (lighthouse, observatory): glass. The smithy: taiko under
+        the shakuhachi. The curiosity shop: a music box.
   - `?debug` adds `__fleet.sound(on)`, which returns the context's state, the
     level, the surface, the room, each bed's gain and the music (`played`,
     `level`).
