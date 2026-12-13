@@ -21,7 +21,7 @@ HOUSE_WIDTHS = (320, 640)
 # picture already fetched and the step between the pages carries it across.
 HOUSE_SIZES = "(max-width: 700px) 46vw, 15vw"
 CARD = "/assets/agentfleet/share.jpg"
-MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "fete.js", "circuit.js", "peloton.js")
+MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "aloft.js", "fete.js", "circuit.js", "peloton.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"

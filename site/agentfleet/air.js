@@ -1,11 +1,14 @@
 // The air over the haven: blossom petals and butterflies by day, paper darts looping on the breeze, sky skiffs
 // sailing their slow courses under the clouds, and fireflies over the grass after dusk. Over the Sands, carpets ride
-// the warm air off the dunes, and from dusk the camps send up their lanterns. None of it is kept anywhere:
+// the warm air off the dunes, and from dusk the camps send up their lanterns. Higher still the agents have taken to
+// the air in their own ways (see aloft.js): a cloud whale with a garden on its back, balloon bicycles, a flying
+// teacup, wagasa riding the thermals and books let out to fly. None of it is kept anywhere:
 // it is worked out afresh each frame about wherever the eye is, so it costs nothing to remember and is always there.
 import { MESH, MAT } from "./render.js";
 import { vnoise, hash3, OFF, WATER_Y, rng } from "./land.js";
 import { WIND } from "./life.js";
 import { C, butterfly, paperDart, skyBoat, flyingCarpet, skyLantern, lookOf } from "./models.js";
+import { skyWhale, balloonBike, flyingTeacup, umbrellaDrifter, flyingBook, COVERS } from "./aloft.js";
 
 const BOX = 48, HALF = BOX / 2;
 const PETALS = ["#f6b8cf", "#f9cfdd", "#fbf3f0", "#f2a7c6", "#fbf3f0", "#f3dd8a"].map(C);
@@ -23,6 +26,7 @@ function course(f, t, out) {
   return out;
 }
 const HEAD = [0, 0, 0];
+const lim = (v, m) => Math.max(-m, Math.min(m, v));
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 const wrap = (v, c) => c - HALF + ((((v - c + HALF) % BOX) + BOX) % BOX);
 
@@ -31,6 +35,7 @@ export class Air {
   // folk are the wanderers, some of whom crew the sky skiffs.
   constructor(at, folk = []) {
     this.at = at; this.cells = new Map(); this.flies = new Map(); this.darts = new Map(); this.skiffs = new Map(); this.rugs = new Map(); this.wishes = new Map();
+    this.pods = new Map(); this.rides = new Map(); this.cups = new Map(); this.brollies = new Map(); this.shelves = new Map();
     // What flew in view last frame, for the debug hooks: [kind, x, y, z].
     this.seen = [];
     this.crews = folk.map(f => lookOf(f));
@@ -44,6 +49,17 @@ export class Air {
     const g = this.at(x, z);
     return g ? (g.W < 0 ? Math.max(g.h, WATER_Y) : g.h) : 0;
   }
+  // Eases a flier's height toward a lift over the ground here and a little way ahead (along HEAD), so it rises before a
+  // hill rather than into it.
+  rise(c, x, z, ahead, lift, T, rate, still) {
+    const hx = x + Math.sin(HEAD[0]) * ahead, hz = z + Math.cos(HEAD[0]) * ahead;
+    const want = Math.max(this.floor(x, z), this.floor(hx, hz), WATER_Y) + lift;
+    if (c.y === null || still) c.y = want;
+    else c.y += (want - c.y) * Math.min(1, Math.max(0, T - (c.t ?? T)) * rate);
+    c.t = T;
+    return c.y;
+  }
+  crew(c, k) { return this.crews.length ? this.crews[(c.h >>> k) % this.crews.length] : null; }
   // A spot of open meadow in each lucky cell of a grid, found once and remembered; null where there's none.
   spot(map, i, j, S, seed, odds, ok) {
     const key = i * 131071 + j;
@@ -67,6 +83,11 @@ export class Air {
     this.paper(p, t, day, cam, still);
     this.sky(p, t, night, cam, still);
     this.carpets(p, t, night, cam, still);
+    this.whales(p, t, night, cam, still);
+    this.bikes(p, t, night, cam, still);
+    this.teacups(p, t, night, cam, still);
+    this.drifters(p, t, night, cam, still);
+    this.books(p, t, day, cam, still);
     this.lanterns(p, t, hour, night, cam, still);
     // Petals come in places, where the wind has passed through blossom; they rise again unseen once they've settled.
     if (!still && day > 0.05) for (const q of this.petals) {
@@ -237,6 +258,139 @@ export class Air {
       flyingCarpet(p, x, y, z, HEAD[0], { t: T, v: ((c.h >>> 9) & 255) / 256, night, crew, roll, pitch: 0.03 * Math.sin(0.7 * T + a) });
       this.seen.push(["carpet", x, y, z]);
       p.blob(x, this.floor(x, z), z, 1.1, 1.6, HEAD[0], 0.16 * (1 - night * 0.6));
+    }
+  }
+  // Cloud whales: one in a long while, swimming great slow loops high over the green country among the clouds.
+  whales(p, t, night, cam, still) {
+    const S = 230, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 0 : t;
+    for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
+      const c = this.spot(this.pods, i, j, S, 941, 0.8, g => g.sea > 12 && g.sand < 0.35);
+      if (!c) continue;
+      const a = c.ph, b = ((c.h >>> 6) & 255) / 40, s = (c.h >>> 20) & 1 ? 1 : -1;
+      const at = u => [
+        c.x + 58 * Math.sin(0.0105 * u + a) + 17 * Math.sin(0.027 * u + b),
+        c.z + 44 * s * Math.sin(0.0085 * u + b) + 13 * Math.cos(0.023 * u + a),
+      ];
+      const [x, z] = at(T);
+      if (Math.abs(x - cam[0]) > 95 || z - cam[1] < -110 || z - cam[1] > 60) { c.y = null; continue; }
+      course(at, T, HEAD);
+      const y = this.rise(c, x, z, 16, 11.5, T, 0.1, still) + 0.45 * Math.sin(0.19 * T + a);
+      const crew = this.crew(c, 3), other = this.crew(c, 11);
+      skyWhale(p, x, y, z, HEAD[0], {
+        t: T, v: ((c.h >>> 9) & 255) / 256, night, crew, crew2: other === crew ? null : other, puff: PUFF_NOW,
+        roll: -lim(HEAD[1] * 5, 0.14), pitch: -0.05 * Math.cos(0.19 * T + a),
+      });
+      this.seen.push(["whale", x, y, z]);
+      p.blob(x, this.floor(x, z), z, 2.6, 7, HEAD[0], 0.12 * (1 - night * 0.6));
+    }
+  }
+  // Balloon bicycles, now and then two abreast, pedalling the air a few metres over the meadows.
+  bikes(p, t, night, cam, still) {
+    const S = 96, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 0 : t;
+    for (let j = cj - 2; j <= cj + 1; j++) for (let i = ci - 2; i <= ci + 1; i++) {
+      const c = this.spot(this.rides, i, j, S, 942, 0.6, g => g.sea > 6 && g.sand < 0.45);
+      if (!c) continue;
+      const a = c.ph, b = ((c.h >>> 6) & 255) / 40, s = (c.h >>> 21) & 1 ? 1 : -1;
+      const at = u => [
+        c.x + 26 * Math.sin(0.04 * u + a) + 9 * Math.sin(0.11 * u + b),
+        c.z + 20 * s * Math.sin(0.033 * u + b) + 8 * Math.cos(0.09 * u + a),
+      ];
+      const [x0, z0] = at(T);
+      if (Math.abs(x0 - cam[0]) > 70 || z0 - cam[1] < -80 || z0 - cam[1] > 42) { c.y = null; continue; }
+      course(at, T, HEAD);
+      const y0 = this.rise(c, x0, z0, 5, 5.6, T, 0.35, still), pair = (c.h >>> 29) & 1, h = HEAD[0], lean = -lim(HEAD[1] * 1.5, 0.25);
+      for (let k = 0; k <= pair; k++) {
+        const x = x0 + Math.cos(h) * 1.3 * k - Math.sin(h) * 0.5 * k, z = z0 - Math.sin(h) * 1.3 * k - Math.cos(h) * 0.5 * k;
+        const y = y0 + 0.25 * Math.sin(0.5 * T + a + k * 1.9) + k * 0.4;
+        balloonBike(p, x, y, z, h, { t: T + k * 1.7, v: ((c.h >>> (8 + k * 5)) & 255) / 256, rider: this.crew(c, 4 + k * 7), lean, basket: !k && (c.h & 64) > 0 });
+        p.blob(x, this.floor(x, z), z, 0.5, 0.9, h, 0.14 * (1 - night * 0.6));
+        if (!k) this.seen.push(["balloons", x, y, z]);
+      }
+    }
+  }
+  // A flying teacup or two, turning slowly on their saucers as they drift.
+  teacups(p, t, night, cam, still) {
+    const S = 128, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 0 : t;
+    for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
+      const c = this.spot(this.cups, i, j, S, 943, 0.6, g => g.sea > 6);
+      if (!c) continue;
+      const a = c.ph, b = ((c.h >>> 6) & 255) / 40, s = (c.h >>> 22) & 1 ? 1 : -1;
+      const at = u => [
+        c.x + 24 * Math.sin(0.03 * u + a) + 7 * Math.sin(0.08 * u + b),
+        c.z + 18 * s * Math.sin(0.025 * u + b) + 6 * Math.cos(0.07 * u + a),
+      ];
+      const [x, z] = at(T);
+      if (Math.abs(x - cam[0]) > 70 || z - cam[1] < -80 || z - cam[1] > 42) { c.y = null; continue; }
+      course(at, T, HEAD);
+      const y = this.rise(c, x, z, 6, 6.2, T, 0.3, still) + 0.3 * Math.sin(0.4 * T + a);
+      const crew = this.crew(c, 5), other = this.crew(c, 13), dir = (c.h >>> 23) & 1 ? 1 : -1;
+      flyingTeacup(p, x, y, z, 0, {
+        t: T, v: ((c.h >>> 9) & 255) / 256, crew, crew2: other === crew ? null : other, spin: dir * T * 0.16 + a, puff: PUFF_NOW,
+        roll: 0.04 * Math.sin(0.5 * T + a), pitch: 0.04 * Math.cos(0.43 * T + b),
+      });
+      this.seen.push(["teacup", x, y, z]);
+      p.blob(x, this.floor(x, z), z, 1.6, 1.6, 0, 0.13 * (1 - night * 0.6));
+    }
+  }
+  // Umbrella drifters, alone or a few together, hanging from wagasa (parasols over the Sands) and riding the warm air
+  // up and down, turning slowly; they never seem to come down.
+  drifters(p, t, night, cam, still) {
+    const S = 74, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 0 : t;
+    for (let j = cj - 2; j <= cj + 1; j++) for (let i = ci - 2; i <= ci + 2; i++) {
+      const c = this.spot(this.brollies, i, j, S, 944, 0.55, g => g.sea > 4);
+      if (!c) continue;
+      if (c.sand === undefined) c.sand = (this.at(c.x, c.z)?.sand ?? 0) > 0.55;
+      const a = c.ph, b = ((c.h >>> 6) & 255) / 40, s = (c.h >>> 21) & 1 ? 1 : -1, n = 1 + ((c.h >>> 27) % 3), turn = (c.h >>> 24) & 1 ? 1 : -1;
+      const at = u => [
+        c.x + 30 * Math.sin(0.021 * u + a) + 8 * Math.sin(0.07 * u + b),
+        c.z + 24 * s * Math.sin(0.017 * u + b) + 7 * Math.cos(0.06 * u + a),
+      ];
+      const [x0, z0] = at(T);
+      if (Math.abs(x0 - cam[0]) > 70 || z0 - cam[1] < -82 || z0 - cam[1] > 44) { c.y = null; continue; }
+      course(at, T, HEAD);
+      const base = this.rise(c, x0, z0, 6, 9.2, T, 0.25, still);
+      for (let k = 0; k < n; k++) {
+        const [x1, z1] = k ? at(T - k * 2.4) : [x0, z0], side = k ? (k % 2 ? 1.7 : -1.7) : 0;
+        const x = x1 + Math.cos(HEAD[0]) * side, z = z1 - Math.sin(HEAD[0]) * side;
+        const y = base + 2.2 * Math.sin(0.05 * T + a + k * 1.3) + 0.25 * Math.sin(0.4 * T + k) + k * 0.6;
+        umbrellaDrifter(p, x, y, z, turn * T * 0.12 + a + k * 2.1, {
+          t: T + k * 2.3, v: ((c.h >>> (7 + k * 4)) & 255) / 256, sand: c.sand, night, crew: this.crew(c, 2 + k * 6), roll: -lim(HEAD[1] * 0.8, 0.1),
+        });
+        p.blob(x, this.floor(x, z), z, 0.9, 0.9, 0, 0.1 * (1 - night * 0.6));
+        if (!k) this.seen.push(["drifter", x, y, z]);
+      }
+    }
+  }
+  // Books let out for the afternoon: a loose flock of them, spines first, beating their covers like wings, swooping
+  // after one another over the meadows and gliding now and then with their pages open to the sun.
+  books(p, t, day, cam, still) {
+    if (day < 0.2) return;
+    const S = 84, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 0 : t;
+    for (let j = cj - 2; j <= cj + 1; j++) for (let i = ci - 2; i <= ci + 2; i++) {
+      const c = this.spot(this.shelves, i, j, S, 945, 0.5, g => g.sea > 6 && g.sand < 0.5);
+      if (!c) continue;
+      const a = c.ph, b = ((c.h >>> 6) & 255) / 40, s = (c.h >>> 21) & 1 ? 1 : -1, n = 6 + ((c.h >>> 25) % 5);
+      const at = u => [
+        c.x + 18 * Math.sin(0.06 * u + a) + 6 * Math.sin(0.15 * u + b),
+        c.z + 14 * s * Math.sin(0.05 * u + b) + 5 * Math.cos(0.13 * u + a),
+      ];
+      const [lx, lz] = at(T);
+      if (Math.abs(lx - cam[0]) > 65 || lz - cam[1] < -76 || lz - cam[1] > 40) { c.y = null; continue; }
+      course(at, T, HEAD);
+      const base = this.rise(c, lx, lz, 5, 4.6, T, 0.4, still);
+      for (let k = 0; k < n; k++) {
+        const u = T - k * 0.34 - ((c.h >>> k) & 3) * 0.05, [x1, z1] = at(u);
+        course(at, u, HEAD);
+        const side = (((k * 0.618 + a) % 1) - 0.5) * 2.4, x = x1 + Math.cos(HEAD[0]) * side, z = z1 - Math.sin(HEAD[0]) * side;
+        const y = base + 0.5 * Math.sin(0.7 * u + k) + (k % 3) * 0.3, climb = 0.35 * Math.cos(0.7 * u + k);
+        const beat = 0.5 + 0.5 * Math.sin(0.4 * T + k * 0.9 + a), flap = still ? 0.5 : 0.25 + (0.15 + 0.5 * beat) * (0.5 + 0.5 * Math.sin(T * 7.5 + k * 1.3 + a));
+        flyingBook(p, x, y, z, HEAD[0], {
+          flap, col: COVERS[((c.h >>> 3) + k * 3) % COVERS.length], s: 1.5, ph: a + k,
+          pitch: -Math.atan2(climb, Math.max(HEAD[2], 0.5)), roll: -lim(HEAD[1] * 1.2, 0.5),
+        });
+        p.blob(x, this.floor(x, z), z, 0.3, 0.4, HEAD[0], 0.08 * day);
+        if (!k) this.seen.push(["books", x, y, z]);
+      }
     }
   }
   // Sky lanterns: from dusk the camps let them go a few at a time, each rising slow and swaying downwind until it is a
