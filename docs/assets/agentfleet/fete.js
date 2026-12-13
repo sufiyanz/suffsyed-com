@@ -5,6 +5,7 @@
 import { MESH, MAT } from "./render.js";
 import {
   EXTRA, person, puff, lookOf, C, flyingCarpet, K, shade, pick, brassLantern, dallah, kilim, cushion, palm, ground, KILIM, LANTERN_GLASS,
+  bunting, table,
 } from "./models.js";
 
 const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS } = MESH;
@@ -394,9 +395,175 @@ EXTRA.picnic = function picnic(p, it) {
   p.gathers.push({ kind: "picnic", id: `picnic:${Math.round(it.x)},${Math.round(it.z)}`, x: it.x, y: y0, z: it.z, yaw: it.yaw, r: 3, v, seats, cups, pot: POT[Math.floor(v * 7) % 4] });
 };
 
+// The Love-All Lawn: a grass court mown in stripes and chalked by hand (one line wanders), a daisy chain along the net
+// tape. An umpire's pulpit under a parasol, a grass bank to watch from with a scoreboard over it that has only ever read
+// love-all, the ball kid's basket at the net, strawberries, and a rug on the near side for whoever brought tea. Overhead
+// hangs every ball that ever floated off, each under its own dandelion clock (the game draws those).
+const MOWN = [C("#9cbb62"), C("#8cae56")], WORN = C("#b5b07a"), NETC = C("#33402f"), GREEN = C("#2f5a3a"), BOARD = C("#2c4634");
+const FUZZ = C("#f3e49a"), FLUFF = C("#fbf7ec"), BERRY = C("#d23a3a"), LOVE = C("#d0473f"), BARLEY = C("#f0d488"), DAISY = C("#f2c230");
+const PARASOL = [[C("#2f6a4a"), C("#f1e6cc")], [C("#7a3a6a"), C("#f1e6cc")], [C("#d9a33a"), C("#f3ead8")]];
+// A garden parasol on its pole, its rim cut in scallops of two colours.
+function parasol(p, x, y, z, H, R, col) {
+  p.seg(x, y, z, x, y + H, z, 0.05, K.wood);
+  p.add(CONE, x, y + H - 0.42, z, 2 * R, 0.5, 2 * R, col[0], MATTE, 0.08);
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * TAU;
+    p.add(CONE, x + R * 0.97 * Math.sin(a), y + H - 0.42, z + R * 0.97 * Math.cos(a), 0.55 * R, 0.16, 0.05, col[k % 2], MATTE, 0.08, 0, a, PI);
+  }
+  p.add(BALL, x, y + H + 0.1, z, 0.08, 0.08, 0.08, col[0]);
+}
+// A chalk line from one court point to another, put down by hand in short strokes; `wob` is how far it wanders.
+function chalk(p, x0, z0, x1, z1, wob, seed) {
+  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 0.8)), nx = -(z1 - z0) / L, nz = (x1 - x0) / L;
+  let px = x0, pz = z0;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n, o = i < n ? wob * (Math.sin(u * 9 + seed) + 0.5 * Math.sin(u * 23 + seed * 2)) : 0;
+    const x = x0 + (x1 - x0) * u + nx * o, z = z0 + (z1 - z0) * u + nz * o, dx = x - px, dz = z - pz;
+    p.add(BOX, (px + x) / 2, 0.045, (pz + z) / 2, 0.07, 0.012, Math.hypot(dx, dz) + 0.06, K.white, MATTE, 0, 0, Math.atan2(dx, dz));
+    px = x; pz = z;
+  }
+}
+// The court's lines, in court metres: the baselines, the singles and doubles sidelines, the service lines.
+const COURT = { base: 8, single: 2.7, double: 3.4, service: 4.4, post: 3.8 };
+// Where the ball kid crouches, by the far net post.
+const KID = [-4.1, -1.05];
+EXTRA.tennis = function tennis(p, it) {
+  const f = it.f, seats = [], lost = [], { base, single, double, service, post } = COURT;
+  const home = () => p.frame(it.x, f.h, it.z, it.yaw, 1, 0.3);
+  home();
+  const yaw0 = fwdOf(p);
+  const seat = (role, act, lx, ly, lz, lyaw) => { const w = p.world(lx, ly, lz); seats.push({ role, act, x: w[0], y: w[1], z: w[2], yaw: yaw0 + lyaw }); };
+  // Mown in stripes across the court, worn to earth where the players stand to serve.
+  p.add(BOX, 0, 0.01, 0, 10.4, 0.02, 21, MOWN[0]);
+  for (let i = 1; i < 21; i += 2) p.add(BOX, 0, 0.022, -10 + i, 10.4, 0.006, 1.0, MOWN[1]);
+  for (const s of [-1, 1]) for (const x of [-0.9, 0.9]) p.add(BALL, x * 1.1, 0.03, s * 8.7, 1.5, 0.01, 0.8, WORN);
+  for (const s of [-1, 1]) {
+    chalk(p, -double, s * base, double, s * base, 0.015, s);
+    chalk(p, s * double, -base, s * double, base, 0.015, 3 + s);
+    chalk(p, -single, s * service, single, s * service, 0.015, 5 + s);
+    chalk(p, 0, s * base, 0, s * (base - 0.25), 0, 0);
+  }
+  chalk(p, -single, -base, -single, base, 0.015, 7);
+  chalk(p, single, -base, single, base, 0.08, 2.3);
+  chalk(p, 0, -service, 0, service, 0.015, 9);
+  // The net, sagging to the middle, its tape threaded with daisies.
+  const ty = x => 0.92 - 0.1 * (1 - (x / post) ** 2);
+  for (const s of [-1, 1]) {
+    p.add(CYL, s * post, 0, 0, 0.09, 1.0, 0.09, GREEN);
+    p.add(BALL, s * post, 1.0, 0, 0.11, 0.06, 0.11, GREEN);
+  }
+  for (let i = 0; i <= 30; i++) { const x = -3.75 + i * 0.25; p.seg(x, 0.04, 0, x, ty(x), 0, 0.012, NETC); }
+  for (let j = 1; j <= 6; j++) for (let k = 0; k < 4; k++) {
+    const xa = -post + k * 1.9, xb = xa + 1.9, u = j / 7;
+    p.seg(xa, 0.04 + (ty(xa) - 0.04) * u, 0, xb, 0.04 + (ty(xb) - 0.04) * u, 0, 0.012, NETC);
+  }
+  for (let k = 0; k < 8; k++) { const xa = -post + k * 0.95, xb = xa + 0.95; p.seg(xa, ty(xa), 0, xb, ty(xb), 0, 0.06, K.white); }
+  for (let k = 0; k < 13; k++) {
+    const x = -3.3 + k * 0.55, y = ty(x) + 0.03;
+    for (const s of [-1, 1]) {
+      p.add(BALL, x, y, s * 0.034, 0.11, 0.11, 0.02, K.white);
+      p.add(BALL, x, y, s * 0.044, 0.04, 0.04, 0.02, DAISY);
+    }
+  }
+  p.block(0, 0, post + 0.1, 0.1);
+  // The umpire's pulpit, a ladder up its back and a parasol over it.
+  const ux = -4.6, PY = 1.5;
+  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) p.seg(ux + a * 0.5, 0, b * 0.5, ux + a * 0.34, PY, b * 0.34, 0.07, K.white);
+  for (const s of [-1, 1]) p.seg(ux - 0.42, 0.7, s * 0.42, ux + 0.42, 0.7, s * 0.42, 0.04, K.white);
+  p.add(BOX, ux, PY, 0, 0.84, 0.07, 0.84, K.plank);
+  p.add(BOX, ux + 0.4, PY + 0.46, 0, 0.05, 0.9, 0.84, GREEN);
+  for (const s of [-1, 1]) p.add(BOX, ux, PY + 0.46, s * 0.4, 0.84, 0.9, 0.05, GREEN);
+  p.add(BOX, ux + 0.4, PY + 0.92, 0, 0.1, 0.04, 0.88, K.white);
+  for (const s of [-1, 1]) p.add(BOX, ux, PY + 0.92, s * 0.4, 0.88, 0.04, 0.1, K.white);
+  for (const s of [-1, 1]) p.add(BALL, ux + 0.43, PY + 0.5, s * 0.09, 0.03, 0.14, 0.14, LOVE);
+  p.add(BOX, ux + 0.43, PY + 0.43, 0, 0.03, 0.14, 0.14, LOVE, MATTE, 0, 0, 0, PI / 4);
+  for (const s of [-1, 1]) p.seg(ux - 0.95, 0, s * 0.2, ux - 0.42, PY, s * 0.2, 0.05, K.wood);
+  for (let k = 1; k < 5; k++) { const u = k / 5, x = ux - 0.95 + 0.53 * u; p.seg(x, PY * u, -0.2, x, PY * u, 0.2, 0.035, K.wood); }
+  parasol(p, ux - 0.32, PY, -0.32, 2.75, 0.9, PARASOL[0]);
+  p.block(ux, 0, 0.55, 0.55);
+  p.solid(ux - 0.8, 0, 0.3);
+  seat("umpire", "umpire", ux, PY + 0.035, 0, HALF);
+  // The players' benches either side of the pulpit: a towel each and a jug of barley water.
+  for (const s of [-1, 1]) {
+    const bz = s * 2.3;
+    p.add(BOX, -5.0, 0.42, bz, 0.42, 0.05, 1.3, K.plank);
+    p.add(BOX, -5.2, 0.7, bz, 0.05, 0.4, 1.3, K.plank, MATTE, 0, 0, 0, 0, 0.12);
+    for (const dz of [-0.55, 0.55]) p.add(BOX, -5.0, 0.2, bz + dz, 0.38, 0.4, 0.05, K.wood);
+    p.add(BOX, -5.12, 0.62, bz - 0.25 * s, 0.32, 0.5, 0.36, K.cream, WOOL, 0, 0, 0, 0, 0.15);
+    p.add(CYL, -4.92, 0.445, bz + 0.38 * s, 0.13, 0.22, 0.13, BARLEY);
+    p.add(CYL, -4.92, 0.665, bz + 0.38 * s, 0.07, 0.04, 0.07, K.cream);
+    p.block(-5.0, bz, 0.28, 0.68);
+  }
+  // The ball kid's basket by the net post, full of new balls.
+  p.add(CYL, -4.25, 0, -1.95, 0.46, 0.34, 0.46, K.wicker, WOOL);
+  p.add(TORUS, -4.25, 0.34, -1.95, 0.42, 0.42, 0.25, K.wicker, WOOL, 0, 0, 0, HALF);
+  for (let k = 0; k < 7; k++) p.add(BALL, -4.25 + 0.12 * Math.sin(k * 2.4), 0.38 + 0.02 * (k % 2), -1.95 + 0.12 * Math.cos(k * 2.4), 0.12, 0.12, 0.12, FUZZ);
+  p.solid(-4.25, -1.95, 0.26);
+  seat("ballkid", "ballkid", KID[0], 0, KID[1], HALF);
+  // The bank: three grass steps along the far side, the watchers sitting along them, bunting over the top.
+  for (let i = 0; i < 3; i++) {
+    const x = -6.8 - 1.2 * i, top = 0.35 * (i + 1);
+    p.add(BOX, x, top / 2 - 0.02, 0, 1.22, top + 0.04, 12.4, K.turf);
+    p.add(BOX, x, top, 0, 1.2, 0.03, 12.3, MOWN[i % 2]);
+  }
+  p.block(-8, 0, 1.85, 6.2);
+  const BANK = [[0, -4.4], [0, -2.1], [0, 2.3], [0, 4.5], [1, -3.2], [1, 0.2], [1, 3.4], [2, -1.2]];
+  for (const [i, z] of BANK) seat("spectator", "watch", -6.8 - 1.2 * i, 0.35 * (i + 1) + 0.015, z, HALF);
+  for (const s of [-1, 1]) { p.add(CYL, -10.0, 0, s * 6.3, 0.07, 3.4, 0.07, K.wood); p.solid(-10.0, s * 6.3, 0.1); }
+  p.push(-10.0, 0, -6.3, -HALF);
+  bunting(p, 0, 12.6, 3.2, 0, 0.35);
+  p.pop();
+  parasol(p, -8.0, 0.7, 5.25, 2.3, 0.85, PARASOL[1]);
+  // The scoreboard over the bank, facing the court: nought, a heart, nought. Love-all. Its clock has no hands.
+  p.push(-10.6, 0, 0, HALF);
+  for (const s of [-1, 1]) { p.add(BOX, s * 1.25, 2.8, -0.05, 0.14, 5.6, 0.14, GREEN); p.solid(s * 1.25, -0.05, 0.12); }
+  p.add(BOX, 0, 5.45, -0.05, 2.64, 0.12, 0.14, GREEN);
+  p.add(BOX, 0, 4.0, 0, 2.9, 1.4, 0.12, BOARD);
+  for (const [y, h] of [[3.28, 0.06], [4.72, 0.06]]) p.add(BOX, 0, y, 0.01, 2.96, h, 0.15, K.white);
+  for (const s of [-1, 1]) p.add(BOX, s * 1.47, 4.0, 0.01, 0.06, 1.44, 0.15, K.white);
+  for (const s of [-1, 1]) p.add(TORUS, s * 0.85, 4.0, 0.07, 0.5, 0.75, 0.3, K.white);
+  p.add(BALL, -0.09, 4.08, 0.08, 0.2, 0.2, 0.06, LOVE);
+  p.add(BALL, 0.09, 4.08, 0.08, 0.2, 0.2, 0.06, LOVE);
+  p.add(BOX, 0, 3.97, 0.08, 0.19, 0.19, 0.05, LOVE, MATTE, 0, 0, 0, 0, PI / 4);
+  p.add(CYL, 0, 5.0, -0.02, 0.62, 0.1, 0.62, K.cream, MATTE, 0, 0, 0, HALF);
+  p.add(TORUS, 0, 5.0, 0.08, 0.56, 0.56, 0.5, K.brass, STONE);
+  p.add(BALL, 0, 5.0, 0.09, 0.05, 0.05, 0.02, K.brass, STONE);
+  p.add(ROOF, 0, 5.5, -0.05, 0.75, 0.45, 3.3, GREEN, MATTE, 0, 0, HALF);
+  p.pop();
+  // The near side, for whoever comes by: strawberries on a table under a parasol, and a rug laid out for tea.
+  let w = p.world(6.8, 0, -6.4);
+  table(p, w[0], w[2], yaw0, 1.2, 0.7, K.check, 0.8);
+  p.add(CYL, 0.1, 0.84, 0, 0.52, 0.14, 0.52, K.cream);
+  for (let k = 0; k < 16; k++) {
+    const a = k * 2.39, r = 0.2 * Math.sqrt((k + 0.5) / 16);
+    p.add(BALL, 0.1 + r * Math.sin(a), 0.99 + 0.05 * (1 - r / 0.2), r * Math.cos(a), 0.07, 0.08, 0.07, BERRY);
+  }
+  p.add(CYL, 0.45, 0.84, 0.18, 0.12, 0.16, 0.12, K.cream);
+  p.seg(0.45, 0.98, 0.18, 0.52, 1.02, 0.18, 0.03, K.cream);
+  parasol(p, -0.4, 0, 0, 2.4, 1.0, PARASOL[2]);
+  home();
+  const ck = CHECK[0], RX = 7.0, RZ = -3.4;
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) p.add(BOX, RX - 1.05 + (i + 0.5) * 0.35, 0.04, RZ - 0.9 + (j + 0.5) * 0.45, 0.36, 0.02, 0.46, ck[(i + j) % 2], WOOL);
+  p.add(CYL, RX + 0.35, 0.05, RZ, 0.36, 0.02, 0.36, K.cream);
+  for (let k = 0; k < 3; k++) p.add(ROOF, RX + 0.25 + k * 0.1, 0.07, RZ, 0.15, 0.11, 0.05, k % 2 ? K.straw : C("#e9d7a8"), MATTE, 0, 0, k * 0.4);
+  p.add(BALL, RX - 0.4, 0.14, RZ + 0.1, 0.22, 0.18, 0.22, POT[1]);
+  p.seg(RX - 0.4, 0.14, RZ + 0.2, RX - 0.4, 0.2, RZ + 0.32, 0.04, POT[1]);
+  seat("rug", "tea", RX, 0.05, RZ - 0.65, 0);
+  seat("rug", "tea", RX, 0.05, RZ + 0.65, PI);
+  // The players' places to begin from, either end; the game moves them.
+  seat("player-a", "play", 0.9, 0, -8.8, 0);
+  seat("player-b", "play", -0.9, 0, 8.8, PI);
+  // Where the balls that floated away hang now, high over the court.
+  for (let k = 0; k < 12; k++) {
+    const a = k * 2.39996, r = 3 + 7 * Math.sqrt((k + 0.5) / 12), l = p.world(r * 0.7 * Math.sin(a), 9 + 3 * (((k * 0.618) % 1)), r * Math.cos(a));
+    lost.push(l);
+  }
+  p.gathers.push({ kind: "tennis", id: "tennis", name: f.name, x: it.x, y: f.h + 0.03, z: it.z, yaw: yaw0, r: f.r, seats, lost });
+};
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The people. A rigged agent's hands are placed by the act it's at; the rest use the poses everyone else has.
-const SEATED = new Set(["hookah", "listen", "dice", "tea", "sitread", "music", "knit", "sit"]);
+const SEATED = new Set(["hookah", "listen", "dice", "tea", "sitread", "music", "knit", "sit", "watch", "berries"]);
 const FEET_STAND = [0.12, 0.12, 0.02, -0.12, 0.12, 0.02], FEET_CROSS = [-0.12, 0.07, 0.3, 0.12, 0.07, 0.34], KNEE_CROSS = [0.9, 0.45, 0.5];
 const SPEAK = [[0.36, 0.37, 0.3], [0.3, 0.62, 0.38], [0.42, 0.52, 0.2]];
 const RIG = { hy: 0.68, hz: 0, lean: 0.05, feet: FEET_STAND, hands: [0, 0, 0, 0, 0, 0], knee: null };
@@ -456,6 +623,7 @@ class Scene {
         a.listening = true;
       }
     }
+    this.cue?.(t);
     for (const a of this.agents) {
       a.talk = ease(a.talk, a.speaking ? 1 : 0, dt * 3);
       a.talkW = ease(a.talkW, a.listening ? 0.85 : 0, dt * 2);
@@ -475,7 +643,10 @@ class Scene {
   person(p, a, t, night) {
     const ph = a.ph, k = a.talk, br = Math.sin(t * 1.9 + ph) * 0.005;
     let pose = null, nod = 0, headYaw = 0, hold = null, c = 0, hy = 0;
-    switch (a.act) {
+    // A gathering may pose its own people (a player mid-swing); it hands back where they look and what they hold.
+    const own = this.pose?.(a, t, br, k);
+    if (own) ({ nod, hold } = own);
+    else switch (a.act) {
       case "grill": {
         hy = stand(br); nod = 0.4 - 0.3 * k;
         const s = Math.sin(t * 2.3 + ph);
@@ -539,8 +710,9 @@ class Scene {
       case "listen": pose = "tea"; break;
       default: pose = a.act;
     }
-    const w = Math.max(a.attend, a.talkW), ay = a.attend >= a.talkW ? a.attendYaw : a.talkYaw;
-    person(p, a.x, a.y, a.z, a.yaw, a.look, { t, night, pose: pose ?? undefined, rig: pose ? undefined : RIG, nod, headYaw, attend: w, attendYaw: ay, wave: a.wave, hand: this.H });
+    // Someone intent on something (a ball in play) keeps their eyes on it, visitor or no.
+    const w = a.focus ? a.talkW : Math.max(a.attend, a.talkW), ay = a.focus || a.attend < a.talkW ? a.talkYaw : a.attendYaw;
+    person(p, a.x, a.y + (own?.lift ?? 0), a.z, a.yaw, a.look, { t, night, pose: pose ?? undefined, rig: pose ? undefined : RIG, nod, headYaw, attend: w, attendYaw: ay, wave: a.wave, hand: this.H });
     p.blob(a.x, a.y, a.z, a.seated ? 0.46 : 0.36, a.seated ? 0.5 : 0.36, a.yaw, 0.5);
     const H = this.H;
     if (hold === "fan") {
@@ -581,7 +753,7 @@ class Scene {
       p.frame(H[0], H[1], H[2], a.yaw, 1, 0);
       p.add(BOX, 0.02, 0.02, 0.04, 0.045, 0.045, 0.045, K.cream);
       p.add(BOX, -0.03, 0.03, 0.05, 0.045, 0.045, 0.045, K.cream);
-    }
+    } else if (hold) this.held?.(p, a, hold, t, night);
   }
 }
 
@@ -704,8 +876,343 @@ class Picnic extends Scene {
   }
 }
 
+// The Love-All Lawn's game. Two players who have never kept score play long slow rallies, the ball a pale gold moon that
+// hangs at the top of each arc; and every rally ends the same way, the last ball rising off a racket on its own dandelion
+// clock to join the others overhead. The umpire calls it, the ball kid fetches another, the bank claps. Everything here
+// is in court metres (x across, z along, the net at z 0) until it's drawn.
+const T_PREP = 2.4, T_SHOT = 2.6, T_FLOAT = 5, RALLY = [7, 5, 9, 6], S_BOUNCE = 0.72, S_LEAVE = 0.45, HIT = 0.96, BR = 0.075;
+const POINT = RALLY.map(n => T_PREP + (n - 1 + S_LEAVE) * T_SHOT + T_FLOAT), CYCLE = POINT.reduce((a, b) => a + b, 0);
+// A forehand: [time from contact, right hand x, y, z, the racket's turn from straight ahead]. At contact its sweet spot
+// is SWEET to the player's right and ahead of their feet.
+const SWING = [[-0.9, 0.2, 0.88, 0.28, -0.1], [-0.35, 0.5, 0.92, -0.18, 2.5], [0, 0.42, 0.96, 0.32, 1.5], [0.3, -0.1, 1.18, 0.32, -0.7], [1.0, 0.2, 0.88, 0.28, -0.1]];
+const SWEET = [0.834, 0.35], REST = SWING[0].slice(1);
+// The ball kid's throw to the server, [time into the point, hand x, y, z], from a crouch by the net post.
+const THROW = [[0, 0.2, 0.62, 0.3], [0.3, 0.3, 1.25, -0.12], [0.5, 0.22, 1.4, 0.38], [0.85, 0.25, 1.0, 0.35], [1.4, 0.18, 0.55, 0.26]];
+const T_THROW = 0.5, T_BOUNCE = 1.45, T_CATCH = 1.85, T_TOSS = 2.05;
+const TENNIS_SIT = ["watch", "berries", "sitread", "tea"], RACKET = C("#9a6a3e"), GRIP = C("#efe6cf"), STRING = C("#f6f0dc");
+const FEET_PLAY = [0, 0, 0, 0, 0, 0], SW = [0, 0, 0, 0], TH = [0, 0, 0], W2 = [0, 0], F1 = [0, 0, 0], F2 = [0, 0, 0], GB = [0, 0, 0];
+const rnd = (P, k) => { const x = Math.sin(P * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+// Through a list of keys [time, ...values] at time u, eased at each key unless `lin`.
+function keyed(K, u, out, lin = false) {
+  let i = 0;
+  while (i < K.length - 2 && u >= K[i + 1][0]) i++;
+  const A = K[i], B = K[i + 1], f = lin ? clamp((u - A[0]) / (B[0] - A[0]), 0, 1) : sstep(A[0], B[0], u);
+  for (let j = 1; j < A.length; j++) out[j - 1] = A[j] + (B[j] - A[j]) * f;
+  return out;
+}
+// A dandelion clock over a ball: a stalk and a crown of fine hairs, `g` grown.
+function clock(p, x, y, z, g, t, ph, night) {
+  if (g < 0.02) return;
+  p.frame(x, y, z, t * 0.4 + ph, 1, 0);
+  p.push(0, 0, 0, 0, 0.12 * Math.sin(t * 0.9 + ph), 0.12 * Math.cos(t * 0.7 + ph));
+  const L = 0.3 * g, R = 0.2 * g, y1 = L + 0.08 * g;
+  p.seg(0, 0.05, 0, 0, L, 0, 0.008, FLUFF);
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * TAU, x1 = R * Math.sin(a), z1 = R * Math.cos(a);
+    p.seg(0, L, 0, x1, y1, z1, 0.006, FLUFF);
+    p.add(BALL, x1, y1, z1, 0.035 * g, 0.035 * g, 0.035 * g, FLUFF, GLOW, 0, 0.3 + 0.5 * night);
+  }
+  p.pop();
+}
+
+class Tennis extends Scene {
+  constructor(g, env, used) {
+    super(g);
+    const S = env.gatherings?.tennis ?? {}, cast = (S.cast ?? []).filter(d => !used.has(d.id)), taken = new Set();
+    const next = role => { const d = cast.find(c => c.role === role && !taken.has(c.id)); if (d) taken.add(d.id); return d; };
+    this.players = []; this.watchers = []; this.kid = null;
+    for (const s of g.seats) {
+      const d = next(s.role);
+      if (!d) continue;
+      const work = d.style?.work, act = s.role === "spectator" || s.role === "rug" ? (TENNIS_SIT.includes(work) ? work : s.act) : s.act;
+      const a = this.member(d, { ...s, act });
+      a.gaze = 0; a.late = !!d.style?.late;
+      if (act === "play") Object.assign(a, { side: s.role === "player-a" ? 0 : 1, gait: 0, mv: 0, th: 0, placed: false });
+      if (act === "play" || act === "umpire" || act === "ballkid") a.focus = true;
+      if (act === "play") this.players.push(a);
+      if (act === "watch" || act === "berries") this.watchers.push(a);
+      if (act === "ballkid") this.kid = a;
+    }
+    this.cos = Math.cos(g.yaw); this.sin = Math.sin(g.yaw);
+    this.cache = new Map(); this.Pn = 0; this.u = 0; this.d = this.point(0); this.tau = -1;
+    this.ball = [0, 1, 0]; this.bw = [g.x, g.y + 1, g.z]; this.bs = 0; this.fluff = 0;
+    this.tw = [0, 1, 2, 3].map(() => [0, 0, 0, 0]);
+    this.calls = (S.calls ?? []).filter(c => Array.isArray(c) && this.find(c[0]) && c[1]);
+    this.call = null;
+    (S.talk ?? []).forEach((c, i) => this.circle(c.lines ?? [], i));
+  }
+  // Court metres to the world.
+  toW(lx, ly, lz, out) {
+    out[0] = this.g.x + lx * this.cos + lz * this.sin; out[1] = this.g.y + ly; out[2] = this.g.z - lx * this.sin + lz * this.cos;
+    return out;
+  }
+  // Which point it is (they're numbered from the first) and how far into it.
+  at(t) {
+    const T = t + 11, k = Math.floor(T / CYCLE);
+    let u = T - k * CYCLE, j = 0;
+    while (j < 3 && u >= POINT[j]) u -= POINT[j++];
+    this.Pn = k * 4 + j; this.u = u; this.d = this.point(this.Pn);
+  }
+  // A point's rally: who serves, and where each shot is struck from (the last never arrives), and how high each goes.
+  point(P) {
+    let d = this.cache.get(P);
+    if (d) return d;
+    if (this.cache.size > 6) this.cache.clear();
+    const j = ((P % 4) + 4) % 4, n = RALLY[j], sv = ((P % 2) + 2) % 2, side = Math.floor(P / 2) % 2 ? -1 : 1, C = [], h = [];
+    for (let i = 0; i <= n; i++) {
+      const zs = (sv + i) % 2 ? 1 : -1, r1 = rnd(P, i), r2 = rnd(P, i + 40);
+      const x = i === 0 ? side * 0.9 : i === 1 ? -side * (0.8 + 1.2 * r1) : (r1 * 2 - 1) * 2.1;
+      C.push([x, zs * (i === 0 ? 8.5 : 7.2 + 1.1 * r2)]);
+      h.push(2.4 + 1.1 * rnd(P, i + 80));
+    }
+    d = { n, sv, C, h, L: POINT[j], tl: T_PREP + (n - 1 + S_LEAVE) * T_SHOT, keys: [null, null] };
+    this.cache.set(P, d);
+    return d;
+  }
+  // Where a player stands to meet a ball struck at c.
+  stand(s, c) { return s ? [c[0] + SWEET[0], c[1] + SWEET[1]] : [c[0] - SWEET[0], c[1] - SWEET[1]]; }
+  // A player's places through a point: ready, then each ball they go to, then ready for the next point.
+  keys(P, s) {
+    const d = this.point(P);
+    if (d.keys[s]) return d.keys[s];
+    const K = [[0, ...this.stand(s, d.C[d.sv === s ? 0 : 1])]];
+    for (let i = 0; i <= d.n; i++) if ((d.sv + i) % 2 === s) K.push([T_PREP + i * T_SHOT, ...this.stand(s, d.C[i])]);
+    const e = this.point(P + 1);
+    K.push([d.L, ...this.stand(s, e.C[e.sv === s ? 0 : 1])]);
+    return (d.keys[s] = K);
+  }
+  where(s, out) {
+    const K = this.keys(this.Pn, s), u = this.u;
+    let i = 0;
+    while (i < K.length - 2 && u >= K[i + 1][0]) i++;
+    const A = K[i], B = K[i + 1], a = Math.min(A[0] + 0.35, (A[0] + B[0]) / 2), b = Math.max(B[0] - 0.5, a + 0.05), m = sstep(a, b, u);
+    out[0] = A[1] + (B[1] - A[1]) * m; out[1] = A[2] + (B[2] - A[2]) * m;
+    return out;
+  }
+  // Shot i, f of the way along: a slow lob to the bounce (lingering at the top), then up to meet the next racket.
+  arc(d, i, f, out) {
+    const A = d.C[i], B = d.C[i + 1], bx = A[0] + (B[0] - A[0]) * S_BOUNCE, bz = A[1] + (B[1] - A[1]) * S_BOUNCE;
+    if (f < S_BOUNCE) {
+      const q = f / S_BOUNCE, w = q + (0.5 / TAU) * Math.sin(TAU * q);
+      out[0] = A[0] + (bx - A[0]) * w; out[2] = A[1] + (bz - A[1]) * w;
+      out[1] = HIT + (BR - HIT) * w + 4 * (d.h[i] - (HIT + BR) / 2) * w * (1 - w);
+    } else {
+      const q = (f - S_BOUNCE) / (1 - S_BOUNCE);
+      out[0] = bx + (B[0] - bx) * q; out[2] = bz + (B[1] - bz) * q;
+      out[1] = BR + (HIT - BR) * q + 3.36 * q * (1 - q);
+    }
+    return out;
+  }
+  // The ball kid's hand, from their crouch by the post (they face across the court), in court metres.
+  kidHand(u, out) {
+    keyed(THROW, u, TH);
+    out[0] = KID[0] + TH[2]; out[1] = TH[1] + 0.05; out[2] = KID[1] - TH[0];
+    return out;
+  }
+  // Before the serve: the new ball thrown from the kid, one bounce up into the server's hand, then the toss.
+  prep(d, u, out) {
+    if (u < T_THROW) return this.kidHand(u, out);
+    const s = d.sv, f = s ? -1 : 1, S = this.stand(s, d.C[0]), hx = S[0] - 0.1 * f, hz = S[1] + 0.42 * f, hy = 1.04;
+    const R = this.kidHand(T_THROW, F1), dx = R[0] - hx, dz = R[2] - hz, l = Math.hypot(dx, dz) || 1, px = hx + (dx / l) * 1.5, pz = hz + (dz / l) * 1.5;
+    let q;
+    if (u < T_BOUNCE) {
+      q = (u - T_THROW) / (T_BOUNCE - T_THROW);
+      out[0] = R[0] + (px - R[0]) * q; out[2] = R[2] + (pz - R[2]) * q; out[1] = R[1] + (BR - R[1]) * q + 6.4 * q * (1 - q);
+    } else if (u < T_CATCH) {
+      q = (u - T_BOUNCE) / (T_CATCH - T_BOUNCE);
+      out[0] = px + (hx - px) * q; out[2] = pz + (hz - pz) * q; out[1] = BR + (hy - BR) * q + 1.4 * q * (1 - q);
+    } else if (u < T_TOSS) {
+      out[0] = hx; out[1] = hy; out[2] = hz;
+    } else {
+      q = (u - T_TOSS) / (T_PREP - T_TOSS);
+      const C0 = d.C[0];
+      out[0] = hx + (C0[0] - hx) * q; out[2] = hz + (C0[1] - hz) * q; out[1] = hy + (HIT - hy) * q + 1.4 * q * (1 - q);
+    }
+    return out;
+  }
+  // The last shot of a rally, lifting off on the air: it dips a little, slows, and rises away, swaying.
+  float(d, tau, out) {
+    this.arc(d, d.n - 1, S_LEAVE, F1); this.arc(d, d.n - 1, S_LEAVE - 0.01, F2);
+    const k = 1 / (0.01 * T_SHOT), vx = (F1[0] - F2[0]) * k, vy = (F1[1] - F2[1]) * k, vz = (F1[2] - F2[2]) * k, l = Math.hypot(vx, vz) || 1;
+    const e = (1 - Math.exp(-0.8 * tau)) / 0.8, sw = 0.35 * Math.sin(tau * 1.3) * sstep(0.5, 2.5, tau);
+    out[0] = F1[0] + vx * e - (vz / l) * sw; out[2] = F1[2] + vz * e + (vx / l) * sw;
+    out[1] = F1[1] + (vy * (1 - Math.exp(-2 * tau))) / 2 + 0.4 * tau * tau;
+    return out;
+  }
+  // The ball at u into the current point; gives how long it's been floating, or -1.
+  ballAt(u, out) {
+    const d = this.d;
+    if (u < T_PREP) { this.prep(d, u, out); return -1; }
+    if (u < d.tl) { const s = (u - T_PREP) / T_SHOT, i = Math.floor(s); this.arc(d, i, s - i, out); return -1; }
+    this.float(d, u - d.tl, out);
+    return u - d.tl;
+  }
+  step(dt, t) {
+    this.at(t);
+    for (const a of this.watchers) a.listening = true;
+    super.step(dt, t);
+    const g = this.g;
+    for (const a of this.players) {
+      this.where(a.side, W2);
+      const x = g.x + W2[0] * this.cos + W2[1] * this.sin, z = g.z - W2[0] * this.sin + W2[1] * this.cos, m = a.placed ? Math.hypot(x - a.x, z - a.z) : 0;
+      a.x = x; a.z = z; a.placed = true;
+      a.gait += m * 9; a.mv = ease(a.mv, clamp(m / Math.max(dt, 1e-3) / 1.1, 0, 1), dt * 6);
+    }
+    this.tau = this.ballAt(this.u, this.ball);
+    this.toW(this.ball[0], this.ball[1], this.ball[2], this.bw);
+    this.bs = this.tau < 0 ? 1 : 1 - sstep(3.5, T_FLOAT, this.tau);
+    this.fluff = this.tau < 0 ? 0 : sstep(0.3, 1.5, this.tau);
+    for (let k = 0; k < 4; k++) {
+      const q = this.tw[k], uk = this.u - 0.06 * (k + 1);
+      q[3] = uk >= T_THROW && (uk < T_CATCH || uk > T_TOSS) ? 1 : 0;
+      if (q[3]) { this.ballAt(uk, GB); this.toW(GB[0], GB[1], GB[2], q); }
+    }
+    // Eyes on the ball: the players, the umpire and the kid always; the bank whenever it isn't talking.
+    const busy = new Set(), [bx, by, bz] = this.bw;
+    for (const c of this.circles) if (c.now) for (const id of c.members) busy.add(id);
+    for (const a of this.agents) {
+      const watching = a.focus || (this.watchers.includes(a) && !busy.has(a.id));
+      if (!watching) { a.gaze = ease(a.gaze, 0, dt * 3); continue; }
+      const dx = bx - a.x, dz = bz - a.z;
+      a.talkYaw = clamp(wrap(Math.atan2(dx, dz) - a.yaw), -1.2, 1.2);
+      if (a.focus) a.talkW = 0.95;
+      a.gaze = -0.55 * clamp(Math.atan2(by - a.y - (a.seated ? 1.0 : 1.6), Math.hypot(dx, dz)), -0.4, 1.1);
+    }
+  }
+  // The umpire's call, or the kid's, a moment after the ball has gone up; each point has the next one.
+  cue() {
+    this.call = null;
+    const n = this.calls.length, d = this.d;
+    if (!n || !d) return;
+    const t0 = d.tl + 0.8, [id, text] = this.calls[((this.Pn % n) + n) % n], dur = 1.6 + 0.055 * text.length, a = this.find(id);
+    if (!a || this.u < t0 || this.u > t0 + dur) return;
+    a.speaking = true;
+    this.call = { a, id, key: `${id}:call:${this.Pn}`, text, u: (this.u - t0) / dur };
+  }
+  says(out) {
+    const n = out.length;
+    super.says(out);
+    const c = this.call;
+    if (!c) return;
+    for (let i = out.length - 1; i >= n; i--) if (out[i].id === c.id) out.splice(i, 1);
+    out.push({ id: c.id, key: c.key, x: c.a.x, y: c.a.y + c.a.head + 0.1, z: c.a.z, text: c.text, u: c.u });
+  }
+  pose(a, t, br, k) {
+    const u = this.u, d = this.d;
+    switch (a.act) {
+      case "play": return this.play(a, t, u, d);
+      case "umpire": {
+        const hy = stand(br);
+        hands(0.22, 0.95, 0.32, -0.22, 0.95, 0.32);
+        gesture(t, a.ph, hy, k);
+        return { nod: a.gaze };
+      }
+      case "ballkid": return this.fetch(a, t, u, d, br);
+      case "watch": {
+        const hy = cross(), tau = this.tau - (a.late ? 2.1 : 0), clap = tau > 0 ? sstep(0.3, 0.6, tau) * (1 - sstep(2.3, 2.6, tau)) : 0;
+        const rx = 0.2 + (0.03 + 0.09 * Math.abs(Math.sin(t * 9 + a.ph)) - 0.2) * clap, y = 0.42 + 0.36 * clap, z = 0.34 - 0.02 * clap;
+        hands(rx, y, z, -rx, y, z);
+        gesture(t, a.ph, hy, k * 0.7);
+        return { nod: a.gaze };
+      }
+      case "berries": {
+        const hy = cross(), c = (t / 6 + a.ph) % 1, m = c < 0.15 ? 0 : c < 0.32 ? sstep(0.15, 0.32, c) : c < 0.5 ? 1 : 1 - sstep(0.5, 0.68, c);
+        const dip = c < 0.15 ? Math.sin((c / 0.15) * PI) : 0;
+        hands(0.12 - 0.08 * m - 0.14 * dip, 0.46 + 0.4 * m - 0.03 * dip, 0.32 - 0.14 * m, -0.1, 0.44, 0.32);
+        gesture(t, a.ph, hy, k * 0.6 * (1 - m));
+        a.berry = c > 0.1 && c < 0.45;
+        return { nod: m > 0.5 ? 0.12 : a.gaze, hold: "bowl" };
+      }
+      default: return null;
+    }
+  }
+  // A player's body: knees bent and on their toes, shuffling as they go; the racket hand through its forehand at each
+  // ball of theirs, the other out for balance (and for the serve, holding the ball the kid sent).
+  play(a, t, u, d) {
+    const g = a.gait, mv = a.mv, F = FEET_PLAY, sp = 0.2 + 0.06 * mv * Math.sin(g);
+    RIG.hy = 0.64 - 0.03 * mv * Math.abs(Math.sin(g)) + 0.008 * Math.sin(t * 4 + a.ph) * (1 - mv); RIG.hz = 0; RIG.lean = 0.18; RIG.knee = null;
+    F[0] = sp; F[1] = 0.12 + 0.07 * mv * Math.max(0, Math.cos(g)); F[2] = 0.05;
+    F[3] = -sp; F[4] = 0.12 + 0.07 * mv * Math.max(0, -Math.cos(g)); F[5] = -0.03;
+    RIG.feet = F;
+    let ds = 9;
+    for (let i = a.side === d.sv ? 0 : 1; i < d.n; i += 2) { const e = u - (T_PREP + i * T_SHOT); if (Math.abs(e) < Math.abs(ds)) ds = e; }
+    const S = ds > -0.9 && ds < 1.0 ? keyed(SWING, ds, SW, true) : REST, H = RIG.hands;
+    H[0] = S[0]; H[1] = S[1]; H[2] = S[2]; a.th = S[3];
+    let lx = -0.04, ly = 0.9, lz = 0.38;
+    const bal = ds > -0.5 && ds < 0.6 ? Math.sin(((ds + 0.5) / 1.1) * PI) : 0;
+    lx += (-0.32 - lx) * bal; ly += (1.0 - ly) * bal; lz += (0.28 - lz) * bal;
+    if (a.side === d.sv && u < T_PREP + 0.2) {
+      const m = sstep(1.1, 1.5, u) * (1 - sstep(2.15, 2.4, u)), up = sstep(T_TOSS - 0.05, T_TOSS + 0.1, u);
+      lx += (-0.1 - lx) * m; ly += (1.0 + 0.14 * up - ly) * m; lz += (0.42 - lz) * m;
+    }
+    H[3] = lx; H[4] = ly; H[5] = lz;
+    return { nod: a.gaze, hold: "racket" };
+  }
+  // The ball kid: crouched by the post, up to throw the next ball in, and up on their toes reaching after one that floats.
+  fetch(a, t, u, d, br) {
+    const tau = u - d.tl, thr = u < 1.7 ? 1 - sstep(1.3, 1.7, u) : 0;
+    const reach = tau > 0 ? sstep(0.4, 1.0, tau) * (1 - sstep(3.0, 3.8, tau)) : 0, rise = tau > 0 ? sstep(T_FLOAT - 0.6, T_FLOAT, tau) : 0;
+    const up = Math.max(thr, reach, rise), low = 1 - up;
+    stand(br);
+    RIG.hy = 0.68 - 0.15 * low; RIG.lean = 0.05 + 0.3 * low;
+    keyed(THROW, u, TH);
+    const H = RIG.hands, rh = thr > 0 ? TH : null;
+    H[0] = 0.17; H[1] = 0.46; H[2] = 0.3; H[3] = -0.17; H[4] = 0.46; H[5] = 0.3;
+    if (rh) for (let j = 0; j < 3; j++) { H[j] += (rh[j] - H[j]) * thr; H[3 + j] += ([-0.2, 0.85, 0.25][j] - H[3 + j]) * thr; }
+    for (let j = 0; j < 3; j++) { const R = [0.16, 1.66, 0.2][j]; H[j] += (R - H[j]) * reach; H[3 + j] += ((j ? R : -R) - H[3 + j]) * reach; }
+    return { nod: a.gaze, lift: 0.08 * reach * Math.abs(Math.sin(tau * 6)) };
+  }
+  held(p, a, hold, t) {
+    const H = this.H;
+    if (hold === "racket") {
+      // A wooden racket, its face across the line of the handle.
+      p.frame(H[0], H[1], H[2], a.yaw + a.th, 1, 0);
+      p.seg(0, 0, -0.06, 0, 0, 0.23, 0.036, GRIP);
+      for (const s of [-1, 1]) p.seg(0, 0, 0.2, 0, s * 0.07, 0.28, 0.018, RACKET);
+      p.add(TORUS, 0, 0, 0.415, 0.3, 0.24, 0.25, RACKET, MATTE, 0, 0, HALF);
+      for (const dz of [-0.06, 0, 0.06]) { const hh = 0.1 * Math.sqrt(1 - (dz / 0.126) ** 2); p.seg(0, -hh, 0.415 + dz, 0, hh, 0.415 + dz, 0.006, STRING); }
+      for (const dy of [-0.045, 0, 0.045]) { const hl = 0.126 * Math.sqrt(1 - (dy / 0.1) ** 2); p.seg(0, dy, 0.415 - hl, 0, dy, 0.415 + hl, 0.006, STRING); }
+    } else if (hold === "bowl") {
+      p.frame(a.x, a.y, a.z, a.yaw, 1, 0);
+      p.add(CYL, -0.1, 0.37, 0.32, 0.2, 0.06, 0.2, K.cream);
+      for (let j = 0; j < 5; j++) p.add(BALL, -0.1 + 0.05 * Math.sin(j * 2.5), 0.44, 0.32 + 0.05 * Math.cos(j * 2.5), 0.05, 0.06, 0.05, BERRY);
+      if (a.berry) {
+        p.frame(H[0], H[1], H[2], a.yaw, 1, 0);
+        p.add(BALL, 0, 0.03, 0.04, 0.05, 0.065, 0.05, BERRY);
+        p.add(CONE, 0, 0.06, 0.04, 0.045, 0.02, 0.045, K.leafDark);
+      }
+    }
+  }
+  draw(p, t, night) {
+    super.draw(p, t, night);
+    const g = this.g, b = this.bw, s = this.bs;
+    if (s > 0.01) {
+      const z = 0.15 * s;
+      p.frame(b[0], b[1], b[2], t * 2, 1, 0);
+      p.add(BALL, 0, 0, 0, z, z, z, FUZZ, GLOW, 0, 0.35 + 0.5 * night);
+      p.glow(0, 0, 0, 0.32 * s, FUZZ, 0.35 + 0.45 * night);
+      for (let k = 0; k < 4; k++) {
+        const q = this.tw[k];
+        if (!q[3]) continue;
+        p.frame(q[0], q[1], q[2], 0, 1, 0);
+        p.glow(0, 0, 0, 0.17 * s * (1 - 0.18 * k), FUZZ, 0.3 - 0.06 * k);
+      }
+      clock(p, b[0], b[1], b[2], this.fluff * s, t, 0, night);
+      p.blob(b[0], g.y, b[2], 0.08, 0.08, 0, 0.4 * clamp(1 - (b[1] - g.y) / 5, 0, 1));
+    }
+    // Every ball that ever floated off, still up there.
+    for (let i = 0; i < g.lost.length; i++) {
+      const L = g.lost[i], x = L[0] + 0.25 * Math.sin(t * 0.21 + i), y = L[1] + 0.35 * Math.sin(t * 0.37 + i * 1.7), z = L[2] + 0.25 * Math.cos(t * 0.17 + i * 2.3);
+      p.frame(x, y, z, 0, 1, 0);
+      p.add(BALL, 0, 0, 0, 0.12, 0.12, 0.12, FUZZ, GLOW, 0, 0.4 + 0.5 * night);
+      p.glow(0, 0, 0, 0.45, FUZZ, 0.2 + 0.5 * night);
+      clock(p, x, y, z, 1, t, i, night);
+    }
+  }
+}
+
 // People a gathering laid out in a chunk; `used` holds the ids already out somewhere else.
 export function makeScene(g, env, used) {
-  const sc = g.kind === "souk" ? new Souk(g, env, used) : g.kind === "picnic" ? new Picnic(g, env, used) : null;
+  const sc = g.kind === "souk" ? new Souk(g, env, used) : g.kind === "picnic" ? new Picnic(g, env, used) : g.kind === "tennis" ? new Tennis(g, env, used) : null;
   return sc && (sc.agents.length || sc.rider) ? sc : null;
 }

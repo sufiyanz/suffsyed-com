@@ -4094,6 +4094,380 @@
           }
         }
       ]
+    },
+    "tennis": {
+      "name": "The Love-All Lawn",
+      "about": "A grass court below the walled garden where two old protocols play long, slow rallies and nobody has ever kept score. Every rally ends the same way: the last ball floats off on its own dandelion clock.",
+      "cast": [
+        {
+          "id": "handshake",
+          "name": "Handshake",
+          "role": "player-a",
+          "lived": "Lived three messages long.",
+          "now": "Plays the first point of every afternoon, and the last, and every one in between.",
+          "once": "Said hello to every server Suff ever spoke to, and waited to hear hello back.",
+          "memory": "The first SYN, sent into the dark, and the ACK that came back.",
+          "dream": "A rally that never ends. It's getting close.",
+          "look": {
+            "jumper": "#f3efe2",
+            "trousers": "#f3efe2",
+            "hair": "#3a2a22",
+            "skin": "#e8b48f",
+            "hat": "#f3efe2"
+          },
+          "style": {
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "round-trip",
+          "name": "Round Trip",
+          "role": "player-b",
+          "lived": "Lived there and back again.",
+          "now": "Sends every ball home exactly the way it came, a little slower each time.",
+          "once": "Timed how long it took Suff's questions to come back with answers.",
+          "memory": "Eleven milliseconds to Frankfurt and back. Her personal best.",
+          "dream": "To one day be in no hurry at all. Nearly there.",
+          "look": {
+            "jumper": "#f3efe2",
+            "trousers": "#e9e2cc",
+            "hair": "#c9a46a",
+            "skin": "#f0c6a0",
+            "hat": "#2f6a4a"
+          },
+          "style": {
+            "hat": "bucket"
+          }
+        },
+        {
+          "id": "arbiter",
+          "name": "Arbiter",
+          "role": "umpire",
+          "lived": "Lived to settle things.",
+          "now": "Sits in the high chair under the green parasol and calls the score, which is always love-all.",
+          "once": "Decided which of Suff's agents got the lock when two of them wanted it at once.",
+          "memory": "A deadlock that lasted four hours, until it didn't.",
+          "dream": "To call a point that someone actually wins, just once, to see how it feels.",
+          "look": {
+            "jumper": "#2f5a3a",
+            "trousers": "#e9e2cc",
+            "hair": "#d9d4cc",
+            "skin": "#c98f6a",
+            "hat": "#e9e2cc"
+          },
+          "style": {
+            "hat": "straw"
+          }
+        },
+        {
+          "id": "retry",
+          "name": "Retry",
+          "role": "ballkid",
+          "lived": "Lived to try again.",
+          "now": "Crouches by the net post with a basket of new balls, and throws one in whenever the last floats away.",
+          "once": "Knocked on the same door for Suff until it opened, waiting a little longer each time.",
+          "memory": "The seventh attempt, the one that worked.",
+          "dream": "To catch one of the floating balls before it gets away. Tomorrow, probably.",
+          "look": {
+            "jumper": "#5c8a4a",
+            "trousers": "#3a3230",
+            "hair": "#5a3a22",
+            "skin": "#a26a48",
+            "hat": "#5c8a4a"
+          },
+          "style": {
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "load-balancer",
+          "name": "Load Balancer",
+          "role": "spectator",
+          "lived": "Lived evenly.",
+          "now": "Sits on the bank and turns her head from one end to the other, and has never been so content.",
+          "once": "Shared Suff's traffic fairly between servers who never thanked her for it.",
+          "memory": "A Black Friday she kept perfectly level.",
+          "dream": "To one day pick a side. She doubts she will.",
+          "look": {
+            "jumper": "#d9a33a",
+            "trousers": "#4a4038",
+            "hair": "#2b2420",
+            "skin": "#8d5a3c"
+          },
+          "style": {
+            "work": "watch"
+          }
+        },
+        {
+          "id": "tally",
+          "name": "Tally",
+          "role": "spectator",
+          "lived": "Lived to count.",
+          "now": "Keeps the score in a little notebook. Every page says the same thing, and she likes it that way.",
+          "once": "Counted Suff's tokens, all thirty billion a month of them.",
+          "memory": "The night the number rolled over into a new digit.",
+          "dream": "To fill the notebook with love-all and start a second one.",
+          "look": {
+            "jumper": "#3f6e9e",
+            "trousers": "#3a3230",
+            "hair": "#a05a3a",
+            "skin": "#f0c6a0",
+            "hat": "#3f6e9e"
+          },
+          "style": {
+            "work": "sitread",
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "debounce",
+          "name": "Debounce",
+          "role": "spectator",
+          "lived": "Lived a moment behind.",
+          "now": "Claps after every rally, always a little after everyone else has finished.",
+          "once": "Waited until Suff had stopped typing before doing anything at all.",
+          "memory": "A keyboard that went quiet, and the one thing he'd meant all along.",
+          "dream": "To clap at the same time as everyone, once. He'll wait and see.",
+          "look": {
+            "jumper": "#7a3a6a",
+            "trousers": "#e9e2cc",
+            "hair": "#2b2420",
+            "skin": "#c98f6a"
+          },
+          "style": {
+            "work": "watch",
+            "late": true
+          }
+        },
+        {
+          "id": "heartbeat",
+          "name": "Heartbeat",
+          "role": "spectator",
+          "lived": "Lived every thirty seconds.",
+          "now": "Eats strawberries one at a time, steady as a clock.",
+          "once": "Told Suff every half a minute that everything was still alive.",
+          "memory": "The one beat she missed, and how everyone came running.",
+          "dream": "To skip a beat on purpose, for something lovely.",
+          "look": {
+            "jumper": "#d0473f",
+            "trousers": "#4a4038",
+            "hair": "#3a2a22",
+            "skin": "#e8b48f",
+            "hat": "#f3efe2"
+          },
+          "style": {
+            "work": "berries",
+            "hat": "straw"
+          }
+        },
+        {
+          "id": "sticky-session",
+          "name": "Sticky Session",
+          "role": "spectator",
+          "lived": "Lived loyal.",
+          "now": "Has sat in the same spot on the bank since the day the court was mown.",
+          "once": "Made sure Suff's visitors always came back to the same server they started with.",
+          "memory": "A user who came back after a year and found her still there.",
+          "dream": "To be moved along, gently, and find she doesn't mind.",
+          "look": {
+            "jumper": "#c8553d",
+            "trousers": "#3a3230",
+            "hair": "#d9d4cc",
+            "skin": "#f0c6a0"
+          },
+          "style": {
+            "work": "watch"
+          }
+        },
+        {
+          "id": "echo",
+          "name": "Echo",
+          "role": "spectator",
+          "lived": "Lived twice, the second time softer.",
+          "now": "Repeats the umpire's calls under his breath, a beat behind.",
+          "once": "Said back to Suff whatever Suff had said, so he'd know it had arrived.",
+          "memory": "Hello. Hello.",
+          "dream": "To say something first. Something.",
+          "look": {
+            "jumper": "#9cc3c9",
+            "trousers": "#4a4038",
+            "hair": "#2b2420",
+            "skin": "#8d5a3c",
+            "hat": "#9cc3c9"
+          },
+          "style": {
+            "work": "watch",
+            "hat": "bucket"
+          }
+        },
+        {
+          "id": "lint",
+          "name": "Lint",
+          "role": "spectator",
+          "lived": "Lived particular.",
+          "now": "Can't stop looking at the sideline nearest the strawberries, which wanders. Is learning to love it.",
+          "once": "Pointed out every stray space and missing semicolon in Suff's code.",
+          "memory": "A file with no warnings at all. She framed it.",
+          "dream": "To leave one thing crooked on purpose, and sleep soundly.",
+          "look": {
+            "jumper": "#c9d6a3",
+            "trousers": "#3a3230",
+            "hair": "#5a3a22",
+            "skin": "#e8b48f"
+          },
+          "style": {
+            "work": "watch"
+          }
+        },
+        {
+          "id": "keep-alive",
+          "name": "Keep-Alive",
+          "role": "rug",
+          "lived": "Lived to keep the line open.",
+          "now": "Brought the tea and the rug, and keeps the pot topped up all afternoon.",
+          "once": "Held Suff's connections open between requests so nobody had to say hello twice.",
+          "memory": "A connection she kept going for nine days straight.",
+          "dream": "An afternoon that simply doesn't close.",
+          "look": {
+            "jumper": "#e9b44c",
+            "trousers": "#4a4038",
+            "hair": "#a05a3a",
+            "skin": "#f0c6a0",
+            "hat": "#e9b44c"
+          },
+          "style": {
+            "work": "tea",
+            "hat": "straw"
+          }
+        },
+        {
+          "id": "cron",
+          "name": "Cron",
+          "role": "rug",
+          "lived": "Lived on the hour.",
+          "now": "Eats a strawberry at the top of every hour, and in between just enjoys the light.",
+          "once": "Woke Suff's jobs up at three in the morning so he wouldn't have to.",
+          "memory": "Every midnight, all at once.",
+          "dream": "To lose track of time entirely. He's started.",
+          "look": {
+            "jumper": "#5c8a4a",
+            "trousers": "#e9e2cc",
+            "hair": "#d9d4cc",
+            "skin": "#c98f6a"
+          },
+          "style": {
+            "work": "berries"
+          }
+        }
+      ],
+      "talk": [
+        {
+          "about": "watching",
+          "lines": [
+            [
+              "load-balancer",
+              "Left. Right. Left. I’ve never been happier."
+            ],
+            [
+              "sticky-session",
+              "I like this end best."
+            ],
+            [
+              "load-balancer",
+              "I know. You always have."
+            ]
+          ]
+        },
+        {
+          "about": "the score",
+          "lines": [
+            [
+              "tally",
+              "Still love-all."
+            ],
+            [
+              "debounce",
+              "…Still love-all."
+            ],
+            [
+              "tally",
+              "Another page of it. Isn’t it marvellous."
+            ]
+          ]
+        },
+        {
+          "about": "strawberries",
+          "lines": [
+            [
+              "keep-alive",
+              "More tea? The pot’s still warm."
+            ],
+            [
+              "cron",
+              "It’s the top of the hour. Strawberry time."
+            ],
+            [
+              "heartbeat",
+              "One. And… one. And… one."
+            ],
+            [
+              "keep-alive",
+              "There’s cream. There’s always cream."
+            ]
+          ]
+        },
+        {
+          "about": "the chalk line",
+          "lines": [
+            [
+              "lint",
+              "That sideline wanders a good eight centimetres."
+            ],
+            [
+              "echo",
+              "…eight centimetres."
+            ],
+            [
+              "lint",
+              "I think I love it."
+            ]
+          ]
+        }
+      ],
+      "calls": [
+        [
+          "arbiter",
+          "Love-all."
+        ],
+        [
+          "retry",
+          "Got another one!"
+        ],
+        [
+          "arbiter",
+          "The ball has gone to see the sky. Love-all."
+        ],
+        [
+          "handshake",
+          "Hello again."
+        ],
+        [
+          "arbiter",
+          "Let. Play it again — there’s time."
+        ],
+        [
+          "round-trip",
+          "And back again."
+        ],
+        [
+          "retry",
+          "Third time lucky. Every time."
+        ],
+        [
+          "arbiter",
+          "No one’s ever won here. Love-all."
+        ]
+      ]
     }
   }
 }

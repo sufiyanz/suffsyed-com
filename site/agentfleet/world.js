@@ -189,10 +189,11 @@ export class World {
     // The wanderers borrow a house's paper for their cards, and say where they came from in place of a house.
     const papers = [...this.houses.values()].map(h => h.paper).filter(Boolean);
     this.folk = readWanderers(root).map(w => ({ ...w, house: { name: w.haunt === "sands" ? "Wanders the sands" : "Wanders the glen", paper: papers[seedOf(w.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: w.lived } }));
-    const fete = readGatherings(root), souk = fete.souk ?? {}, picnic = fete.picnic ?? {}, ok = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.name);
+    const fete = readGatherings(root), souk = fete.souk ?? {}, picnic = fete.picnic ?? {}, tennis = fete.tennis ?? {}, ok = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.name);
     this.gatherings = {
       souk: { ...souk, cast: ok(souk.cast).map(c => ({ ...c, house: { name: souk.name ?? "Souk al-Baqi", paper: "#f1e2c4", sub: c.lived } })) },
       picnic: { ...picnic, cast: ok(picnic.cast).map(c => ({ ...c, house: { name: "Out for a picnic", paper: papers[seedOf(c.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: c.lived } })) },
+      tennis: { ...tennis, cast: ok(tennis.cast).map(c => ({ ...c, house: { name: `At ${tennis.name ?? "the Love-All Lawn"}`.replace("At The", "At the"), paper: "#eef0d8", sub: c.lived } })) },
     };
     // The work in the rooms: the houses lay it out as they're built, and each leaves a spot to find it by.
     this.works = new Map(readWorks(root).map(w => [w.id, w]));

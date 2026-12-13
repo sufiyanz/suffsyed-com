@@ -289,6 +289,9 @@ function fete(k, x, z, r, yaw, extra = {}) {
   const c = crossing(-2, 1), x = c[0] - 25, z = c[1] - 25;
   fete("souk", x, z, 14.5, Math.atan2(c[0] - x, c[1] - z), { name: "Souk al-Baqi" });
 }
+// The Love-All Lawn, a grass court in the fields below the walled garden, laid east to west so a rally crosses the eye
+// and the bank on its far side faces it.
+fete("tennis", -64, 28, 15, -84 * Math.PI / 180, { name: "The Love-All Lawn", lawn: true });
 const walkDist = (x, z) => {
   const [ax, az, bx, bz] = STUDY.walk, ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1);
   return Math.hypot(x - ax - ux * t, z - az - uz * t);
@@ -463,7 +466,14 @@ function heightAt(x, z, W, S, sand = 0, lane = 99) {
 }
 function yardAt(x, z) {
   // The study's patch of worn grass, ragged at the edge.
-  const dS = studyDist(x, z), own = dS < 9 ? 1 - smoothstep(5.2, 7.2, dS + (vnoise(x / 2.5, z / 2.5, 96) - 0.5) * 1.6) : 0;
+  const dS = studyDist(x, z);
+  let own = dS < 9 ? 1 - smoothstep(5.2, 7.2, dS + (vnoise(x / 2.5, z / 2.5, 96) - 0.5) * 1.6) : 0;
+  // A green gathering's ground is kept to lawn, its edge let go a little raggedly into the field.
+  for (const f of FETES) {
+    if (!f.lawn) continue;
+    const d = Math.hypot(x - f.x, z - f.z) - f.r;
+    if (d < 4) own = Math.max(own, 1 - smoothstep(-2.5, 1.5, d + (vnoise(x / 3, z / 3, 193) - 0.5) * 2));
+  }
   const [st, d] = nearestStation(x, z);
   // Out on the headland the worn ground has no neat edge.
   if (st.id === "observatory") return Math.max(own, 1 - smoothstep(8.8, 12.2, d + (vnoise(x / 4.5, z / 4.5, 97) - 0.5) * 5));

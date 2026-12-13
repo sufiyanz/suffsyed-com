@@ -34,6 +34,10 @@ PASTIMES = ("kite", "bubbles", "fish", "sit", "stargaze", "read", "net", "camera
 SOUK_ROLES = ("grill", "fan", "spice", "hookah-1", "hookah-2", "kahwa", "pour", "tokens", "haggle", "sweets", "rugs", "lamps",
               "story", "listen-1", "listen-2", "dice-1", "dice-2", "carpet")
 PICNIC_WORK = ("tea", "sitread", "music", "knit", "sit")
+# The places at the Love-All Lawn (one each for the players, the umpire and the ball kid), and what the onlookers do.
+TENNIS_ROLES = ("player-a", "player-b", "umpire", "ballkid", "spectator", "rug")
+TENNIS_ONE = ("player-a", "player-b", "umpire", "ballkid")
+TENNIS_WORK = ("watch", "berries", "sitread", "tea")
 # Where a wanderer haunts, if not the glen; and what a musician plays, if not the lute.
 HAUNTS = ("sands",)
 INSTRUMENTS = ("oud", "shamisen", "flute")
@@ -92,12 +96,12 @@ def load_fleet(root):
 
 
 def check_gatherings(gatherings, taken):
-    """The souk's people and the picnickers are agents like any other, each with a card: unique, and each with notes.
+    """The souk's people, the picnickers and the tennis crowd are agents like any other, each with a card: unique, and each with notes.
     Everyone at the souk has their own place there, and every line of talk is said by someone who's there to say it."""
     if not gatherings:
         return
-    souk, picnic = gatherings.get("souk") or {}, gatherings.get("picnic") or {}
-    cast = (souk.get("cast") or []) + (picnic.get("cast") or [])
+    souk, picnic, tennis = (gatherings.get(k) or {} for k in ("souk", "picnic", "tennis"))
+    cast = (souk.get("cast") or []) + (picnic.get("cast") or []) + (tennis.get("cast") or [])
     ids = [c.get("id") for c in cast]
     if len(ids) != len(set(ids)) or taken & set(ids):
         raise ValueError("agent(fleet) gathering ids must be unique, and differ from every other agent's")
@@ -116,6 +120,18 @@ def check_gatherings(gatherings, taken):
     for c in picnic.get("cast") or []:
         if (c.get("style") or {}).get("work") not in PICNIC_WORK or not c.get("says"):
             raise ValueError(f'agent(fleet) {c["id"]} at a picnic needs something to do ({", ".join(PICNIC_WORK)}) and to say')
+    if tennis:
+        roles = [c.get("role") for c in tennis.get("cast") or []]
+        if not set(roles) <= set(TENNIS_ROLES) or any(roles.count(r) != 1 for r in TENNIS_ONE):
+            raise ValueError(f'agent(fleet) the Love-All Lawn needs one each of {", ".join(TENNIS_ONE)}, and everyone else on the bank or the rug')
+        for c in tennis.get("cast") or []:
+            if c.get("role") in ("spectator", "rug") and (c.get("style") or {}).get("work") not in TENNIS_WORK:
+                raise ValueError(f'agent(fleet) {c["id"]} watching the tennis needs something to do ({", ".join(TENNIS_WORK)})')
+        there = {c["id"] for c in tennis.get("cast") or []}
+        said = [ln for circle in tennis.get("talk") or [] for ln in circle.get("lines") or []] + list(tennis.get("calls") or [])
+        for who, line in said:
+            if who not in there or not str(line).strip():
+                raise ValueError(f'agent(fleet) a line at the Love-All Lawn is said by {who!r}, who isn\'t there to say it')
 
 
 def within(span, outer):
