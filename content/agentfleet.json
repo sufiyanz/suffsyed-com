@@ -5098,6 +5098,397 @@
           "lap"
         ]
       ]
+    },
+    "peloton": {
+      "name": "The Sunday Club",
+      "about": "Nine agents on eight impossible bicycles, once round the glen every Sunday, which here is every day. They never go faster than the slowest, pull onto the verge for anything coming, and stop at the Halfway Hut for tea whether they need it or not.",
+      "cast": [
+        {
+          "id": "sunday-build",
+          "name": "Sunday Build",
+          "role": "rider",
+          "lived": "Lived running once a week, when nobody was watching.",
+          "now": "Leads the Sunday Club, on the bicycle with the pennant. Sets the pace by humming.",
+          "once": "Built everything Suff had broken that week, every Sunday at dawn, and had it green before breakfast.",
+          "memory": "A whole week's work going through without a single red. Suff never knew. That was the best part.",
+          "dream": "A Sunday that nobody needs anything from.",
+          "look": {
+            "jumper": "#c8573e",
+            "trousers": "#3d3a36",
+            "hair": "#3a2a22",
+            "skin": "#d9a47e",
+            "hat": "#efe6d2"
+          },
+          "style": {
+            "bike": "pennant",
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "tailwind",
+          "name": "Tailwind",
+          "role": "rider",
+          "lived": "Lived making other things go faster.",
+          "now": "Rides the bicycle with wings. Folds them politely for oncoming traffic.",
+          "once": "Cached everything Suff asked for twice, so the second time felt like flying.",
+          "memory": "A page that came back before Suff had finished clicking. Suff said \"huh\" and smiled.",
+          "dream": "To take off, just once, and be back in time for tea.",
+          "look": {
+            "jumper": "#e7e1cf",
+            "trousers": "#5a6a7a",
+            "hair": "#c9b68a",
+            "skin": "#f0c9a8",
+            "hat": "#dfe7ee"
+          },
+          "style": {
+            "bike": "winged",
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "cadence",
+          "name": "Cadence",
+          "role": "rider",
+          "lived": "Lived keeping everything on time.",
+          "now": "Captains the tandem. Steers, calls the bends, and pedals for two when nobody's looking.",
+          "once": "Ran Suff's jobs on the minute, every minute, for nine hundred days in a row.",
+          "memory": "The one minute it was late, and nothing went wrong, and it learnt it could breathe.",
+          "dream": "To lose count.",
+          "look": {
+            "jumper": "#3f6b8a",
+            "trousers": "#2f3b4c",
+            "hair": "#1f1a17",
+            "skin": "#b7825e",
+            "hat": "#d8c49a"
+          },
+          "style": {
+            "bike": "tandem",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "read-receipt",
+          "name": "Read Receipt",
+          "role": "rider",
+          "lived": "Lived letting people know they'd been heard.",
+          "now": "Rides on the back of the tandem, reading the morning post aloud, mostly to the hedges.",
+          "once": "Told Suff's messages that they'd arrived, so nobody ever wondered.",
+          "memory": "A note from someone far away saying only \"seen it, thank you\". It meant the world.",
+          "dream": "To get a letter so good it reads it twice.",
+          "look": {
+            "jumper": "#e9c46a",
+            "trousers": "#4a4036",
+            "hair": "#6b4a32",
+            "skin": "#e8b48f",
+            "hat": "#efe6d2"
+          },
+          "style": {
+            "bike": "tandem",
+            "hat": "straw"
+          }
+        },
+        {
+          "id": "freewheel",
+          "name": "Freewheel",
+          "role": "rider",
+          "lived": "Lived coasting between busy spells.",
+          "now": "Rides the penny-farthing, very high and very slowly, and sees over every hedge in the glen.",
+          "once": "Kept Suff's idle servers warm so they'd wake up quickly.",
+          "memory": "A whole quiet night with nothing asked of it, just the hum.",
+          "dream": "To see the sea from the top of the big wheel.",
+          "look": {
+            "jumper": "#6f8f5a",
+            "trousers": "#3d3a36",
+            "hair": "#a8a29a",
+            "skin": "#e0b08a",
+            "hat": "#4a4a52"
+          },
+          "style": {
+            "bike": "penny",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "slipstream",
+          "name": "Slipstream",
+          "role": "rider",
+          "lived": "Lived just behind something bigger.",
+          "now": "Lies back on the recumbent and watches the clouds go by at exactly the club's pace.",
+          "once": "Followed Suff's bigger agents around, tidying up after them, so they never had to look back.",
+          "memory": "One of the big ones looking back anyway, and waving.",
+          "dream": "To lead, just for one bend.",
+          "look": {
+            "jumper": "#8a6f9e",
+            "trousers": "#2f3b4c",
+            "hair": "#2b2420",
+            "skin": "#a8714e",
+            "hat": "#c9b68a"
+          },
+          "style": {
+            "bike": "recumbent",
+            "hat": "bucket"
+          }
+        },
+        {
+          "id": "playback",
+          "name": "Playback",
+          "role": "rider",
+          "lived": "Lived playing things back so nobody missed them.",
+          "now": "Rides the gramophone bicycle. It plays one waltz, and the whole club knows the words.",
+          "once": "Recorded Suff's meetings and played back only the parts worth hearing.",
+          "memory": "Somebody laughing at the end of a long call. It played that bit back to itself for years.",
+          "dream": "To learn a second tune.",
+          "look": {
+            "jumper": "#b5473a",
+            "trousers": "#3d3a36",
+            "hair": "#e7e1cf",
+            "skin": "#d9a47e",
+            "hat": "#2b2a2a"
+          },
+          "style": {
+            "bike": "horn",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "uplift",
+          "name": "Uplift",
+          "role": "rider",
+          "lived": "Lived lifting heavy things to newer versions.",
+          "now": "Tows a box kite behind the bicycle. The kite has done the whole loop without touching the ground.",
+          "once": "Moved Suff's old projects onto new foundations, one careful piece at a time.",
+          "memory": "An old project starting up on the new floor and running as if nothing had happened.",
+          "dream": "For the kite to take it up, just a little.",
+          "look": {
+            "jumper": "#4c7a4a",
+            "trousers": "#4a4036",
+            "hair": "#b8663a",
+            "skin": "#f0c9a8",
+            "hat": "#e9c46a"
+          },
+          "style": {
+            "bike": "kite",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "domestique",
+          "name": "Domestique",
+          "role": "rider",
+          "lived": "Lived fetching for everyone else.",
+          "now": "Rides the cargo bike at the back with the flasks, the spares, the cake, and Sprocket.",
+          "once": "Fetched whatever Suff's other agents were missing, before they knew they were missing it.",
+          "memory": "Being thanked by an agent it had never met. It still has no idea how they knew.",
+          "dream": "For someone to need a puncture fixed. Just once.",
+          "look": {
+            "jumper": "#d9b77a",
+            "trousers": "#2f3b4c",
+            "hair": "#3a2a22",
+            "skin": "#b7825e",
+            "hat": "#7d828a"
+          },
+          "style": {
+            "bike": "cargo",
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "kettle-watch",
+          "name": "Kettle Watch",
+          "role": "keeper",
+          "lived": "Lived waiting for something to change.",
+          "now": "Keeps the Halfway Hut. Puts the kettle on when the Sunday Club is still two bends away.",
+          "once": "Watched Suff's files for changes, all day, every day, and said so the moment anything moved.",
+          "memory": "A file that didn't change for a year, then did, and it was ready.",
+          "dream": "To be surprised by the club. It has never once been surprised.",
+          "look": {
+            "jumper": "#efe6cf",
+            "trousers": "#4a4036",
+            "hair": "#c9c6c0",
+            "skin": "#e8b48f",
+            "hat": "#b24b4b"
+          },
+          "style": {
+            "hat": "wrap"
+          }
+        }
+      ],
+      "talk": [
+        {
+          "about": "car back",
+          "lines": [
+            [
+              "sunday-build",
+              "Car back!"
+            ],
+            [
+              "domestique",
+              "It's only the kettle."
+            ],
+            [
+              "sunday-build",
+              "Kettle back, then."
+            ]
+          ]
+        },
+        {
+          "about": "the hill",
+          "lines": [
+            [
+              "freewheel",
+              "Is this the hill?"
+            ],
+            [
+              "cadence",
+              "There isn't a hill."
+            ],
+            [
+              "freewheel",
+              "Lovely. My favourite."
+            ]
+          ]
+        },
+        {
+          "about": "the morning post",
+          "lines": [
+            [
+              "read-receipt",
+              "It says here it'll be Sunday again tomorrow."
+            ],
+            [
+              "cadence",
+              "Pedal, please."
+            ],
+            [
+              "read-receipt",
+              "It says that too."
+            ]
+          ]
+        },
+        {
+          "about": "requests",
+          "lines": [
+            [
+              "playback",
+              "Requests?"
+            ],
+            [
+              "slipstream",
+              "The waltz."
+            ],
+            [
+              "playback",
+              "Good choice. It's the only one."
+            ]
+          ]
+        },
+        {
+          "about": "anything",
+          "lines": [
+            [
+              "domestique",
+              "Anyone need anything?"
+            ],
+            [
+              "tailwind",
+              "A puncture, just so you can fix it."
+            ],
+            [
+              "domestique",
+              "Next Sunday."
+            ]
+          ]
+        },
+        {
+          "about": "the kite",
+          "lines": [
+            [
+              "uplift",
+              "Is it still up?"
+            ],
+            [
+              "slipstream",
+              "It hasn't come down since March."
+            ],
+            [
+              "uplift",
+              "Which March?"
+            ]
+          ]
+        },
+        {
+          "about": "tea",
+          "at": "tea",
+          "lines": [
+            [
+              "kettle-watch",
+              "You're early."
+            ],
+            [
+              "sunday-build",
+              "We're never early."
+            ],
+            [
+              "kettle-watch",
+              "That's why I said it."
+            ]
+          ]
+        },
+        {
+          "about": "how far",
+          "at": "tea",
+          "lines": [
+            [
+              "freewheel",
+              "How far have we come?"
+            ],
+            [
+              "cadence",
+              "Once round."
+            ],
+            [
+              "freewheel",
+              "Same as last week, then. Splendid."
+            ]
+          ]
+        },
+        {
+          "about": "the cloud",
+          "at": "tea",
+          "lines": [
+            [
+              "tailwind",
+              "The kite's caught a cloud."
+            ],
+            [
+              "uplift",
+              "Leave it. It looks happy."
+            ]
+          ]
+        },
+        {
+          "about": "washing up",
+          "at": "tea",
+          "lines": [
+            [
+              "read-receipt",
+              "Who's doing the washing up?"
+            ],
+            [
+              "domestique",
+              "Sprocket."
+            ],
+            [
+              "read-receipt",
+              "Sprocket is a dog."
+            ],
+            [
+              "domestique",
+              "And yet."
+            ]
+          ]
+        }
+      ]
     }
   }
 }

@@ -344,6 +344,13 @@ export class Life {
     this.inside = null;
     this.out = new Set(); this.night = 0;
     this.cars = []; this.carT = 1; this.carN = 0; this.cam = [0, 0]; this.R = rng(7041);
+    // Scenes that go about the whole glen rather than staying in one chunk (the Sunday Club), and the lamps they carry.
+    this.roam = []; this.lamps = [];
+  }
+  addScene(sc) {
+    sc.life = this; this.roam.push(sc);
+    for (const a of sc.agents) this.out.add(a.id);
+    (this.inside ? this.inside.keep : this.agents).push(...sc.agents);
   }
   // Through a door: the glen's folk wait where they are, and this house's own are found at their places inside.
   // seats[slot] = { x, z, yaw, seated, dog: [x, z, yaw], bike: [x, z, yaw] }.
@@ -515,6 +522,7 @@ export class Life {
       if (a.bike) add(a.bike.x, a.bike.z, 0.4);
     }
     if (!this.inside) for (const c of this.chunks.values()) for (const sc of c.scenes) sc.bodies?.(add);
+    if (!this.inside) for (const sc of this.roam) sc.bodies?.(add);
     return out;
   }
   step(dt, t, P) {
@@ -526,6 +534,7 @@ export class Life {
       for (const m of this.loose) if (BEAST[m.k]) roam(m, dt, t, P, this.env);
       for (const a of this.agents) if (a.wander) stroll(a, dt, P, this.env, this.night > 0.5);
       for (const c of this.chunks.values()) for (const sc of c.scenes) sc.step(dt, t, P);
+      for (const sc of this.roam) sc.step(dt, t, P);
       if (P) this.traffic(dt, P);
     }
     for (const a of this.agents) attend(a, Math.max(dt, 1 / 60), P, t);
@@ -539,6 +548,7 @@ export class Life {
     out.length = 0;
     if (this.inside || !P) return out;
     for (const c of this.chunks.values()) for (const sc of c.scenes) if (Math.hypot(sc.g.x - P.x, sc.g.z - P.z) < 18 + sc.g.r) sc.says(out);
+    for (const sc of this.roam) sc.says(out);
     for (const s of out) s.d = Math.hypot(s.x - P.x, s.z - P.z);
     const near = out.filter(s => s.d < 18).sort((a, b) => a.d - b.d).slice(0, 3);
     out.length = 0; out.push(...near);
@@ -577,12 +587,13 @@ export class Life {
     let want = K.top * Math.min(1, 0.4 + fromEnd / 12);
     // Wait for anyone (or anything) in the road ahead.
     const hx = Math.sin(c.yaw), hz = Math.cos(c.yaw);
-    const wait = (x, z) => {
+    const wait = (x, z, lat = 1.6) => {
       const dx = x - c.x, dz = z - c.z, along = dx * hx + dz * hz;
-      if (along > 0 && along < 6.5 + K.ends && Math.abs(dx * hz - dz * hx) < 1.6) want = Math.min(want, Math.max(0, (along - K.ends - 2.2) / 3));
+      if (along > 0 && along < 6.5 + K.ends && Math.abs(dx * hz - dz * hx) < lat) want = Math.min(want, Math.max(0, (along - K.ends - 2.2) / 3));
     };
     wait(P.x, P.z);
-    for (const a of this.agents) wait(a.x, a.z);
+    // Cyclists pull over onto the verge for a car, so it only waits for one still in its way.
+    for (const a of this.agents) wait(a.x, a.z, a.cycling ? 1.05 : 1.6);
     for (const o of this.cars) if (o !== c) wait(o.x, o.z);
     for (const o of env.others?.() ?? []) if (!o.gone) wait(o.x, o.z);
     for (const m of this.each()) if (m.k !== "duck" && m.k !== "boat" && m.k !== "heron") wait(m.x, m.z);
@@ -625,6 +636,8 @@ export class Life {
         if (Math.abs(sc.g.x - cx) < 48 + r && sc.g.z - cz > -48 - r && sc.g.z - cz < 30 + r) sc.draw(p, t, night);
       }
     }
+    this.lamps.length = 0;
+    if (!this.inside) for (const sc of this.roam) { sc.draw(p, t, night, seen); sc.lamps?.(this.lamps, night); }
     if (!this.inside) {
       for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
       for (const c of this.cars) if (seen(c.x, c.z)) this.car(p, c, t, night);

@@ -21,7 +21,7 @@ HOUSE_WIDTHS = (320, 640)
 # picture already fetched and the step between the pages carries it across.
 HOUSE_SIZES = "(max-width: 700px) 46vw, 15vw"
 CARD = "/assets/agentfleet/share.jpg"
-MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "fete.js", "circuit.js")
+MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "fete.js", "circuit.js", "peloton.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
@@ -43,6 +43,8 @@ CIRCUIT_CARS = ("snail", "bath", "paper", "cloud", "sofa", "piano", "teacup")
 CIRCUIT_ONE = ("marshal", "starter", "pourer", "lollipop", "carpet")
 CIRCUIT_WORK = ("watch", "tea", "knit", "sitread")
 CIRCUIT_TAGS = ("ducks", "tea", "lap")
+# The Sunday Club's machines, one rider each but the tandem's two; and the keeper of the Halfway Hut.
+PELOTON_BIKES = ("cargo", "horn", "kite", "penny", "pennant", "recumbent", "tandem", "tandem", "winged")
 # Where a wanderer haunts, if not the glen; and what a musician plays, if not the lute.
 HAUNTS = ("sands",)
 INSTRUMENTS = ("oud", "shamisen", "flute")
@@ -101,12 +103,12 @@ def load_fleet(root):
 
 
 def check_gatherings(gatherings, taken):
-    """The souk's people, the picnickers, the tennis crowd and the people at the circuit are agents like any other, each with a card: unique, and each with notes.
+    """The souk's people, the picnickers, the tennis crowd, the people at the circuit and the Sunday Club are agents like any other, each with a card: unique, and each with notes.
     Everyone at the souk has their own place there, and every line of talk is said by someone who's there to say it."""
     if not gatherings:
         return
-    souk, picnic, tennis, circuit = (gatherings.get(k) or {} for k in ("souk", "picnic", "tennis", "circuit"))
-    cast = [c for g in (souk, picnic, tennis, circuit) for c in g.get("cast") or []]
+    souk, picnic, tennis, circuit, peloton = (gatherings.get(k) or {} for k in ("souk", "picnic", "tennis", "circuit", "peloton"))
+    cast = [c for g in (souk, picnic, tennis, circuit, peloton) for c in g.get("cast") or []]
     ids = [c.get("id") for c in cast]
     if len(ids) != len(set(ids)) or taken & set(ids):
         raise ValueError("agent(fleet) gathering ids must be unique, and differ from every other agent's")
@@ -153,6 +155,19 @@ def check_gatherings(gatherings, taken):
         for who, line, *tag in said:
             if who not in there or not str(line).strip() or not set(tag) <= set(CIRCUIT_TAGS):
                 raise ValueError(f'agent(fleet) a line at the Slowstone Circuit is said by {who!r}, who isn\'t there to say it, or at the wrong moment')
+    if peloton:
+        people = peloton.get("cast") or []
+        roles = [c.get("role") for c in people]
+        bikes = [(c.get("style") or {}).get("bike") for c in people if c.get("role") == "rider"]
+        if sorted(bikes) != sorted(PELOTON_BIKES) or roles.count("keeper") != 1 or not set(roles) <= {"rider", "keeper"}:
+            raise ValueError(f'agent(fleet) the Sunday Club needs a rider for each of {", ".join(PELOTON_BIKES)} and one keeper at the hut')
+        there = {c["id"] for c in people}
+        for circle in peloton.get("talk") or []:
+            if circle.get("at", "road") not in ("road", "tea"):
+                raise ValueError("agent(fleet) the Sunday Club talks on the road or over tea, nowhere else")
+            for who, line in circle.get("lines") or []:
+                if who not in there or not str(line).strip():
+                    raise ValueError(f'agent(fleet) a line in the Sunday Club is said by {who!r}, who isn\'t out with them')
 
 
 def within(span, outer):

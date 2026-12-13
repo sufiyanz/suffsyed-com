@@ -8,6 +8,7 @@ import { Errands } from "./errands.js";
 import { Air } from "./air.js";
 import { Sound } from "./sound.js";
 import { buildInterior } from "./indoors.js";
+import { Peloton } from "./peloton.js";
 
 const PI = Math.PI, TAU = PI * 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -189,12 +190,13 @@ export class World {
     // The wanderers borrow a house's paper for their cards, and say where they came from in place of a house.
     const papers = [...this.houses.values()].map(h => h.paper).filter(Boolean);
     this.folk = readWanderers(root).map(w => ({ ...w, house: { name: w.haunt === "sands" ? "Wanders the sands" : "Wanders the glen", paper: papers[seedOf(w.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: w.lived } }));
-    const fete = readGatherings(root), souk = fete.souk ?? {}, picnic = fete.picnic ?? {}, tennis = fete.tennis ?? {}, circuit = fete.circuit ?? {}, ok = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.name);
+    const fete = readGatherings(root), souk = fete.souk ?? {}, picnic = fete.picnic ?? {}, tennis = fete.tennis ?? {}, circuit = fete.circuit ?? {}, peloton = fete.peloton ?? {}, ok = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.name);
     this.gatherings = {
       souk: { ...souk, cast: ok(souk.cast).map(c => ({ ...c, house: { name: souk.name ?? "Souk al-Baqi", paper: "#f1e2c4", sub: c.lived } })) },
       picnic: { ...picnic, cast: ok(picnic.cast).map(c => ({ ...c, house: { name: "Out for a picnic", paper: papers[seedOf(c.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: c.lived } })) },
       tennis: { ...tennis, cast: ok(tennis.cast).map(c => ({ ...c, house: { name: `At ${tennis.name ?? "the Love-All Lawn"}`.replace("At The", "At the"), paper: "#eef0d8", sub: c.lived } })) },
       circuit: { ...circuit, cast: ok(circuit.cast).map(c => ({ ...c, house: { name: `At ${circuit.name ?? "the Slowstone Circuit"}`.replace("At The", "At the"), paper: "#e8ecef", sub: c.lived } })) },
+      peloton: { ...peloton, cast: ok(peloton.cast).map(c => ({ ...c, house: { name: `Out with ${peloton.name ?? "the Sunday Club"}`.replace("with The", "with the"), paper: "#efe6d2", sub: c.lived } })) },
     };
     // The work in the rooms: the houses lay it out as they're built, and each leaves a spot to find it by.
     this.works = new Map(readWorks(root).map(w => [w.id, w]));
@@ -220,6 +222,8 @@ export class World {
     this.gs = {}; this.bodyList = []; this.pt = {};
     this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r), folk: this.folk,
       others: () => this.errands?.couriers ?? [], gatherings: this.gatherings });
+    // The Sunday Club, out on the lanes all day and every day, whose stop is the Halfway Hut.
+    this.life.addScene(new Peloton(this.life.env, this.life.out));
     this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, run: 0, gx: 0, gz: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0, wet: 0 };
     this.wade = new Float32Array(4);
     // The ground or floor underfoot, for the lie of the land beneath the visitor.
@@ -1220,6 +1224,8 @@ export class World {
     for (const a of this.life.agents) {
       // A gathering's people are many and close together: only those the visitor is among get a name over them.
       if (a.scene && a.near > 11) continue;
+      // Nor over anyone going by at the wheel: they can't stop to chat, and a moving bunch of names hides the bunch.
+      if (a.busy) continue;
       let el = this.tagEls.get(a.id);
       if (!el) {
         el = make("button", "fleet-tag", a.data.name);
@@ -1647,6 +1653,7 @@ export class World {
       if (own) L.push([own[0] - ox, own[1] - oz, own[2], own[3]]);
       // The couriers' lamps on the lanes, a few at most, so the houses keep theirs.
       for (const l of lamps) if (L.length < 4) L.push([l[0] - ox, l[1] - oz, l[2], l[3]]);
+      for (const l of this.life.lamps) if (L.length < 5 && Math.abs(l[0] - this.cam.x) < 50 && Math.abs(l[1] - this.cam.z) < 50) L.push([l[0] - ox, l[1] - oz, l[2], l[3]]);
       if ((this.lampClock -= dt) <= 0) {
         this.lampClock = 0.5;
         const cx = this.cam.x, cz = this.cam.z, d = l => (l[0] - cx) ** 2 + (l[1] - cz) ** 2;
