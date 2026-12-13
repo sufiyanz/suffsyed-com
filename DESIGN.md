@@ -406,16 +406,25 @@ environment, so it never weighs on the home page or the reader.
   small windows feather 16 px. `world.js`
   reads `--fleet-feather` so the two stay in step. Leave the mask filter's region
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
-- **The stage names only the place.** Its heading is the live place name
-  (`data-fleet-region`), the world's name ("AIternia") until the world knows where
-  the visitor stands. The page's margin is one slim line under the window
-  (`--fleet-foot`, 72 px): the place name small in the editorial face, with
-  "AITERNIA · <hour>" beside it in technical caps, and on the right only the keys
-  the tools above don't already show (arrows or click to walk, Shift or
-  double-click to run, E to say hello; under 1180 px the "or click" asides go).
-  Short of room the hour gives way first, then the name; at 700 px and below the
-  line takes two, the hour dropping under a long name, and on touch the keys
-  become one short sentence. Place names mix Scots hill-words with Japanese
+- **The stage names only the place, and only when it changes.** Its heading is
+  the live place name (`data-fleet-region`, the world's name "AIternia" until the
+  world knows where the visitor stands), and it is not in the margin: whenever the
+  visitor wanders into a new place, the name rises over the top of the window in
+  the editorial face, "AITERNIA · <hour>" under it in technical caps between two
+  short rules, and drifts off after about four seconds (`.fleet-place`,
+  `announce()` in `world.js`; not during the arrival, not again for a place seen
+  in the last minute, and it gives way to a card). It is light words on a soft
+  pool of shade so they read on a noon meadow and a moonlit one alike, and it is
+  only ever faded, never hidden, so the stage keeps its heading. The rest of the
+  page's margin is one line along the window's bottom edge, where the feather has
+  all but faded to paper (`--fleet-foot`, 44 px, the line straddling the edge):
+  on the left only the keys the tools don't already show (arrows or click to
+  walk, Shift or double-click to run, E to say hello; under 1000 px the "or
+  click" asides go), and on the right, on the same centre, the window's tools.
+  The E slip floats just above that line. Under 840 px the keys step down under
+  the window; at 700 px and below the place name rises from the bottom of the
+  window instead, the slip sits back on the edge, and on touch the keys become
+  one short sentence. Place names mix Scots hill-words with Japanese
   weather-words (`regionName` in `land.js`: "Hoshi Brae", "Gowan Sawa", "Tsuki
   Burn"). On arrival, the haven's name and its line ("Every agent Suff ever made,
   living on.") rise softly over the window (`.fleet-arrival`) and drift away once
@@ -427,8 +436,8 @@ environment, so it never weighs on the home page or the reader.
   the API is missing, with Escape to leave), zoom (− and +, `aria-disabled` at
   the limits) and the small map (M; see below). Full screen is all glen: the window becomes the whole screen and
   `setWindow(…, bleed)` draws its painted edge 35% past it, so no corner or fade
-  shows, and the page's margin (heading, keys) is hidden; only the tools and small
-  map, the E slip, name tags and cards float over it. Going in and out must never cost
+  shows, and the page's margin (the keys) is hidden; only the tools and small
+  map, the E slip, the place's name, name tags and cards float over it. Going in and out must never cost
   the glen: a request to leave within a second of the screen changing waits until
   it has settled (`fullCalm`; leaving mid-animation can make a host webview bounce
   and reload), the window is laid out again once the change settles and whenever

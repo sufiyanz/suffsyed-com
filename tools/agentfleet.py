@@ -486,8 +486,8 @@ def render_agentfleet(data, size, house_size, out):
 </div>
 {mini_map(data)}
 </div>
+<div class="fleet-place" data-fleet-place><h1 id="fleet-title" data-fleet-region>{haven}</h1><p class="fleet-place__where"><span>{haven}</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
 <div class="fleet-margin">
-<div class="fleet-heading"><h1 id="fleet-title" data-fleet-region>{haven}</h1><p class="fleet-whereabouts"><span>{haven}</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
 <div class="fleet-controls">
 <p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go; hold Shift or double-click to run. Press E to ride, row or say hello, M for the map, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span class="fleet-keys__or"> or click</span> to walk</span><span><kbd>Shift</kbd><span class="fleet-keys__or"> or double-click</span> to run</span><span><kbd>E</kbd> to say hello</span></span></span><span class="fleet-how__touch">Tap to walk, twice to run, or tap a name to say hello.</span></p>
 </div>

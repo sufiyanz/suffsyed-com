@@ -181,7 +181,7 @@ export class World {
       stage: $("[data-fleet-stage]") ?? root, canvas: $("[data-fleet-canvas]"), window: $("[data-fleet-window]"), region: $("[data-fleet-region]"),
       time: $("[data-fleet-time]"), hint: $("[data-fleet-hint]"), tags: $("[data-fleet-tags]"), card: $("[data-fleet-card]"), status: $("[data-fleet-status]"),
       full: $("[data-fleet-full]"), fullLabel: $("[data-fleet-full-label]"), tools: $("[data-fleet-tools]"), zoom: $("[data-fleet-zoom-group]"), sound: $("[data-fleet-sound]"),
-      arrival: $("[data-fleet-arrival]"),
+      arrival: $("[data-fleet-arrival]"), place: $("[data-fleet-place]"),
     };
     this.zooms = [...root.querySelectorAll("[data-fleet-zoom]")];
     // Every house's agents in one list, each knowing their house and their slot in its yard.
@@ -239,7 +239,7 @@ export class World {
     this.card = null; this.dismissed = new Set(); this.still = 0; this.stamps = new Map();
     this.arrival = this.el.arrival ? { el: this.el.arrival, t: 0 } : null;
     this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
-    this.tagEls = new Map(); this.sayEls = new Map(); this.saying = []; this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
+    this.tagEls = new Map(); this.sayEls = new Map(); this.saying = []; this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = ""; this.placeSeen = new Map();
     this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
     this.hourNow = 12; this.hintClock = 0; this.miniClock = 0; this.sayTimer = 0; this.offs = [];
     this.sound = new Sound(this, this.el.sound);
@@ -1361,19 +1361,31 @@ export class World {
   // Where the visitor is and what time it is for them.
   place() {
     this.hourNow = this.hour();
-    const name = (this.inside && this.houses.get(this.inside.id)?.place) || regionName(this.P.x, this.P.z), el = this.el.region;
-    if (name !== this.regionName) {
-      // Walking into another part of the glen, its name settles into the heading.
-      if (el && this.regionName && !this.reduced.matches) el.animate([{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "0 0" }], { duration: 700, easing: "cubic-bezier(.2, .7, .2, 1)" });
-      this.regionName = name;
-      if (el) el.textContent = name;
-    }
+    const name = (this.inside && this.houses.get(this.inside.id)?.place) || regionName(this.P.x, this.P.z), now = performance.now();
+    if (name !== this.regionName) { this.regionName = name; this.regionAt = now; }
+    // A new part of the glen is named once the visitor has been in it a moment (so a border walked along doesn't flicker),
+    // and not while the haven's own name is still over the window, nor for a breath after it goes.
+    if (name !== this.placeName && now - this.regionAt > 600 && !this.arrival && now > (this.calmAt ?? 0)) this.announce(name, now);
     if (this.el.time) {
       const d = new Date(), h = this.hourNow;
       if (this.opts.hour != null) d.setHours(Math.floor(h), Math.round((h % 1) * 60) % 60, 0, 0);
       const text = this.clock.format(d);
       if (this.el.time.textContent !== text) this.el.time.textContent = text;
     }
+  }
+
+  // The place's name over the window for a few seconds; somewhere visited in the last minute only changes the heading.
+  announce(name, now) {
+    const el = this.el.region, box = this.el.place, seen = this.placeSeen.get(name), showing = box?.classList.contains("is-showing");
+    this.placeName = name; this.placeSeen.set(name, now);
+    if (el) {
+      if (showing && !this.reduced.matches) el.animate([{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "0 0" }], { duration: 700, easing: "cubic-bezier(.2, .7, .2, 1)" });
+      el.textContent = name;
+    }
+    if (!box || (!showing && seen != null && now - seen < 60000)) return;
+    box.classList.add("is-showing");
+    clearTimeout(this.placeTimer);
+    this.placeTimer = setTimeout(() => box.classList.remove("is-showing"), 4200);
   }
 
   // ---- input ----
@@ -1709,6 +1721,7 @@ export class World {
     if (this.arrival && this.ready && ((this.arrival.t += wall) > 7 || this.held.size || this.target || this.card || this.inside)) {
       this.arrival.el.classList.add("is-gone");
       this.arrival = null;
+      this.calmAt = performance.now() + 1400;
     }
     this.life.step(this.reduced.matches && !this.started ? 0 : dt, this.t, this.P);
     this.errands.step(this.reduced.matches && !this.started ? 0 : dt, this.t);
@@ -2094,7 +2107,7 @@ export class World {
     for (const off of this.offs) off();
     this.offs = [];
     this.ro?.disconnect(); this.io?.disconnect(); this.toolsRo?.disconnect();
-    clearTimeout(this.sayTimer); clearTimeout(this.fullLater); clearTimeout(this.fullSettle);
+    clearTimeout(this.sayTimer); clearTimeout(this.fullLater); clearTimeout(this.fullSettle); clearTimeout(this.placeTimer);
     this.map.dispose();
     this.sound?.dispose();
     this.trail.save(true);
