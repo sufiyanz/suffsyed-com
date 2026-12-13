@@ -387,13 +387,33 @@ def map_place(house):
             f'<span class="sr-only">, {escape(house["place"])}<span data-fleet-go-state></span></span></button></li>')
 
 
+# The gatherings, where the agents come together (land.js's FETES; map.js pins them and goes there): id, label, and
+# what's going on, for anyone who can't see the map.
+GATHERINGS = (
+    ("souk", "Souk al-Baqi", "the market on the sand: kebabs, kahwa and hookah"),
+    ("tennis", "The Love-All Lawn", "a grass court where the rally never ends"),
+    ("circuit", "The Slowstone Circuit", "a race at walking pace, with a crowd"),
+    ("halfway", "The Halfway Hut", "where the Sunday Club stops for tea"),
+)
+
+
+def map_gathering(gathering):
+    """One gathering on the map, a diamond in ink: known from the start, since word gets about."""
+    k, name, what = gathering
+    return (f'<li><button class="fleet-map__place fleet-map__place--fete is-found" type="button" data-fleet-go="fete:{k}">'
+            f'<span class="fleet-map__pin" aria-hidden="true"></span><span class="fleet-map__name">{escape(name)}</span>'
+            f'<span class="sr-only">, {escape(what)}<span data-fleet-go-state></span></span></button></li>')
+
+
 def glen_map(data):
-    """The map of the glen, opened from the small map in the window's corner (or M): every house on it, to go to in one step."""
+    """The map of the glen, opened from the small map in the window's corner (or M): every house on it, and every
+    gathering, to go to in one step."""
     places = "".join(map_place(house) for house in data["houses"])
     if data.get("errands"):
         places += ('<li><button class="fleet-map__place fleet-map__place--study" type="button" data-fleet-go="study">'
                    '<span class="fleet-map__pin" aria-hidden="true"></span><span class="fleet-map__name">Your study</span>'
                    '<span class="sr-only">, where work waits for your say-so<span data-fleet-go-state></span></span></button></li>')
+    places += "".join(map_gathering(g) for g in GATHERINGS)
     return f'''<dialog class="fleet-map" id="fleet-map" data-fleet-map aria-labelledby="fleet-map-title" aria-describedby="fleet-map-count">
 <div class="fleet-map__head"><h2 class="fleet-map__title" id="fleet-map-title">Map of the glen</h2><p class="fleet-map__count" id="fleet-map-count" data-fleet-map-count></p>
 <button class="fleet-map__dusk" type="button" data-fleet-map-dusk aria-pressed="false">{LANTERN_ICON}<span>The fleet at dusk</span></button>
@@ -402,7 +422,7 @@ def glen_map(data):
 <ul class="fleet-map__places" aria-label="Places to go">{places}</ul>
 <span class="fleet-map__you" data-fleet-map-you aria-hidden="true" hidden>You</span></div>
 <div class="fleet-map__foot"><p class="fleet-map__caption" data-fleet-map-caption aria-hidden="true">Choose a place to go there.</p>
-<p class="fleet-map__legend fleet-map__legend--day" aria-hidden="true"><span class="fleet-map__key is-found">Found</span><span class="fleet-map__key">Not yet visited</span><span class="fleet-map__key is-way">Your way</span></p>
+<p class="fleet-map__legend fleet-map__legend--day" aria-hidden="true"><span class="fleet-map__key is-found">Found</span><span class="fleet-map__key">Not yet visited</span><span class="fleet-map__key is-fete">A gathering</span><span class="fleet-map__key is-way">Your way</span></p>
 <p class="fleet-map__legend fleet-map__legend--dusk" aria-hidden="true"><span class="fleet-map__key is-agent">An agent</span><span class="fleet-map__key is-thread">The way to your say-so</span><span class="fleet-map__key is-post">A courier</span></p></div>
 <p class="sr-only" data-fleet-map-status role="status"></p>
 </dialog>'''

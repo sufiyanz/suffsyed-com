@@ -1972,6 +1972,34 @@ export class World {
     this.say("You’re by your study.");
     return true;
   }
+  // To one of the gatherings (land.js's FETES), from the map: set down just outside its ground, facing in, on the side
+  // the visitor comes from (the souk's on its open side, where the lane comes in from the crossroads; the circuit's by
+  // the outside of its widest bend, where the racers come by close).
+  async travelFete(f) {
+    if (!f || this.frozen || !this.ready) return false;
+    this.frozen = true;
+    this.closeCard();
+    this.endRide(true);
+    this.reveal();
+    await this.fade(0, 0.45);
+    this.exitInside();
+    const a = f.k === "souk" ? f.yaw : Math.atan2(this.P.x - f.x, this.P.z - f.z), d = f.k === "circuit" ? 26 : f.r + 2.5;
+    this.teleport(f.x + Math.sin(a) * d, f.z + Math.cos(a) * d);
+    this.paused = true; this.wake();
+    await this.settle();
+    const [x, z] = this.free(this.P.x, this.P.z);
+    this.teleport(x, z, Math.atan2(f.x - x, f.z - z));
+    this.cam.bias = 0;
+    this.follow(0, true);
+    await this.settleView();
+    this.place();
+    this.life.step(0, this.t, this.P);
+    this.paused = false; this.frozen = false; this.started = true;
+    this.wake();
+    await this.fade(1, 0.9);
+    this.say(`You're at ${f.name}.`);
+    return true;
+  }
   // Fall in a few lengths behind a courier on a bicycle (the visitor's own, if they're on it), and go where the work goes.
   async rideAlong(id) {
     const E = this.errands, c = E.courier(id);
@@ -2123,6 +2151,7 @@ if (root) {
       sendBack: id => { w.sendBack(id); return w.errands.chain(id)?.verdict ?? null; },
       ride: async id => { w.paused = false; w.wake(); await w.rideAlong(id); return w.state(); },
       travelStudy: async () => { w.paused = false; w.wake(); await w.travelStudy(); return w.state(); },
+      gathering: async k => { w.paused = false; w.wake(); await w.map.go(`fete:${k}`); return w.state(); },
       study: () => { w.openStudy(); return w.state(); },
       errand: id => { w.openErrand(w.errands.courier(id)); return w.state(); },
       spots: () => w.spots.map(s => ({ ...s })),

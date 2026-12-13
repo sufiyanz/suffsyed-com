@@ -268,6 +268,7 @@
   content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px dashed #29272099; background: #fbf8f0b3; box-sizing: border-box;
 }
 .fleet-map__key.is-found::before { border: 1.5px solid var(--site-ink); background: #efe3c8; }
+.fleet-map__key.is-fete::before { width: 8px; height: 8px; margin: 0 1px; border: 1.5px solid var(--site-ink); border-radius: 1px; background: #f0d9a8; rotate: 45deg; }
 .fleet-map__key.is-way::before {
   width: 16px; height: 4px; border: 0; border-radius: 0;
   background: radial-gradient(circle, #29272080 1.2px, transparent 1.6px) 0 50% / 5px 4px repeat-x;
@@ -524,6 +525,11 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 .fleet-map__place--study .fleet-map__pin { border-radius: 2px; border: 2px solid var(--site-ink); background: #fbf6ea; }
 .fleet-map__place--study.is-waiting .fleet-map__pin { background: #a8322c; box-shadow: 0 0 0 3px #fbf8f0b3, 0 0 0 6px #a8322c33; }
 .fleet-map__place--study .fleet-map__name { color: var(--site-ink); background: var(--fleet-fibre) 0 0 / 180px 180px, #f4ecd8; }
+/* The gatherings: a small diamond in ink (in an 18px box, like the houses' pins, so the name sits the same), named in italic. */
+.fleet-map__place--fete .fleet-map__pin,
+.fleet-map__place--fete.is-found .fleet-map__pin { width: 12px; height: 12px; margin-block: 3px; border: 1.5px solid var(--site-ink); border-radius: 1px; background: #f0d9a8; rotate: 45deg; box-shadow: 0 0 0 3px #fbf8f0b3; }
+.fleet-map__place--fete.is-found .fleet-map__name { font-style: italic; background: var(--fleet-fibre) 0 0 / 180px 180px, #f6ecd6; }
+.is-dusk .fleet-map__place--fete .fleet-map__pin { border-color: #fbf3dccc; background: #ffc8784d; box-shadow: 0 0 0 3px #ffc87833; }
 
 
 @media (max-width: 1050px) {
@@ -570,6 +576,7 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   .fleet-map__head { margin-bottom: 10px; }
   .fleet-map__name { min-height: 22px; padding: 2px 6px 1px; font-size: 11.5px; line-height: 18px; }
   .fleet-map__pin { width: 12px; height: 12px; }
+  .fleet-map__place--fete .fleet-map__pin, .fleet-map__place--fete.is-found .fleet-map__pin { width: 8px; height: 8px; margin-block: 2px; }
   .fleet-map__place { translate: -50% -6px; gap: 3px; }
   .fleet-map__caption { font-size: 13px; }
   .fleet-map__foot { margin-top: 8px; }

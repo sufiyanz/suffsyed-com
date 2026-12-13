@@ -197,8 +197,8 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(opener.find_parent(attrs={"data-fleet-tools": True}).name, "div")
         self.assertEqual(opener["aria-keyshortcuts"], "M")
         self.assertEqual(opener["aria-controls"], glen["id"])
-        # Every house to go to, in order, and then the study, where the work that needs Suff's say-so waits.
-        self.assertEqual([b["data-fleet-go"] for b in glen.select("[data-fleet-go]")], ids + ["study"])
+        # Every house to go to, in order, then the study, where the work that needs Suff's say-so waits, then the gatherings.
+        self.assertEqual([b["data-fleet-go"] for b in glen.select("[data-fleet-go]")], ids + ["study"] + ["fete:souk", "fete:tennis", "fete:circuit", "fete:halfway"])
         self.assertTrue(glen.select_one('[data-fleet-go="study"]').find_parent("li"))
         # The fleet at dusk: a toggle in the map's head, a legend for night, and a status line for screen readers. Zooming out
         # past the glen's widest is the other way in, so the zoom group carries the cue that says so.

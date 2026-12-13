@@ -1,5 +1,6 @@
 // The glen's map, and the record of where the visitor has been that the storybook paints in from.
-import { sample, field, STATIONS, PALETTE, LANE_HALF, STUDY, rng } from "./land.js";
+import { sample, field, STATIONS, FETES, PALETTE, LANE_HALF, STUDY, rng } from "./land.js";
+import { TRACK } from "./circuit.js";
 import { wayToStudy } from "./errands.js";
 
 // The stretch of land the trail and the map cover: every house, the country between them and the near sands, two
@@ -98,6 +99,16 @@ const UP = 2, MW = BOX.w * UP, MH = BOX.h * UP, MCELL = BOX.cell / UP, SPAN_X = 
 // The trail's soft edge as the wash's alpha, worked out once for every shade the trail can hold.
 const ALPHA = Uint8ClampedArray.from({ length: 256 }, (_, v) => (v ? ss(0.5, 0.85, v / 255) * 255 : 0));
 const INK = "40, 36, 44";
+// The gatherings on the map ("fete:souk" and so on), and what's going on at each, for the line under it.
+const feteOf = id => (id?.startsWith("fete:") ? FETES.find(f => f.k === id.slice(5)) ?? null : null);
+// How far south of a gathering's middle its pin goes (metres): to the foot of its drawing, so its name never hides it.
+const BELOW = { souk: 13.3, tennis: 7, circuit: 20 };
+const DOING = {
+  souk: "kebabs on the grill, kahwa poured, a hookah passed round",
+  tennis: "a rally that's gone on since spring",
+  circuit: "seven racers at a stroll, and the ducks have right of way",
+  halfway: "tea for the Sunday Club, once a lap",
+};
 
 // ---- the fleet at dusk ------------------------------------------------------------
 // Pulled right back at nightfall, the glen is its agents: a lantern for each of the thousand, gathered about its house
@@ -162,7 +173,7 @@ export class GlenMap {
     this.maskPx = this.mask.getContext("2d").createImageData(BOX.w, BOX.h);
     this.heights = new Float32Array(MW * MH);
     for (const b of this.places) {
-      const id = b.dataset.fleetGo, st = id === "study" ? STUDY : STATIONS.find(s => s.id === id);
+      const id = b.dataset.fleetGo, f = feteOf(id), st = id === "study" ? STUDY : f ? { x: f.x, z: f.z + (BELOW[f.k] ?? 0) } : STATIONS.find(s => s.id === id);
       if (!st) continue;
       b.style.left = `${((st.x - BOX.x0) / SPAN_X) * 100}%`;
       b.style.top = `${((st.z - BOX.z0) / SPAN_Z) * 100}%`;
@@ -323,7 +334,13 @@ export class GlenMap {
   }
   // From the map straight to a house: put the map away and carry the visitor there, unless they're already by it.
   async go(id) {
-    const w = this.world;
+    const w = this.world, f = feteOf(id);
+    if (f) {
+      this.close();
+      if (Math.hypot(w.P.x - f.x, w.P.z - f.z) < f.r + 8) { w.reveal(); w.say(`You're already at ${f.name}.`); return; }
+      await w.travelFete(f);
+      return;
+    }
     if (id === "study") {
       this.close();
       if (Math.hypot(w.P.x - STUDY.x, w.P.z - STUDY.z) < 30) { w.reveal(); w.goStudy(); w.say("You’re already by your study."); return; }
@@ -351,6 +368,13 @@ export class GlenMap {
         if (state) state.textContent = `${byStudy ? ", you're here" : ""}${waiting ? `, ${waiting} waiting` : ""}`;
         continue;
       }
+      const f = feteOf(id);
+      if (f) {
+        const at = Math.hypot(w.P.x - f.x, w.P.z - f.z) < f.r + 8;
+        if (at) b.setAttribute("aria-current", "location"); else b.removeAttribute("aria-current");
+        if (state) state.textContent = at ? ", you're here" : "";
+        continue;
+      }
       const found = T.found.has(id);
       b.classList.toggle("is-found", found);
       if (id === here) b.setAttribute("aria-current", "location");
@@ -371,10 +395,13 @@ export class GlenMap {
   // The line under the map: the place under the pointer and how it stands with the visitor, or else where they are.
   // At dusk it's the count of the fleet instead, and a house says how many agents it keeps.
   caption(id) {
-    const c = this.el.caption, w = this.world, h = id && w.houses.get(id), dusk = this.night.on;
+    const c = this.el.caption, w = this.world, h = id && w.houses.get(id), dusk = this.night.on, f = feteOf(id);
     if (!c) return;
     const here = w.hereId?.(), part = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
-    if (id === "study") {
+    if (f) {
+      const at = Math.hypot(w.P.x - f.x, w.P.z - f.z) < f.r + 8;
+      c.replaceChildren(part("b", f.name), ` · ${DOING[f.k] ?? "a gathering"} `, part("i", at ? "You're here" : "All welcome"));
+    } else if (id === "study") {
       const n = w.errands?.waiting().length ?? 0;
       c.replaceChildren(part("b", "Your study"), dusk ? " · one person, the say-so for all of them " : " · where their best things wait for your say-so ", part("i", n ? `${n} waiting` : "Nothing waiting"));
     } else if (h) {
@@ -557,6 +584,51 @@ export class GlenMap {
     g.beginPath(); g.arc(px, pz, R * 0.43, 0, TAU); g.fill();
     return [px, pz];
   }
+  // The gatherings, drawn to scale in ink over the land: the circuit's lap in tarmac with its centre line, the court on
+  // its lawn with the net across, the souk's ring of striped stalls about its fountain (open on the crossroads side), and
+  // the hut on the lane in tea-rose.
+  gatherings(g, W, H, dpr) {
+    const m = W / SPAN_X, TAU = Math.PI * 2, ink = `rgba(${INK}, .78)`, hair = Math.max(0.8 * dpr, 0.7);
+    for (const f of FETES) {
+      const [x, y] = this.at(f.x, f.z, W, H);
+      if (!(x > -40 * dpr && x < W + 40 * dpr && y > -40 * dpr && y < H + 40 * dpr)) continue;
+      g.save(); g.translate(x, y); g.lineJoin = "round"; g.lineCap = "round";
+      if (f.k === "circuit") {
+        // Through the midpoints, bending at each point: near enough the lap's own curve at this size.
+        const n = TRACK.length, p = k => TRACK[(k + n) % n], mid = k => [((p(k)[0] + p(k + 1)[0]) / 2) * m, ((p(k)[1] + p(k + 1)[1]) / 2) * m];
+        g.beginPath(); g.moveTo(...mid(n - 1));
+        for (let k = 0; k < n; k++) g.quadraticCurveTo(p(k)[0] * m, p(k)[1] * m, ...mid(k));
+        g.closePath();
+        g.strokeStyle = ink; g.lineWidth = Math.max(4 * m, 1.8 * dpr) + 2 * hair; g.stroke();
+        g.strokeStyle = "rgb(150, 144, 136)"; g.lineWidth = Math.max(4 * m, 1.8 * dpr); g.stroke();
+        g.strokeStyle = "rgba(255, 252, 244, .9)"; g.lineWidth = hair * 0.8; g.setLineDash([2 * dpr, 2.2 * dpr]); g.stroke(); g.setLineDash([]);
+      } else if (f.k === "tennis") {
+        g.rotate(-f.yaw);
+        const a = Math.max(5.5 * m, 2 * dpr), b = Math.max(11.9 * m, 4.4 * dpr);
+        g.fillStyle = "rgba(134, 178, 96, .75)"; g.fillRect(-a, -b, 2 * a, 2 * b);
+        g.strokeStyle = ink; g.lineWidth = hair; g.strokeRect(-a, -b, 2 * a, 2 * b);
+        g.beginPath(); g.moveTo(-a * 1.25, 0); g.lineTo(a * 1.25, 0); g.stroke();
+      } else if (f.k === "souk") {
+        const R = f.r * 0.68 * m, s = Math.max(2.2 * m, 1.6 * dpr);
+        g.fillStyle = "rgba(236, 212, 166, .8)"; g.beginPath(); g.arc(0, 0, f.r * 0.92 * m, 0, TAU); g.fill();
+        g.strokeStyle = ink; g.lineWidth = hair; g.setLineDash([1.6 * dpr, 1.8 * dpr]); g.stroke(); g.setLineDash([]);
+        for (let k = 0; k < 8; k++) {
+          const t = f.yaw + 0.7 + (k * (TAU - 1.4)) / 7, sx = Math.sin(t) * R, sz = Math.cos(t) * R;
+          g.save(); g.translate(sx, sz); g.rotate(-t);
+          g.fillStyle = k % 2 ? "#f6ecd6" : "#b5543c"; g.fillRect(-s, -s * 0.7, 2 * s, 1.4 * s);
+          g.strokeStyle = ink; g.lineWidth = hair * 0.8; g.strokeRect(-s, -s * 0.7, 2 * s, 1.4 * s);
+          g.restore();
+        }
+        g.fillStyle = "rgb(120, 170, 200)"; g.beginPath(); g.arc(0, 0, Math.max(1.4 * m, 1.3 * dpr), 0, TAU); g.fill();
+        g.strokeStyle = ink; g.lineWidth = hair * 0.8; g.stroke();
+      } else {
+        const s = Math.max(1.8 * m, 1.6 * dpr);
+        g.fillStyle = "#f2c9d2"; g.fillRect(-s, -s, 2 * s, 2 * s);
+        g.strokeStyle = ink; g.lineWidth = hair; g.strokeRect(-s, -s, 2 * s, 2 * s);
+      }
+      g.restore();
+    }
+  }
   // The study, a square of ink with the tray's count on it when something waits; and the couriers on their rounds, small
   // red dots (the post's colour) for the say-so and grey for the routine errands and the rounds.
   errands(g, W, H, dpr, s) {
@@ -599,6 +671,7 @@ export class GlenMap {
     }
     g.stroke();
     g.setLineDash([]);
+    this.gatherings(g, W, H, dpr);
     const k = this.fall(now);
     if (k > 0.002) this.nightfall(g, W, H, dpr, k, now);
     this.errands(g, W, H, dpr, 1.4);
@@ -641,6 +714,7 @@ export class GlenMap {
         g.strokeStyle = `rgba(${INK}, .32)`; g.lineWidth = dpr; g.setLineDash([3 * dpr, 2.5 * dpr]); g.stroke(); g.setLineDash([]);
       }
     }
+    this.gatherings(g, W, H, dpr);
     // The houses: found ones as a dot in their own paper, the rest only a dashed ring in pencil; the one the visitor
     // is by gets a ring of its own.
     for (const st of STATIONS) {

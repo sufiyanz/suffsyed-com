@@ -840,3 +840,5 @@ class Circuit extends Scene {
   }
 }
 SCENES.circuit = Circuit;
+// The lap's points, for the map to draw it by.
+export { CP as TRACK };
