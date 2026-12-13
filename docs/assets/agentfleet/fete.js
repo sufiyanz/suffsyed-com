@@ -665,7 +665,7 @@ class Scene {
         const draw = c < 0.08 ? sstep(0, 0.08, c) : c < 0.22 ? 1 : c < 0.3 ? 1 - sstep(0.22, 0.3, c) : 0;
         hands(0.2 + (0.07 - 0.2) * draw, 0.45 + (0.95 - 0.45) * draw, 0.36 + (0.3 - 0.36) * draw, -0.2, 0.42, 0.3);
         gesture(t, ph, hy, k * 0.7 * (1 - draw));
-        nod = 0.1 - 0.3 * draw; hold = "hose";
+        nod = 0.1 - 0.3 * draw; hold = "hose"; a.drag = draw;
         break;
       }
       case "pour": {
@@ -1060,6 +1060,9 @@ class Tennis extends Scene {
     }
     this.tau = this.ballAt(this.u, this.ball);
     this.toW(this.ball[0], this.ball[1], this.ball[2], this.bw);
+    // For the ear: a count that ticks on every strike (even) and bounce (odd) of the rally, and which point last ended.
+    if (this.u >= T_PREP && this.u < this.d.tl) { const s = (this.u - T_PREP) / T_SHOT, i = Math.floor(s); this.knock = this.Pn * 40 + i * 2 + (s - i >= S_BOUNCE ? 1 : 0); }
+    if (this.tau >= 0) this.over = this.Pn;
     this.bs = this.tau < 0 ? 1 : 1 - sstep(3.5, T_FLOAT, this.tau);
     this.fluff = this.tau < 0 ? 0 : sstep(0.3, 1.5, this.tau);
     for (let k = 0; k < 4; k++) {

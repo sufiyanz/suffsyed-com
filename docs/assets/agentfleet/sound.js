@@ -5,9 +5,16 @@
 // shore, a mill wheel, a café's murmur, the forge, crickets at night, and sand blowing off the dune crests. One-off calls come from whatever makes them:
 // a sheep, the smith's anvil, the foghorn, a bird. Footsteps follow the feet, and the story has its own small sounds:
 // a courier's bell going by, the letterbox, and a chime for the say-so. Over it all, quietly, the haven's own music
-// (score.js): made up as it goes, never the same twice, and softer indoors.
+// (score.js): made up as it goes, never the same twice, and softer indoors; and each gathering and some of the houses
+// with a music of their own that comes in as the visitor nears them.
+//
+// The gatherings sound as they look: the souk's crowd, its grill sizzling and spitting, the hookahs bubbling as
+// someone draws on one, kahwa poured from the dallah, the dice clattering on the board and the fountain's trickle; a
+// rally's pock and bounce and the bank's polite applause; the circuit's crowd and its loudspeaker, and each car
+// in its own voice (the piano plays itself, the bath sloshes and its duck squeaks, the sofa's springs go); the Sunday
+// Club's freewheels, its bells and the gramophone on the back of one bike; cups at the Halfway Hut, and its kettle.
 import { sky } from "./render.js";
-import { STATIONS, STUDY, LANE_HALF } from "./land.js";
+import { STATIONS, STUDY, LANE_HALF, FETES } from "./land.js";
 import { Score } from "./score.js";
 
 const KEY = "fleet:sound";
@@ -30,6 +37,16 @@ const ROOMS = {
   smithy: { forge: 1 },
   camp: { murmur: 0.6, clink: 0.8 },
 };
+// Whose music it is near each gathering, and near (or in) some of the houses.
+const FETE_MOOD = { souk: "souk", tennis: "lawn", circuit: "circuit", halfway: "lawn" };
+const HOUSE_MOOD = { lighthouse: "shore", observatory: "shore", smithy: "forge", curio: "curio", manor: "lawn", estate: "lawn" };
+// The gramophone's airs, on the notes every hour's scale shares (D, E, A, B), as [semitones above D4, beats].
+const AIRS = [
+  [[12, 1], [9, 0.5], [7, 0.5], [9, 1], [12, 1], [14, 1.5], [12, 0.5], [9, 1], [7, 2]],
+  [[7, 0.5], [9, 0.5], [12, 1], [12, 0.5], [14, 0.5], [12, 1], [9, 1], [7, 0.5], [2, 0.5], [0, 2]],
+  [[0, 1], [2, 0.5], [7, 0.5], [9, 1.5], [7, 0.5], [9, 0.5], [12, 0.5], [14, 1], [12, 2]],
+];
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const remember = on => { try { localStorage.setItem(KEY, on ? "on" : "off"); } catch { /* private mode */ } };
 const recall = () => { try { return localStorage.getItem(KEY) === "on"; } catch { return false; } };
 
@@ -156,8 +173,13 @@ export class Sound {
       murmur: [0, 1, 2].map(() => this.bed("pink", m, ["bandpass", 500, 2.5])),
       crickets: this.crickets(o),
       drift: this.bed("white", o, ["highpass", 2400, 0.4], ["bandpass", 4800, 0.6]),
+      sizzle: this.bed("white", o, ["highpass", 2500, 0.5], ["bandpass", 5500, 0.6]),
+      fount: this.bed("pink", o, ["highpass", 900, 0.5], ["bandpass", 2400, 0.8]),
+      purr: this.bed("pink", o, ["bandpass", 160, 2]),
     };
     this.homes = new WeakMap();
+    this.heard = new WeakMap();
+    this.carDue = new WeakMap();
     this.places = [...STATIONS, STUDY];
     this.station = Object.fromEntries(this.places.map(s => [s.id, s]));
     // The music goes straight to the master, so a room doesn't muffle it, only quietens it a little.
@@ -432,6 +454,93 @@ export class Sound {
     for (const at of [0.55, 0.7]) this.tone(d, t + at, { f: 1300, glide: [[0.04, 2100]], dur: 0.045, g: 0.025 });
   }
 
+  // ---- the gatherings ----
+  // Fat spitting on the coals.
+  pop(d, t) { this.hiss(d, t, { dur: 0.03, a: 0.001, g: 0.22, filters: [["bandpass", rand(1800, 4200), 2]] }); }
+  // A hookah's water as someone draws on it: low bubbles rising.
+  bubble(d, t) {
+    for (let i = 0, n = 2 + ((Math.random() * 3) | 0); i < n; i++) {
+      const f = rand(170, 400);
+      this.tone(d, t + rand(0, 0.1), { f, glide: [[0.05, f * 1.8]], dur: 0.06, a: 0.004, g: 0.1 });
+    }
+  }
+  // Kahwa from the dallah's long beak: the note of the cup rising as it fills, and the cup set down.
+  pour(d, t) {
+    this.hiss(d, t, { kind: "pink", dur: 1.2, a: 0.08, hold: 0.8, g: 0.07, filters: [["bandpass", 900, 3, 2300]] });
+    this.clink(d, t + 1.35);
+  }
+  // Dice thrown down on the board, tumbling to rest.
+  rattle(d, t) {
+    let at = t, gap = 0.09;
+    for (let i = 0; i < 6; i++, at += gap, gap *= 0.72) {
+      this.tone(d, at, { f: rand(1800, 2600), dur: 0.025, a: 0.001, g: 0.06 * (1 - i * 0.12) });
+      this.hiss(d, at, { dur: 0.02, a: 0.001, g: 0.12 * (1 - i * 0.12), filters: [["bandpass", rand(2500, 4000), 3]] });
+    }
+  }
+  // A ball off the strings, and the ball off the grass.
+  pock(d, t) {
+    this.tone(d, t, { f: 540, glide: [[0.04, 300]], dur: 0.06, a: 0.001, g: 0.3 });
+    this.hiss(d, t, { dur: 0.016, a: 0.001, g: 0.2, filters: [["bandpass", 1500, 1.5]] });
+  }
+  thud(d, t) {
+    this.tone(d, t, { f: 180, glide: [[0.05, 110]], dur: 0.07, a: 0.002, g: 0.12 });
+    this.hiss(d, t, { kind: "pink", dur: 0.04, g: 0.05, filters: [["lowpass", 900, 0.7]] });
+  }
+  // A few people clapping, each at their own pace, tailing off.
+  applause(d, t, n = 5, dur = 2.4) {
+    for (let i = 0; i < n; i++) {
+      const rate = rand(3.4, 5.4), f = rand(1100, 2400), k = rand(0.6, 1), end = t + dur * rand(0.65, 1);
+      for (let at = t + rand(0, 0.3); at < end; at += rand(0.9, 1.1) / rate) {
+        this.hiss(d, at, { dur: 0.03, a: 0.002, g: 0.08 * k * (1 - 0.6 * (at - t) / dur), filters: [["bandpass", f, 1.4]] });
+      }
+    }
+  }
+  // The loudspeaker clearing its throat: three notes down.
+  tannoy(d, t) {
+    const ring = [[1, 1, 1.3], [2, 0.25, 0.7], [3, 0.08, 0.35]];
+    [880, 659, 587].forEach((f, i) => this.strike(d, t + i * 0.38, f, ring, 0.11));
+  }
+  // The cars: the piano playing itself as it goes, the bath sloshing, its duck, the snail, the paper car, the cloud,
+  // the sofa's springs; the teacup just clinks.
+  keys(d, t) {
+    const f = 293.66 * 2 ** (pick([0, 2, 4, 7, 9, 12, 14, 16]) / 12);
+    this.strike(d, t, f, [[1, 1, 1.4], [2, 0.4, 0.8], [3, 0.18, 0.5], [4, 0.08, 0.3]], 0.09);
+    if (Math.random() < 0.4) this.strike(d, t + 0.003, f * 1.5, [[1, 1, 1], [2, 0.3, 0.5]], 0.05);
+  }
+  slosh(d, t) { this.hiss(d, t, { kind: "pink", dur: 0.5, a: 0.08, g: 0.1, filters: [["bandpass", 480, 1.2, 950]] }); }
+  squeak(d, t) {
+    this.tone(d, t, { type: "sawtooth", f: 1150, glide: [[0.07, 1550], [0.18, 1250]], dur: 0.18, a: 0.01, g: 0.06, filters: [["lowpass", 3200, 0.7], ["peaking", 1800, 5, null, 10]] });
+  }
+  squelch(d, t) {
+    this.tone(d, t, { f: 230, glide: [[0.12, 90]], dur: 0.13, a: 0.01, g: 0.1 });
+    this.hiss(d, t, { kind: "pink", dur: 0.15, a: 0.02, g: 0.06, filters: [["lowpass", 620, 1.5]] });
+  }
+  rustle(d, t) { this.hiss(d, t, { kind: "pink", dur: 0.26, a: 0.05, g: 0.08, filters: [["bandpass", 3000, 0.7, 2200]] }); }
+  whoosh(d, t) { this.hiss(d, t, { kind: "pink", dur: 1.3, a: 0.5, g: 0.07, filters: [["bandpass", 380, 1.1, 1400]] }); }
+  boing(d, t) { this.tone(d, t, { f: 310, glide: [[0.45, 170]], dur: 0.48, a: 0.004, g: 0.1, vib: [13, 38] }); }
+  // A dozen pawls ticking over as a bike freewheels.
+  freewheel(d, t, dur = 1.1) {
+    const rate = rand(11, 16);
+    for (let at = t; at < t + dur; at += 1 / rate) this.hiss(d, at, { dur: 0.01, a: 0.001, g: 0.07, filters: [["bandpass", rand(3800, 4600), 4]] });
+  }
+  // The gramophone on the back of the Club's horn bike: an old air through its horn, wobbling, with the crackle.
+  gramophone(d, t) {
+    const air = pick(AIRS), beat = rand(0.36, 0.44);
+    let at = t;
+    for (const [n, b] of air) {
+      const f = 293.66 * 2 ** (n / 12), dur = b * beat;
+      this.tone(d, at, { type: "square", f, dur: dur * 0.95, a: 0.02, g: 0.035, vib: [0.7, f * 0.007], filters: [["bandpass", 1300, 1.1], ["lowpass", 2600, 0.7]] });
+      at += dur;
+    }
+    for (let i = 0, n = Math.round((at - t) * 9); i < n; i++) this.hiss(d, t + rand(0, at - t), { dur: 0.006, a: 0.001, g: rand(0.02, 0.06), filters: [["highpass", 2500, 0.7]] });
+    return at - t;
+  }
+  // The Halfway Hut's kettle coming to the boil.
+  kettle(d, t) {
+    this.tone(d, t, { f: 2050, glide: [[1.4, 2500], [2.4, 2450]], dur: 2.4, a: 0.9, hold: 1, g: 0.03, vib: [6, 25] });
+    this.hiss(d, t, { dur: 2.6, a: 0.8, hold: 1, g: 0.03, filters: [["bandpass", 3500, 0.8]] });
+  }
+
   // ---- listening as the visitor goes ----
   // Every frame: the feet. Ten times a second: the beds, and whatever might call out.
   update(dt) {
@@ -531,8 +640,10 @@ export class Sound {
       B.roll.f[0].frequency.setTargetAtTime(420, now, 0.2);
     } else this.set(B.roll, 0, 0, 0.1);
 
-    // Rooms: voices in the tea room and the coffee house (a little heard outside too), and the forge's roar.
-    const chat = Math.max(near(dist("tearoom"), 9), near(dist("press"), 9) * 0.8) * open * 0.03 + (R.murmur ?? 0) * inside * 0.13;
+    // Rooms: voices in the tea room and the coffee house (a little heard outside too), and the forge's roar; and the
+    // crowds at the gatherings.
+    const crowd = Math.min(this.gather(P, now, open), 0.06);
+    const chat = Math.max(near(dist("tearoom"), 9), near(dist("press"), 9) * 0.8) * open * 0.03 + (R.murmur ?? 0) * inside * 0.13 + crowd;
     for (const v of B.murmur) {
       if (Math.random() < 0.5) {
         v.f[0].frequency.setTargetAtTime(rand(280, 950), now, 0.04);
@@ -544,8 +655,9 @@ export class Sound {
     // Crickets in the grass after dark.
     this.set(B.crickets, 0.02 * night * open * (1 - near(g.sea, 15)) * (1 - 0.8 * sands * (1 - near(g.W, 10))), 0, 0.8);
     // The music: slower and in the minor after dark, the chimes ringing when the wind gets up, softer indoors; out on
-    // the sands it turns to hijaz and an oud takes the strings.
-    this.score.plan(now, { night, sands, wind: clamp(exposure * gust * 1.6, 0, 1), level: 1 - 0.4 * inside });
+    // the sands it turns to hijaz and an oud takes the strings; and near a gathering, or in some houses, it's theirs.
+    const [mood, mw] = this.mood(P, room);
+    this.score.plan(now, { night, sands, wind: clamp(exposure * gust * 1.6, 0, 1), level: 1 - 0.4 * inside, mood, w: mw });
 
     // Coming in: some doors have a bell.
     if (room !== this.roomWas) {
@@ -602,6 +714,112 @@ export class Sound {
     }
   }
   place(x, z, ref, g, life, play) { const d = this.from(x, z, ref, g, life); if (d) play(d); }
+  // Every gathering about: the ones kept in the land and the ones that go round it.
+  *scenes() {
+    const L = this.w.life;
+    if (!L) return;
+    for (const c of L.chunks?.values() ?? []) yield* c.scenes;
+    yield* L.roam ?? [];
+  }
+  // Whose music the visitor is in, and how far in: indoors, the house's own; out of doors, whichever gathering or
+  // house is nearest in, a picnic only a little.
+  mood(P, room) {
+    if (room && HOUSE_MOOD[room]) return [HOUSE_MOOD[room], 1];
+    let mood = "glen", w = 0;
+    const take = (m, k) => { if (m && k > w) { mood = m; w = k; } };
+    for (const f of FETES) take(FETE_MOOD[f.k], 1 - sstep(f.r + 4, f.r + 40, Math.hypot(f.x - P.x, f.z - P.z)));
+    for (const s of this.places) take(HOUSE_MOOD[s.id], 0.85 * (1 - sstep(12, 50, Math.hypot(s.x - P.x, s.z - P.z))));
+    for (const sc of this.scenes()) if (sc.g.kind === "picnic") take("lawn", 0.55 * (1 - sstep(5, 24, Math.hypot(sc.g.x - P.x, sc.g.z - P.z))));
+    return [mood, w];
+  }
+  // What the visitor last heard of something, so each strike, throw or call sounds once.
+  mem(o) { let m = this.heard.get(o); if (!m) this.heard.set(o, (m = {})); return m; }
+  // The gatherings nearby: their beds and their moments. Gives how loud their crowds are, for the murmur.
+  gather(P, now, open) {
+    const B = this.beds, t = now + 0.03, pan = x => clamp((x - P.x) / 14, -0.85, 0.85), far = (o, r) => Math.hypot(o.x - P.x, o.z - P.z) > r;
+    // Once a value changes (not the first time it's seen): what was heard of it is updated, and true if it's new.
+    const moved = (m, k, v) => { const was = m[k]; m[k] = v; return was !== undefined && v !== undefined && was !== v; };
+    let crowd = 0, sizzle = 0, sx = 0, fount = 0, fx = 0, purr = 0, px = 0, picnic = null, pd = Infinity;
+    for (const sc of this.scenes()) {
+      const g = sc.g, d = Math.hypot(g.x - P.x, g.z - P.z), m = this.mem(sc);
+      if (d > (g.r ?? 6) + 45) continue;
+      if (g.kind === "souk") {
+        crowd += near(Math.max(d - 6, 0), 10) * 0.05;
+        if (g.grill) {
+          const gd = Math.hypot(g.grill.x - P.x, g.grill.z - P.z), k = near(gd, 3);
+          if (k > sizzle) { sizzle = k; sx = g.grill.x; }
+          if (gd < 12 && Math.random() < 0.35) this.place(g.grill.x, g.grill.z, 3, 0.8, 1, v => this.pop(v, t + rand(0, 0.08)));
+        }
+        if (g.fountain) { const k = near(Math.hypot(g.fountain.x - P.x, g.fountain.z - P.z), 3.5); if (k > fount) { fount = k; fx = g.fountain.x; } }
+        for (const a of sc.agents) {
+          if (far(a, 14)) continue;
+          const am = this.mem(a);
+          if (a.act === "hookah" && a.drag > 0.5) { const o = a.port ?? a; this.place(o.x, o.z, 2.5, 1, 1, v => this.bubble(v, t)); }
+          if (a.act === "pour") {
+            const up = a.tip > 0.5;
+            if (up && am.tip === false) this.place(a.x, a.z, 3, 1, 3, v => this.pour(v, t));
+            am.tip = up;
+          }
+        }
+        if (sc.dice && moved(m, "throw", sc.dice.c >= 0.1)) {
+          const b = g.board ?? g;
+          if (sc.dice.c >= 0.1) this.place(b.x, b.z, 3, 1, 2, v => this.rattle(v, t));
+        }
+      } else if (g.kind === "tennis") {
+        crowd += near(Math.max(d - 8, 0), 10) * 0.015;
+        const [bx, , bz] = sc.bw ?? [g.x, 0, g.z];
+        if (moved(m, "knock", sc.knock)) this.place(bx, bz, 8, 1, 1, v => (sc.knock % 2 ? this.thud(v, t) : this.pock(v, t)));
+        if (moved(m, "over", sc.over)) this.place(g.x, g.z, 14, 1, 5, v => this.applause(v, t + rand(0.3, 0.6), 5, 2.4));
+      } else if (g.kind === "circuit") {
+        crowd += near(Math.max(d - 22, 0), 12) * 0.035;
+        if (moved(m, "clap", sc.clapT)) this.place(g.x, g.z, 30, 1, 6, v => this.applause(v, t, 9, 3.2));
+        if (moved(m, "call", sc.call?.key)) this.place(g.x, g.z, 40, 0.9, 4, v => this.tannoy(v, t));
+        for (const c of sc.cars ?? []) {
+          const cd = Math.hypot(c.x - P.x, c.z - P.z), go = clamp(c.v / 3, 0, 1), k = near(cd, 6) * go;
+          if (k > purr) { purr = k; px = c.x; }
+          if (cd > 20 || c.v < 0.15) continue;
+          if (now < (this.carDue.get(c) ?? 0)) continue;
+          const [lo, hi, play] = {
+            piano: [0.35, 0.7, v => this.keys(v, t)], bath: [1.4, 3, v => (Math.random() < 0.3 ? this.squeak(v, t) : this.slosh(v, t))],
+            snail: [0.9, 1.6, v => this.squelch(v, t)], paper: [1, 2, v => this.rustle(v, t)], cloud: [2, 4, v => this.whoosh(v, t)],
+            sofa: [1.5, 3, v => this.boing(v, t)], teacup: [1, 2.5, v => this.clink(v, t)],
+          }[c.kind] ?? [9, 9, null];
+          this.carDue.set(c, now + rand(lo, hi));
+          if (play) this.place(c.x, c.z, 6, 1, 2, play);
+        }
+      } else if (g.kind === "peloton") {
+        const ms = sc.ms ?? [];
+        let near1 = null, nd = Infinity;
+        for (const b of ms) { const bd = Math.hypot(b.x - P.x, b.z - P.z); if (bd < nd) { nd = bd; near1 = b; } }
+        if (near1 && nd < 28) {
+          if (near1.v > 0.6) this.every("freewheel", 1.4, 3, true, at => this.place(near1.x, near1.z, 6, 1, 2, v => this.freewheel(v, at)));
+          this.every("riderbell", 6, 14, sc.phase === "ride", at => { const b = pick(ms); this.place(b.x, b.z, 8, 0.7, 2, v => this.ding(v, at)); });
+          const horn = ms.find(b => b.kind === "horn");
+          if (horn && now >= (m.tune ?? 0)) {
+            let len = 0;
+            this.place(horn.x, horn.z, 7, 1, 8, v => { len = this.gramophone(v, t); });
+            m.tune = now + len + rand(1.5, 4);
+          }
+        }
+        if (moved(m, "ding", sc.ding?.key) && sc.ding) { const a = sc.ding.a ?? sc.g; this.place(a.x, a.z, 8, 1, 2, v => this.ding(v, t)); }
+      } else if (g.kind === "picnic") {
+        crowd += near(d, 6) * 0.02;
+        if (d < pd) { pd = d; picnic = g; }
+      }
+    }
+    this.every("picnic", 3, 8, picnic && pd < 10, at => this.place(picnic.x, picnic.z, 4, 1, 2, v => this.clink(v, at)));
+    // The Halfway Hut: cups on saucers, and now and then the kettle.
+    const hut = FETES.find(f => f.k === "halfway"), hd = hut ? Math.hypot(hut.x - P.x, hut.z - P.z) : Infinity;
+    this.every("hutcup", 3, 7, hd < 15, at => this.place(hut.x, hut.z, 5, 1, 2, v => this.clink(v, at)));
+    this.every("kettle", 40, 80, hd < 18, at => this.place(hut.x, hut.z, 6, 1, 4, v => this.kettle(v, at)));
+    // The grill crackles, the fountain trickles, the nearest car hums.
+    this.set(B.sizzle, 0.05 * sizzle * open * rand(0.4, 1), pan(sx), 0.05);
+    this.set(B.fount, 0.09 * fount * open, pan(fx), 0.3);
+    B.fount.f[1].frequency.setTargetAtTime(rand(1800, 3200), now, 0.05);
+    this.set(B.purr, 0.07 * purr * open, pan(px), 0.2);
+    B.purr.f[0].frequency.setTargetAtTime(120 + 90 * purr, now, 0.3);
+    return crowd * open;
+  }
   beast(m, t) {
     this.place(m.x, m.z, 10, 1, 3, d => (m.k === "cow" ? this.moo(d, t) : m.k === "duck" ? this.quack(d, t) : m.k === "camel" ? this.grumble(d, t, !!m.lamb) : this.baa(d, t, !!m.lamb)));
   }
@@ -631,7 +849,7 @@ export class Sound {
   }
   state() {
     const beds = this.ctx && Object.fromEntries(Object.entries(this.beds).map(([k, b]) => [k, Array.isArray(b) ? b.map(v => +v.g.gain.value.toFixed(3)) : +b.g.gain.value.toFixed(3)]));
-    return { on: this.on, armed: !!this.armed, ctx: this.ctx?.state ?? null, level: this.k, surface: this.surface, room: this.roomWas, beds, music: this.score && { played: this.score.played, level: +this.score.bus.gain.value.toFixed(3) } };
+    return { on: this.on, armed: !!this.armed, ctx: this.ctx?.state ?? null, level: this.k, surface: this.surface, room: this.roomWas, beds, music: this.score && { played: this.score.played, level: +this.score.bus.gain.value.toFixed(3), mood: this.score.mood, w: +this.score.w.toFixed(2), voice: this.score.voice, from: this.score.from } };
   }
   dispose() {
     clearTimeout(this.sleep);
