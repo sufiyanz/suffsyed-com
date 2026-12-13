@@ -489,7 +489,7 @@ def render_agentfleet(data, size, house_size, out):
 <div class="fleet-margin">
 <div class="fleet-heading"><h1 id="fleet-title" data-fleet-region>{haven}</h1><p class="fleet-whereabouts"><span>{haven}</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
 <div class="fleet-controls">
-<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go; hold Shift or double-click to run. Press E to ride, row or say hello, M for the map, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> or click to walk</span><span><kbd>Shift</kbd> or double-click to run</span><span><kbd>E</kbd> to ride, row or say hello</span><span><kbd>M</kbd> for the map</span><span><kbd>F</kbd> for full screen</span></span></span><span class="fleet-how__touch">Tap where you’d like to go, tap twice to run, tap a name to say hello, or open the map to travel.</span></p>
+<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go; hold Shift or double-click to run. Press E to ride, row or say hello, M for the map, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span class="fleet-keys__or"> or click</span> to walk</span><span><kbd>Shift</kbd><span class="fleet-keys__or"> or double-click</span> to run</span><span><kbd>E</kbd> to say hello</span></span></span><span class="fleet-how__touch">Tap to walk, twice to run, or tap a name to say hello.</span></p>
 </div>
 <p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead.</p>
 <noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead.</p></noscript>
@@ -535,6 +535,6 @@ def render_doorway(data, house_size):
 <div class="doorway-margin">
 <div class="doorway-heading"><p class="section-context">Elsewhere, at peace</p><h2 id="doorway-title">{escape(data["doorwayTitle"])}</h2></div>
 <div class="doorway-copy"><p class="doorway-deck">{escape(data["description"])}</p><p class="doorway-names">{escape(names)}</p></div>
-<a class="text-link reading-action" href="{PATH}">Step into the glen <span aria-hidden="true">↗</span></a>
+<a class="text-link reading-action" href="{PATH}">Step into AIternia <span aria-hidden="true">↗</span></a>
 </div>
 </section>'''

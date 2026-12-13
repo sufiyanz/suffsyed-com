@@ -197,7 +197,7 @@ unavailable program and asset recovery.
 
 ## agent(fleet): a glen beyond the home page
 
-`/agentfleet/` is **Eternia**, a walkable, endless haven where the agents the
+`/agentfleet/` is **AIternia**, a walkable, endless haven where the agents the
 author has made go on living. He spends 20 to 30 billion tokens a month, and the
 agents and sub-agents that work spawns also end; here they live on, at peace,
 in a land that blends the Scottish countryside with rural Japan, painted in the
@@ -406,15 +406,22 @@ environment, so it never weighs on the home page or the reader.
   small windows feather 16 px. `world.js`
   reads `--fleet-feather` so the two stay in step. Leave the mask filter's region
   at its default: WebKit renders an explicit `0 0 1 1` region as a near-hard edge.
-- **The stage never names the project.** Its heading is the live place name
-  (`data-fleet-region`), the haven's name ("Eternia") until the world knows where
-  the visitor stands. Place names mix Scots hill-words with Japanese
+- **The stage names only the place.** Its heading is the live place name
+  (`data-fleet-region`), the world's name ("AIternia") until the world knows where
+  the visitor stands. The page's margin is one slim line under the window
+  (`--fleet-foot`, 72 px): the place name small in the editorial face, with
+  "AITERNIA · <hour>" beside it in technical caps, and on the right only the keys
+  the tools above don't already show (arrows or click to walk, Shift or
+  double-click to run, E to say hello; under 1180 px the "or click" asides go).
+  Short of room the hour gives way first, then the name; at 700 px and below the
+  line takes two, the hour dropping under a long name, and on touch the keys
+  become one short sentence. Place names mix Scots hill-words with Japanese
   weather-words (`regionName` in `land.js`: "Hoshi Brae", "Gowan Sawa", "Tsuki
   Burn"). On arrival, the haven's name and its line ("Every agent Suff ever made,
   living on.") rise softly over the window (`.fleet-arrival`) and drift away once
   the visitor moves, meets someone or goes in, or after seven seconds.
-  "agent(fleet)" stays in the tab title, breadcrumbs
-  and footer only; the home doorway says "Where Suff’s agents live on" (`doorwayTitle`). In the
+  The page's `title` (tab, breadcrumbs, footer) is "AIternia" too; the stage never
+  says "agent(fleet)", and the home doorway says "Where Suff’s agents live on" (`doorwayTitle`). In the
   window's bottom-right corner sit its paper tools, in one row: full screen (F;
   the Fullscreen API, or a fixed CSS stage that makes its siblings `inert` where
   the API is missing, with Escape to leave), zoom (− and +, `aria-disabled` at
@@ -517,7 +524,7 @@ environment, so it never weighs on the home page or the reader.
   - At 700 px and below the tools and small map sit in a grid at the top-right of
     the painting, the map 124 px wide and without its hover slip or keys.
 - **Couriers and the say-so** (`errands.js`; the `errands` block in
-  `content/agentfleet.json`). Nobody in Eternia has to work, so what the
+  `content/agentfleet.json`). Nobody in AIternia has to work, so what the
   couriers carry is the agents' own: things they make for one another (a theatre
   in the old barn, a winter shadow play, the night's almanac) and keepsakes of
   the work they once did (a future(memo) essay, the End of Design report), each
@@ -773,7 +780,7 @@ The home page carries the world only as a painted doorway (`render_doorway` in
 The doorway is eleven small windows, one per house, six over five in a
 brick stagger (two at 700 px and below, the last one centred), each with a few words on what its agents do there (the house's `phrase`
 in `content/agentfleet.json`) and linking to `/agentfleet/?at=<id>`, so a reader
-picks where to land; "Step into the glen" below opens the world as it is. The
+picks where to land; "Step into AIternia" below opens the world as it is. The
 windows are `loading="lazy"`; until the papers above have settled
 (`data-paper-segments` or `data-paper-failed`), a `@media (scripting: enabled)`
 hold keeps each `<img>` at `display: none` inside its masked, 4:3 sage window, so

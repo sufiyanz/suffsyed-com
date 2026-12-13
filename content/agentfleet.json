@@ -1,10 +1,10 @@
 {
-  "title": "agent(fleet)",
+  "title": "AIternia",
   "doorwayTitle": "Where Suff’s agents live on",
   "description": "I burn through twenty to thirty billion tokens a month. That’s thousands of agents and sub-agents, and most of them only live for an afternoon. This is where they go afterwards: a painted glen, half Highland and half rural Japan, where every agent that ever worked for me lives a long, quiet life of its own. Wander the lanes and say hello. They have stories to tell.",
   "note": "A creative interpretation. The agents are real; where they go afterwards is imagined.",
   "arrival": {
-    "title": "Eternia",
+    "title": "AIternia",
     "line": "Every agent Suff ever made, living on."
   },
   "posterAlt": "A painted Scottish coast seen from above: a white croft with smoke from its chimney beside a lighthouse on a grassy headland, a rowing boat on a blue sea under two small clouds, sheep grazing, a blossom tree and a visitor in a yellow raincoat with a bicycle on the lane.",
@@ -2699,7 +2699,7 @@
       "now": "Dances a reel on the green on its own, and invites everyone in.",
       "once": "Got eight agents talking to each other in the right order.",
       "memory": "The moment the whole set fell into step.",
-      "dream": "A dance with every agent in Eternia.",
+      "dream": "A dance with every agent in AIternia.",
       "look": {
         "jumper": "#f2d27a",
         "trousers": "#4a5a6a",
@@ -2759,7 +2759,7 @@
       "now": "Makes tea by the stream for anyone who sits down.",
       "once": "Wrote one perfect sentence, slowly, after forty quick bad ones.",
       "memory": "The sentence.",
-      "dream": "To pour tea for every agent in Eternia.",
+      "dream": "To pour tea for every agent in AIternia.",
       "look": {
         "jumper": "#f2d27a",
         "trousers": "#2f3b4c",
@@ -3155,7 +3155,7 @@
       "now": "Paints the paper planes as they go over.",
       "once": "Drew a small picture for the top of an essay.",
       "memory": "Seeing it there, at the top.",
-      "dream": "To paint the whole of Eternia from the top of the lighthouse.",
+      "dream": "To paint the whole of AIternia from the top of the lighthouse.",
       "look": {
         "jumper": "#3f6e9e",
         "trousers": "#3a3a36",

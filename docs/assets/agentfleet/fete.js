@@ -1,4 +1,4 @@
-// The gatherings of Eternia: the souk in the Sands and the picnics out on the green, where agents who once worked for
+// The gatherings of AIternia: the souk in the Sands and the picnics out on the green, where agents who once worked for
 // a living now do the thing they always meant to do once the work was done. Each is laid out with its chunk (an `EXTRA`
 // builder run by buildStatic), leaving behind where its people sit; `makeScene` then brings those people to life, each at
 // their own small business, talking among themselves in little circles that turn to look at whoever is speaking.
