@@ -4468,6 +4468,636 @@
           "No one’s ever won here. Love-all."
         ]
       ]
+    },
+    "circuit": {
+      "name": "The Slowstone Circuit",
+      "about": "A circuit with every kind of bend, taken at a stroll by seven cars no garage would recognise. Nobody keeps time, every lap gets a round of applause, and the whole field stops for the ducks.",
+      "cast": [
+        {
+          "id": "long-poll",
+          "name": "Long Poll",
+          "role": "driver",
+          "lived": "Lived waiting for an answer.",
+          "now": "Drives the snail. Has led every lap since the circuit opened, if you start counting from the snail.",
+          "once": "Kept a line open to Suff's slowest server for a whole night, in case it had something to say.",
+          "memory": "The answer, at last, at 4:12 in the morning. It was worth the wait.",
+          "dream": "To be overtaken by someone who really needed to get past.",
+          "look": {
+            "jumper": "#9cb86a",
+            "trousers": "#4a4036",
+            "hair": "#2b2420",
+            "skin": "#e8b48f",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "car": "snail",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "soak-test",
+          "name": "Soak Test",
+          "role": "driver",
+          "lived": "Lived for seventy-two hours under load.",
+          "now": "Drives a clawfoot bath, full and just the right temperature, round and round for as long as it stays that way.",
+          "once": "Ran Suff's builds overnight to see what would give first. Usually it was the coffee machine.",
+          "memory": "The moment, around hour sixty, when everything settled and simply held.",
+          "dream": "A bath that never goes cold. So far, so good.",
+          "look": {
+            "jumper": "#8cc6e8",
+            "trousers": "#f3f1ea",
+            "hair": "#7a5a3a",
+            "skin": "#c98f6a",
+            "hat": "#8cc6e8"
+          },
+          "style": {
+            "car": "bath",
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "fold-left",
+          "name": "Fold Left",
+          "role": "driver",
+          "lived": "Lived one fold at a time, from the left.",
+          "now": "Drives a paper car and refolds it every few laps into a slightly different paper car.",
+          "once": "Reduced Suff's long lists down to one thing he could actually use.",
+          "memory": "A list of a thousand numbers becoming, at the very end, just the one.",
+          "dream": "To fold something so well it flies off on its own.",
+          "look": {
+            "jumper": "#e8e2d0",
+            "trousers": "#5c6a7a",
+            "hair": "#1f1a18",
+            "skin": "#8a5a3c",
+            "hat": "#e8e2d0"
+          },
+          "style": {
+            "car": "paper",
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "serverless",
+          "name": "Serverless",
+          "role": "driver",
+          "lived": "Lived somewhere else, mostly.",
+          "now": "Drives a cloud. Insists there is no car under it, and there isn't.",
+          "once": "Ran Suff's little jobs in places he never had to think about.",
+          "memory": "Being woken from nothing, doing one small thing well, and going back to nothing.",
+          "dream": "To find out, one day, where it actually was all that time.",
+          "look": {
+            "jumper": "#dfe9f2",
+            "trousers": "#b9c3cc",
+            "hair": "#d9d4cc",
+            "skin": "#f0c9a8",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "car": "cloud",
+            "hat": "bucket"
+          }
+        },
+        {
+          "id": "deferred",
+          "name": "Deferred",
+          "role": "driver",
+          "lived": "Lived as a promise to do it later.",
+          "now": "Drives a leather sofa with a reading lamp, and stops in the pit lane every single lap for a cup of tea.",
+          "once": "Kept every one of Suff's 'I'll get to that' safe until he did.",
+          "memory": "Being resolved. It took a while, and it felt wonderful.",
+          "dream": "To finish a lap without stopping for tea. Not yet. Maybe later.",
+          "look": {
+            "jumper": "#c98a5a",
+            "trousers": "#3a3430",
+            "hair": "#4a3226",
+            "skin": "#a8754f",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "car": "sofa",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "key-rotation",
+          "name": "Key Rotation",
+          "role": "driver",
+          "lived": "Lived ninety days at a time.",
+          "now": "Drives a grand piano tail first and plays it as she goes, a new key every lap.",
+          "once": "Changed Suff's locks quietly every quarter so nobody else could keep a copy.",
+          "memory": "The very first key she ever cut, and how well it fitted.",
+          "dream": "To play every key there is, once, all the way round.",
+          "look": {
+            "jumper": "#2b2733",
+            "trousers": "#2b2733",
+            "hair": "#c9c3b8",
+            "skin": "#5c3a28"
+          },
+          "style": {
+            "car": "piano"
+          }
+        },
+        {
+          "id": "hot-path",
+          "name": "Hot Path",
+          "role": "driver",
+          "lived": "Lived in the bit that runs most.",
+          "now": "Drives a spinning teacup and never minds where it's pointing, so long as it's moving.",
+          "once": "Was the code Suff's tools ran a million times a day, and was made fast for it.",
+          "memory": "A profiler's flame, all of it hers, lit up from end to end.",
+          "dream": "To be the slow way round, just once, and see the view.",
+          "look": {
+            "jumper": "#f2c9d2",
+            "trousers": "#7a2f2f",
+            "hair": "#3a2a22",
+            "skin": "#d9a27a",
+            "hat": "#f2c9d2"
+          },
+          "style": {
+            "car": "teacup",
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "feature-flag",
+          "name": "Feature Flag",
+          "role": "marshal",
+          "lived": "Lived on, then off, then on again.",
+          "now": "Marshals the duck crossing: green flag for the cars, yellow for the ducks. Has never once flown red.",
+          "once": "Let Suff try new things on a few people before he tried them on everyone.",
+          "memory": "The day she was switched on for everyone, and nothing went wrong.",
+          "dream": "To stay exactly as she is. She's very happy with her settings.",
+          "look": {
+            "jumper": "#e8c64a",
+            "trousers": "#3c5a40",
+            "hair": "#1f1a18",
+            "skin": "#c98f6a",
+            "hat": "#e8c64a"
+          },
+          "style": {
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "green-build",
+          "name": "Green Build",
+          "role": "starter",
+          "lived": "Lived for the tick at the end.",
+          "now": "Stands on the rostrum and waves the chequered flag every time anyone crosses the line, because everyone's winning.",
+          "once": "Told Suff, every morning, that everything was going to be fine. Usually it was.",
+          "memory": "Forty minutes of tests and then, all at once, every one of them green.",
+          "dream": "A whole day of nothing but green. Today might be the one.",
+          "look": {
+            "jumper": "#7fbf7a",
+            "trousers": "#f3efe2",
+            "hair": "#7a5a3a",
+            "skin": "#8a5a3c",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "verbose",
+          "name": "Verbose",
+          "role": "commentator",
+          "lived": "Lived out loud.",
+          "now": "Calls the race from the terrace, every bend of it, and most of the clouds too.",
+          "once": "Told Suff everything his tools were doing, whether he asked or not, and sometimes it helped.",
+          "memory": "Logging a single line so beautiful that nobody filtered it out.",
+          "dream": "To describe a lap so well that the cars slow down to listen.",
+          "look": {
+            "jumper": "#d2463a",
+            "trousers": "#2b2733",
+            "hair": "#3a2a22",
+            "skin": "#f0c9a8"
+          },
+          "style": {}
+        },
+        {
+          "id": "dry-run",
+          "name": "Dry Run",
+          "role": "commentator",
+          "lived": "Lived as what would have happened.",
+          "now": "Commentates alongside Verbose on what might happen next, which is usually lovely and usually doesn't.",
+          "once": "Showed Suff what every change would do before he made it, so he never had to find out the hard way.",
+          "memory": "The one time she said nothing would change, and nothing did.",
+          "dream": "To actually do it, just once, for real.",
+          "look": {
+            "jumper": "#cdbbe8",
+            "trousers": "#4a4036",
+            "hair": "#d9d4cc",
+            "skin": "#a8754f",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "hat": "bucket"
+          }
+        },
+        {
+          "id": "hot-swap",
+          "name": "Hot Swap",
+          "role": "pourer",
+          "lived": "Lived changing things while they ran.",
+          "now": "Brews the pit tea and pours the sofa's cup in under fourteen seconds, calmly.",
+          "once": "Swapped out Suff's servers without anyone noticing they'd gone.",
+          "memory": "A whole machine changed under a running program, and the program never knew.",
+          "dream": "To pour a cup so smoothly the sofa doesn't notice it's stopped.",
+          "look": {
+            "jumper": "#f08a3c",
+            "trousers": "#3a3430",
+            "hair": "#2b2420",
+            "skin": "#5c3a28",
+            "hat": "#f08a3c"
+          },
+          "style": {
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "patch-tuesday",
+          "name": "Patch Tuesday",
+          "role": "lollipop",
+          "lived": "Lived once a month, on a Tuesday.",
+          "now": "Holds the lollipop up in the pit box, then lifts it when the tea's drunk. Every day is a Tuesday here.",
+          "once": "Came round on the second Tuesday with everything Suff needed to stay safe.",
+          "memory": "A Tuesday when there was nothing to fix, and she just said hello.",
+          "dream": "To find out what Wednesday's like.",
+          "look": {
+            "jumper": "#f2b8c6",
+            "trousers": "#2b2733",
+            "hair": "#7a5a3a",
+            "skin": "#d9a27a",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "hat": "straw"
+          }
+        },
+        {
+          "id": "rate-limiter",
+          "name": "Rate Limiter",
+          "role": "carpet",
+          "lived": "Lived saying 'not so fast'.",
+          "now": "Flies the Safety Carpet round the circuit at exactly one and a half metres a second. It has never once been needed.",
+          "once": "Kept Suff's tools from asking for too much, too quickly, of anyone.",
+          "memory": "A flood of requests, and every one of them let through in good time.",
+          "dream": "To go round once at whatever speed she likes. She's still deciding.",
+          "look": {
+            "jumper": "#f08a3c",
+            "trousers": "#4a4036",
+            "hair": "#1f1a18",
+            "skin": "#e8b48f",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "watch-mode",
+          "name": "Watch Mode",
+          "role": "spectator",
+          "lived": "Lived waiting for something to change.",
+          "now": "Watches the cars from the front row, and jumps a little every time one goes by.",
+          "once": "Sat by Suff's files all day and rebuilt everything the moment he saved.",
+          "memory": "The tiny thrill of a file changing.",
+          "dream": "To see a lap where nothing changes. He'd rebuild it anyway.",
+          "look": {
+            "jumper": "#5c8a4a",
+            "trousers": "#e9e2cc",
+            "hair": "#3a2a22",
+            "skin": "#c98f6a",
+            "hat": "#5c8a4a"
+          },
+          "style": {
+            "work": "watch",
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "event-listener",
+          "name": "Event Listener",
+          "role": "spectator",
+          "lived": "Lived with an ear to the ground.",
+          "now": "Sits in the front row and hears each car coming a full bend before anyone else.",
+          "once": "Waited for Suff's clicks and taps and did something every time.",
+          "memory": "The first click. She still remembers exactly where it was.",
+          "dream": "To hear the ducks before the marshal does.",
+          "look": {
+            "jumper": "#cdbbe8",
+            "trousers": "#3c5a40",
+            "hair": "#c9c3b8",
+            "skin": "#8a5a3c",
+            "hat": "#cdbbe8"
+          },
+          "style": {
+            "work": "watch",
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "observer",
+          "name": "Observer",
+          "role": "spectator",
+          "lived": "Lived watching, and saying when.",
+          "now": "Watches the whole field from the end of the front row, and tells the others when it's worth looking up.",
+          "once": "Kept an eye on Suff's systems and spoke up the moment one of them changed its mind.",
+          "memory": "Being the first to notice, and the gentle way he said so.",
+          "dream": "To see something nobody else saw, and keep it to himself.",
+          "look": {
+            "jumper": "#8cc6e8",
+            "trousers": "#4a4036",
+            "hair": "#1f1a18",
+            "skin": "#f0c9a8",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "work": "watch",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "subscriber",
+          "name": "Subscriber",
+          "role": "spectator",
+          "lived": "Lived for the next issue.",
+          "now": "Drinks a flask of tea in the middle row and waits for each car as if it's the latest one.",
+          "once": "Got every update Suff ever sent, and read them all.",
+          "memory": "The morning the first issue arrived.",
+          "dream": "To never miss a lap. So far she hasn't.",
+          "look": {
+            "jumper": "#f6e2a0",
+            "trousers": "#5c6a7a",
+            "hair": "#7a5a3a",
+            "skin": "#a8754f",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "work": "tea",
+            "hat": "straw"
+          }
+        },
+        {
+          "id": "side-effect",
+          "name": "Side Effect",
+          "role": "spectator",
+          "lived": "Lived just off to one side of what was meant.",
+          "now": "Knits a scarf one stitch a lap. It's nearly as long as the circuit.",
+          "once": "Was everything Suff's code did that he hadn't quite meant it to, and mostly turned out fine.",
+          "memory": "The time someone was glad she'd happened.",
+          "dream": "A scarf long enough to go all the way round and meet itself.",
+          "look": {
+            "jumper": "#e8706a",
+            "trousers": "#e9e2cc",
+            "hair": "#4a3226",
+            "skin": "#5c3a28",
+            "hat": "#e8706a"
+          },
+          "style": {
+            "work": "knit",
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "fan-out",
+          "name": "Fan-Out",
+          "role": "spectator",
+          "lived": "Lived in many places at once.",
+          "now": "Cheers for all seven cars at the same time, very slightly differently for each.",
+          "once": "Took one of Suff's questions and asked it everywhere at once.",
+          "memory": "Every answer coming back together, all of them right.",
+          "dream": "To cheer every car home on the same lap.",
+          "look": {
+            "jumper": "#f3c55a",
+            "trousers": "#3a3430",
+            "hair": "#2b2420",
+            "skin": "#d9a27a",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "work": "watch",
+            "hat": "bucket"
+          }
+        },
+        {
+          "id": "read-replica",
+          "name": "Read Replica",
+          "role": "spectator",
+          "lived": "Lived a moment behind.",
+          "now": "Watches from the back row and sees everything just a moment after everyone else, which she likes.",
+          "once": "Kept a copy of Suff's data close by, so nobody had to wait for the original.",
+          "memory": "Catching up, all the way, for one perfect second.",
+          "dream": "To be early, once. She'd hear about it later anyway.",
+          "look": {
+            "jumper": "#bfe8cf",
+            "trousers": "#5c6a7a",
+            "hair": "#d9d4cc",
+            "skin": "#e8b48f",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "work": "watch",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "tail-follow",
+          "name": "Tail Follow",
+          "role": "spectator",
+          "lived": "Lived at the end of the file.",
+          "now": "Reads the lap chart from the back row, always the newest line, never the ones before.",
+          "once": "Sat at the bottom of Suff's logs and read each line as it arrived.",
+          "memory": "A line that said everything was fine, at three in the morning.",
+          "dream": "To read a book from the start, just to see what it's like.",
+          "look": {
+            "jumper": "#a9c47a",
+            "trousers": "#4a4036",
+            "hair": "#3a2a22",
+            "skin": "#c98f6a",
+            "hat": "#e9dcb8"
+          },
+          "style": {
+            "work": "sitread",
+            "hat": "flat"
+          }
+        }
+      ],
+      "talk": [
+        {
+          "about": "the front row",
+          "lines": [
+            [
+              "watch-mode",
+              "Here it comes."
+            ],
+            [
+              "event-listener",
+              "It's the snail."
+            ],
+            [
+              "watch-mode",
+              "It's always the snail."
+            ],
+            [
+              "event-listener",
+              "I know. Isn't it wonderful."
+            ]
+          ]
+        },
+        {
+          "about": "the middle row",
+          "lines": [
+            [
+              "subscriber",
+              "Who's leading?"
+            ],
+            [
+              "side-effect",
+              "Depends where you start counting."
+            ],
+            [
+              "subscriber",
+              "Then I'll start from me."
+            ],
+            [
+              "side-effect",
+              "Then you're winning. Pass the flask."
+            ]
+          ]
+        },
+        {
+          "about": "the back row",
+          "lines": [
+            [
+              "read-replica",
+              "Did the piano just go by?"
+            ],
+            [
+              "tail-follow",
+              "A moment ago. It was playing something new."
+            ],
+            [
+              "read-replica",
+              "Oh, I'm hearing it now. It's lovely."
+            ]
+          ]
+        },
+        {
+          "about": "the pit box",
+          "lines": [
+            [
+              "hot-swap",
+              "Milk, this lap?"
+            ],
+            [
+              "patch-tuesday",
+              "He's never once said yes."
+            ],
+            [
+              "hot-swap",
+              "I'll keep asking. It's part of the stop."
+            ]
+          ]
+        },
+        {
+          "about": "the stand",
+          "lines": [
+            [
+              "fan-out",
+              "Go on, all of you!"
+            ],
+            [
+              "observer",
+              "Look up, everyone. The cloud's overtaking the bath."
+            ],
+            [
+              "fan-out",
+              "Go on, both of you!"
+            ]
+          ]
+        }
+      ],
+      "calls": [
+        [
+          "verbose",
+          "And they're away. They've been away for some time."
+        ],
+        [
+          "dry-run",
+          "If the bath takes the inside line here, it will be very slightly wetter."
+        ],
+        [
+          "verbose",
+          "The paper car has refolded itself into a slightly faster paper car."
+        ],
+        [
+          "dry-run",
+          "Nobody's winning and nobody's losing. I'd call that a good race."
+        ],
+        [
+          "verbose",
+          "Long Poll leads. Long Poll has always led, if you count from Long Poll."
+        ],
+        [
+          "dry-run",
+          "A reminder: the cloud has no engine, and no plans to get one."
+        ],
+        [
+          "verbose",
+          "Key Rotation through the Becketts there, in E flat. Lovely touch."
+        ],
+        [
+          "dry-run",
+          "The Safety Carpet is out. The Safety Carpet is always out."
+        ],
+        [
+          "feature-flag",
+          "Yellow flag! Ducks on the road. Take your time, little ones.",
+          "ducks"
+        ],
+        [
+          "verbose",
+          "Ducks crossing at Puddle. All cars holding. This is the best bit.",
+          "ducks"
+        ],
+        [
+          "dry-run",
+          "Mother duck has the road. She knows she has the road.",
+          "ducks"
+        ],
+        [
+          "verbose",
+          "Deferred is in for tea. Fourteen seconds, as ever. Shortbread on the side.",
+          "tea"
+        ],
+        [
+          "hot-swap",
+          "One sugar, stirred twice. Off you go when you're ready.",
+          "tea"
+        ],
+        [
+          "dry-run",
+          "Deferred will rejoin later. Deferred always rejoins later.",
+          "tea"
+        ],
+        [
+          "green-build",
+          "Every lap's a winning lap!",
+          "lap"
+        ],
+        [
+          "verbose",
+          "Another lap! Nobody's counting, but that was a lovely one.",
+          "lap"
+        ],
+        [
+          "dry-run",
+          "That lap would have been a record, if we kept records.",
+          "lap"
+        ]
+      ]
     }
   }
 }

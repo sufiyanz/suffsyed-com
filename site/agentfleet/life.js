@@ -6,6 +6,7 @@ import {
   stationLayout, walkStride, cairnStack, PLAYER, BIKES, C,
 } from "./models.js";
 import { makeScene } from "./fete.js";
+import "./circuit.js";
 
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -513,6 +514,7 @@ export class Life {
       if (a.dog) add(a.dog.x, a.dog.z, 0.35);
       if (a.bike) add(a.bike.x, a.bike.z, 0.4);
     }
+    if (!this.inside) for (const c of this.chunks.values()) for (const sc of c.scenes) sc.bodies?.(add);
     return out;
   }
   step(dt, t, P) {
@@ -523,7 +525,7 @@ export class Life {
       }
       for (const m of this.loose) if (BEAST[m.k]) roam(m, dt, t, P, this.env);
       for (const a of this.agents) if (a.wander) stroll(a, dt, P, this.env, this.night > 0.5);
-      for (const c of this.chunks.values()) for (const sc of c.scenes) sc.step(dt, t);
+      for (const c of this.chunks.values()) for (const sc of c.scenes) sc.step(dt, t, P);
       if (P) this.traffic(dt, P);
     }
     for (const a of this.agents) attend(a, Math.max(dt, 1 / 60), P, t);

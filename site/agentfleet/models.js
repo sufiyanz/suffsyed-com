@@ -103,6 +103,13 @@ export class Parts {
     this.A[0] = x - this.ox; this.A[1] = z - this.oz; this.A[2] = phase; this.A[3] = y;
     return this;
   }
+  // Anchors what follows at a local point of the current frame, at its level: a build too big for one window grows out
+  // of the paper piece by piece as the window reaches each, rather than all at once from a middle that may be off it.
+  pin(lx = 0, lz = 0) {
+    qrot(V, this.q, lx, 0, lz);
+    this.A[0] = this.p[0] + V[0] * this.s; this.A[1] = this.p[2] + V[2] * this.s; this.A[3] = this.p[1] + V[1] * this.s;
+    return this;
+  }
   // Marks what follows as part of a room's shell, so it can open when someone is inside: 1 lid, 2 wall.
   tag(t = 0) { this.tg = t; return this; }
   push(lx = 0, ly = 0, lz = 0, yaw = 0, pitch = 0, roll = 0, s = 1) {
@@ -3159,7 +3166,7 @@ function bunting(p, x0, x1, y, z, sag, y1 = y) {
 // Bunting strung between two world points at two heights.
 function garland(p, a, b, ya, yb, sag) {
   const dx = b[0] - a[0], dz = b[1] - a[1];
-  p.frame(a[0], 0, a[1], Math.atan2(-dz, dx));
+  p.frame(a[0], 0, a[1], Math.atan2(-dz, dx)).anchor(a[0] + dx / 2, a[1] + dz / 2, 0);
   bunting(p, 0, Math.hypot(dx, dz), ya, 0, sag, yb);
 }
 // A spindle-backed rocking chair with a plaid over its back, facing local +z.
@@ -8106,5 +8113,5 @@ export {
   K, shade, pick, wash, picture, SPINES, LEAVES, FLOWERS, ground, bookcase, wingback, bistro, table, laptop, bench, lampPost,
   chair, dress, noticeBoard, anvil, forge, teaTable, chalkboard, bunting, garland, rocker, deckchair, lectern, salonChair, easel,
   desk, raisedBed, beanPoles, hen, hive, weekBoard, cafeTable, tripod, cartWheel, brassLantern, dallah, kilim, cushion,
-  palm, footing8, KILIM, LANTERN_GLASS,
+  palm, footing8, KILIM, LANTERN_GLASS, wheel, DRIVE,
 };

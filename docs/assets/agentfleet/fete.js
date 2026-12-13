@@ -1211,8 +1211,12 @@ class Tennis extends Scene {
   }
 }
 
+// Gatherings kept in modules of their own (the circuit) register their scene here.
+export const SCENES = {};
 // People a gathering laid out in a chunk; `used` holds the ids already out somewhere else.
 export function makeScene(g, env, used) {
-  const sc = g.kind === "souk" ? new Souk(g, env, used) : g.kind === "picnic" ? new Picnic(g, env, used) : g.kind === "tennis" ? new Tennis(g, env, used) : null;
+  const sc = g.kind === "souk" ? new Souk(g, env, used) : g.kind === "picnic" ? new Picnic(g, env, used) : g.kind === "tennis" ? new Tennis(g, env, used)
+    : SCENES[g.kind] ? new SCENES[g.kind](g, env, used) : null;
   return sc && (sc.agents.length || sc.rider) ? sc : null;
 }
+export { Scene, SEATED, RIG, stand, cross, hands, gesture, ease, wrap, clamp, sstep, hashOf, fwdOf };

@@ -21,7 +21,7 @@ HOUSE_WIDTHS = (320, 640)
 # picture already fetched and the step between the pages carries it across.
 HOUSE_SIZES = "(max-width: 700px) 46vw, 15vw"
 CARD = "/assets/agentfleet/share.jpg"
-MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "fete.js")
+MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "fete.js", "circuit.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
@@ -38,6 +38,11 @@ PICNIC_WORK = ("tea", "sitread", "music", "knit", "sit")
 TENNIS_ROLES = ("player-a", "player-b", "umpire", "ballkid", "spectator", "rug")
 TENNIS_ONE = ("player-a", "player-b", "umpire", "ballkid")
 TENNIS_WORK = ("watch", "berries", "sitread", "tea")
+# At the Slowstone Circuit: seven drivers, each in a car of their own; one each of the crew; and everyone else in the stand.
+CIRCUIT_CARS = ("snail", "bath", "paper", "cloud", "sofa", "piano", "teacup")
+CIRCUIT_ONE = ("marshal", "starter", "pourer", "lollipop", "carpet")
+CIRCUIT_WORK = ("watch", "tea", "knit", "sitread")
+CIRCUIT_TAGS = ("ducks", "tea", "lap")
 # Where a wanderer haunts, if not the glen; and what a musician plays, if not the lute.
 HAUNTS = ("sands",)
 INSTRUMENTS = ("oud", "shamisen", "flute")
@@ -96,12 +101,12 @@ def load_fleet(root):
 
 
 def check_gatherings(gatherings, taken):
-    """The souk's people, the picnickers and the tennis crowd are agents like any other, each with a card: unique, and each with notes.
+    """The souk's people, the picnickers, the tennis crowd and the people at the circuit are agents like any other, each with a card: unique, and each with notes.
     Everyone at the souk has their own place there, and every line of talk is said by someone who's there to say it."""
     if not gatherings:
         return
-    souk, picnic, tennis = (gatherings.get(k) or {} for k in ("souk", "picnic", "tennis"))
-    cast = (souk.get("cast") or []) + (picnic.get("cast") or []) + (tennis.get("cast") or [])
+    souk, picnic, tennis, circuit = (gatherings.get(k) or {} for k in ("souk", "picnic", "tennis", "circuit"))
+    cast = [c for g in (souk, picnic, tennis, circuit) for c in g.get("cast") or []]
     ids = [c.get("id") for c in cast]
     if len(ids) != len(set(ids)) or taken & set(ids):
         raise ValueError("agent(fleet) gathering ids must be unique, and differ from every other agent's")
@@ -129,9 +134,25 @@ def check_gatherings(gatherings, taken):
                 raise ValueError(f'agent(fleet) {c["id"]} watching the tennis needs something to do ({", ".join(TENNIS_WORK)})')
         there = {c["id"] for c in tennis.get("cast") or []}
         said = [ln for circle in tennis.get("talk") or [] for ln in circle.get("lines") or []] + list(tennis.get("calls") or [])
-        for who, line in said:
+        for who, line, *_ in said:
             if who not in there or not str(line).strip():
                 raise ValueError(f'agent(fleet) a line at the Love-All Lawn is said by {who!r}, who isn\'t there to say it')
+    if circuit:
+        people = circuit.get("cast") or []
+        roles = [c.get("role") for c in people]
+        cars = [(c.get("style") or {}).get("car") for c in people if c.get("role") == "driver"]
+        if sorted(cars) != sorted(CIRCUIT_CARS) or any(roles.count(r) != 1 for r in CIRCUIT_ONE) \
+                or roles.count("commentator") != 2 or not set(roles) <= set(CIRCUIT_ONE + ("driver", "commentator", "spectator")):
+            raise ValueError(f'agent(fleet) the Slowstone Circuit needs a driver for each of {", ".join(CIRCUIT_CARS)}, '
+                             f'one each of {", ".join(CIRCUIT_ONE)}, two commentators, and everyone else in the stand')
+        for c in people:
+            if c.get("role") == "spectator" and (c.get("style") or {}).get("work") not in CIRCUIT_WORK:
+                raise ValueError(f'agent(fleet) {c["id"]} in the stand needs something to do ({", ".join(CIRCUIT_WORK)})')
+        there = {c["id"] for c in people}
+        said = [ln for circle in circuit.get("talk") or [] for ln in circle.get("lines") or []] + list(circuit.get("calls") or [])
+        for who, line, *tag in said:
+            if who not in there or not str(line).strip() or not set(tag) <= set(CIRCUIT_TAGS):
+                raise ValueError(f'agent(fleet) a line at the Slowstone Circuit is said by {who!r}, who isn\'t there to say it, or at the wrong moment')
 
 
 def within(span, outer):

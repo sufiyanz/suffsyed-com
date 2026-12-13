@@ -189,11 +189,12 @@ export class World {
     // The wanderers borrow a house's paper for their cards, and say where they came from in place of a house.
     const papers = [...this.houses.values()].map(h => h.paper).filter(Boolean);
     this.folk = readWanderers(root).map(w => ({ ...w, house: { name: w.haunt === "sands" ? "Wanders the sands" : "Wanders the glen", paper: papers[seedOf(w.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: w.lived } }));
-    const fete = readGatherings(root), souk = fete.souk ?? {}, picnic = fete.picnic ?? {}, tennis = fete.tennis ?? {}, ok = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.name);
+    const fete = readGatherings(root), souk = fete.souk ?? {}, picnic = fete.picnic ?? {}, tennis = fete.tennis ?? {}, circuit = fete.circuit ?? {}, ok = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.name);
     this.gatherings = {
       souk: { ...souk, cast: ok(souk.cast).map(c => ({ ...c, house: { name: souk.name ?? "Souk al-Baqi", paper: "#f1e2c4", sub: c.lived } })) },
       picnic: { ...picnic, cast: ok(picnic.cast).map(c => ({ ...c, house: { name: "Out for a picnic", paper: papers[seedOf(c.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: c.lived } })) },
       tennis: { ...tennis, cast: ok(tennis.cast).map(c => ({ ...c, house: { name: `At ${tennis.name ?? "the Love-All Lawn"}`.replace("At The", "At the"), paper: "#eef0d8", sub: c.lived } })) },
+      circuit: { ...circuit, cast: ok(circuit.cast).map(c => ({ ...c, house: { name: `At ${circuit.name ?? "the Slowstone Circuit"}`.replace("At The", "At the"), paper: "#e8ecef", sub: c.lived } })) },
     };
     // The work in the rooms: the houses lay it out as they're built, and each leaves a spot to find it by.
     this.works = new Map(readWorks(root).map(w => [w.id, w]));
@@ -681,6 +682,8 @@ export class World {
     let near = null;
     for (const a of this.life.agents) {
       if (a.near > 6) this.dismissed.delete(a.id);
+      // Someone going by at the wheel can't stop to chat; when they're held up, they can.
+      if (a.busy) continue;
       if (!near || a.near < near.near) near = a;
     }
     if (this.card) {
@@ -1297,6 +1300,7 @@ export class World {
       keep.add(s.id);
       if (el.key !== s.key) {
         el.key = s.key; el.textContent = s.text; el.hidden = false; el.style.width = "";
+        el.classList.toggle("is-pa", !!s.pa);
         // Wrapped, the slip keeps its widest width; drawn in to its longest line, it fits the words.
         const range = document.createRange();
         range.selectNodeContents(el);

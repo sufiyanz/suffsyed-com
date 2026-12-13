@@ -356,6 +356,9 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 .fleet-say::after {
   content: ""; position: absolute; left: calc(50% - 6px); top: calc(100% - 1px); border: 6px solid #0000; border-top-color: #fbf7ee; border-bottom: 0;
 }
+/* The circuit's commentary, heard from the loudspeaker nearest you: a slip of pale blue, its words a little spaced. */
+.fleet-say.is-pa { background: #e6eef2; letter-spacing: .01em; }
+.fleet-say.is-pa::after { border-top-color: #e6eef2; }
 
 /* The card you get when you meet someone: a small slip of their house's paper with who they are, what they do now, and a
    few gentle notes on the life they had before. Work, couriers and the study use the same box, a little wider. */

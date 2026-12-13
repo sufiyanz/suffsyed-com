@@ -292,6 +292,8 @@ function fete(k, x, z, r, yaw, extra = {}) {
 // The Love-All Lawn, a grass court in the fields below the walled garden, laid east to west so a rally crosses the eye
 // and the bank on its far side faces it.
 fete("tennis", -64, 28, 15, -84 * Math.PI / 180, { name: "The Love-All Lawn", lawn: true });
+// The Slowstone Circuit, out on the flat pasture east of the moor road: a lap of every kind of bend, taken at a stroll.
+fete("circuit", 184, -68, 31, 0, { name: "The Slowstone Circuit", lawn: true });
 const walkDist = (x, z) => {
   const [ax, az, bx, bz] = STUDY.walk, ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1);
   return Math.hypot(x - ax - ux * t, z - az - uz * t);
