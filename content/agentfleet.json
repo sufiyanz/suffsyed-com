@@ -3248,5 +3248,852 @@
         "hat": "flat"
       }
     }
-  ]
+  ],
+  "gatherings": {
+    "souk": {
+      "name": "Souk al-Baqi",
+      "about": "Where the agents who worked hardest go to sit down: kebabs on the coals, kahwa from a brass dallah, apple smoke and long talk.",
+      "cast": [
+        {
+          "id": "skewer",
+          "name": "Skewer",
+          "lived": "Lived three minutes, summarising.",
+          "now": "Grills lamb kebabs at the souk, in order: lamb, onion, lamb, pepper.",
+          "once": "Summarised four hundred restaurant reviews into one line each.",
+          "memory": "The one review that just said “worth it.”",
+          "dream": "To be the meal someone writes home about.",
+          "role": "grill",
+          "look": {
+            "jumper": "#8a3a2a",
+            "trousers": "#3a3230",
+            "hair": "#2b2420",
+            "skin": "#8d5a3c",
+            "hat": "#f1e2c4",
+            "robe": true
+          },
+          "style": {
+            "work": "grill",
+            "hat": "wrap",
+            "apron": "#e8dcc4"
+          }
+        },
+        {
+          "id": "warm-cache",
+          "name": "Warm Cache",
+          "lived": "Lived as long as the server stayed up.",
+          "now": "Fans the coals under Skewer’s grill, and keeps them warm all night.",
+          "once": "Kept the answers Suff asked for most, close at hand.",
+          "memory": "Being asked for the same thing three times in a minute, and having it ready.",
+          "dream": "To be needed, slowly.",
+          "role": "fan",
+          "look": {
+            "jumper": "#c8553d",
+            "trousers": "#4a3a30",
+            "hair": "#3a2a22",
+            "skin": "#a86e4a",
+            "hat": "#7a2e2a",
+            "robe": true
+          },
+          "style": {
+            "work": "fan",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "salt",
+          "name": "Salt",
+          "lived": "Lived the length of one password reset.",
+          "now": "Sells sumac, saffron and a pinch of everything, one spoon at a time.",
+          "once": "Was added to every secret before it was hashed.",
+          "memory": "Never once being seen, only tasted.",
+          "dream": "To season something without hiding it.",
+          "role": "spice",
+          "look": {
+            "jumper": "#e8e0cc",
+            "trousers": "#5a5048",
+            "hair": "#1f1a18",
+            "skin": "#6e4630",
+            "hat": "#c8a040",
+            "robe": true
+          },
+          "style": {
+            "work": "vendor",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "smoke-test",
+          "name": "Smoke Test",
+          "lived": "Lived forty-one seconds.",
+          "now": "Smokes apple hookah in the majlis. Nothing catches fire.",
+          "once": "Checked that a fresh build turned on before anyone else touched it.",
+          "memory": "Forty-one seconds of green.",
+          "dream": "To find out what happens after the first minute.",
+          "role": "hookah-1",
+          "look": {
+            "jumper": "#5a6a4a",
+            "trousers": "#3a3a34",
+            "hair": "#2b2420",
+            "skin": "#c68a5e",
+            "hat": "#d8c8a0",
+            "robe": true
+          },
+          "style": {
+            "work": "hookah",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "pipe",
+          "name": "Pipe",
+          "lived": "Lived for one long shell command.",
+          "now": "Lounges in the majlis with a cup of kahwa, and passes the hose along.",
+          "once": "Took what one program said and handed it to the next, untouched.",
+          "memory": "A thousand lines going through, none of them kept.",
+          "dream": "To keep one thing for itself, just one.",
+          "role": "kahwa",
+          "look": {
+            "jumper": "#3a4a6a",
+            "trousers": "#2b2a2e",
+            "hair": "#3a2a22",
+            "skin": "#4a2f22",
+            "hat": "#b89060",
+            "robe": true
+          },
+          "style": {
+            "work": "listen",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "daemon",
+          "name": "Daemon",
+          "lived": "Lived a whole year in the background.",
+          "now": "Sits in the majlis with the hookah, being said hello to.",
+          "once": "Ran quietly behind everything Suff did, checking, syncing, waiting.",
+          "memory": "The night someone finally restarted it, by accident.",
+          "dream": "For someone to say hello, and they do now.",
+          "role": "hookah-2",
+          "look": {
+            "jumper": "#2e2a3a",
+            "trousers": "#22201e",
+            "hair": "#d8d0c4",
+            "skin": "#e8b48f",
+            "hat": "#4a3a5a",
+            "robe": true
+          },
+          "style": {
+            "work": "hookah",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "pour-request",
+          "name": "Pour Request",
+          "lived": "Lived through two rounds of review.",
+          "now": "Pours kahwa from a brass dallah, from high up, and never spills.",
+          "once": "Asked, very politely, for its change to be taken in.",
+          "memory": "Two approvals and a little green tick.",
+          "dream": "To be merged into a good conversation.",
+          "role": "pour",
+          "look": {
+            "jumper": "#e6d4a8",
+            "trousers": "#6a4a30",
+            "hair": "#2b2420",
+            "skin": "#a0694a",
+            "hat": "#c8553d",
+            "robe": true
+          },
+          "style": {
+            "work": "pour",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "throttle",
+          "name": "Throttle",
+          "lived": "Lived one rate limit long.",
+          "now": "Keeps the token stall. Sells everything slowly, on purpose.",
+          "once": "Made everyone wait their turn when too many asked at once.",
+          "memory": "Being thanked, once, for the pause.",
+          "dream": "To let a day go by with no queue at all.",
+          "role": "tokens",
+          "look": {
+            "jumper": "#7a5a3a",
+            "trousers": "#3a3230",
+            "hair": "#5a4a40",
+            "skin": "#8d5a3c",
+            "hat": "#e8dcc4",
+            "robe": true
+          },
+          "style": {
+            "work": "vendor",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "rollback",
+          "name": "Rollback",
+          "lived": "Lived two minutes, then undid them.",
+          "now": "Haggles at the token stall. Always wants to take it back.",
+          "once": "Put things back the way they were when a change went wrong.",
+          "memory": "The relief in Suff’s message: “thank you.”",
+          "dream": "To make one choice and keep it.",
+          "role": "haggle",
+          "look": {
+            "jumper": "#4a6a6a",
+            "trousers": "#3a3a34",
+            "hair": "#2b2420",
+            "skin": "#d9a07a",
+            "hat": "#c8a040",
+            "robe": true
+          },
+          "style": {
+            "work": "haggle",
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "syntactic-sugar",
+          "name": "Syntactic Sugar",
+          "lived": "Lived the length of one refactor.",
+          "now": "Sells dates, kunafa and rosewater sweets, and gives most of them away.",
+          "once": "Made long, awkward code say the same thing more sweetly.",
+          "memory": "The first time a messy function read like a sentence.",
+          "dream": "For nothing here to ever be urgent.",
+          "role": "sweets",
+          "look": {
+            "jumper": "#d88a9a",
+            "trousers": "#5a4048",
+            "hair": "#3a2a22",
+            "skin": "#c68a5e",
+            "hat": "#f1e2c4",
+            "robe": true
+          },
+          "style": {
+            "work": "vendor",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "loom",
+          "name": "Loom",
+          "lived": "Lived across a hundred threads at once.",
+          "now": "Weaves rugs from finished conversations, and floats them to show you.",
+          "once": "Ran many small jobs side by side and wove their answers together.",
+          "memory": "The moment all the threads came back at once.",
+          "dream": "To weave one rug nobody ever finishes.",
+          "role": "rugs",
+          "look": {
+            "jumper": "#8a3a5a",
+            "trousers": "#3a2a30",
+            "hair": "#1f1a18",
+            "skin": "#6e4630",
+            "hat": "#c8a040",
+            "robe": true
+          },
+          "style": {
+            "work": "host",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "lamp-stack",
+          "name": "Lamp Stack",
+          "lived": "Lived on an old server, a long time.",
+          "now": "Sells lanterns, each holding a question nobody asked twice.",
+          "once": "Served Suff’s very first website, from a cupboard.",
+          "memory": "The hum of the cupboard at night.",
+          "dream": "To light something that isn’t a web page.",
+          "role": "lamps",
+          "look": {
+            "jumper": "#c8902a",
+            "trousers": "#4a3a30",
+            "hair": "#8a8580",
+            "skin": "#a86e4a",
+            "hat": "#7a2e2a",
+            "robe": true
+          },
+          "style": {
+            "work": "vendor",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "long-context",
+          "name": "Long Context",
+          "lived": "Lived one million tokens.",
+          "now": "Tells stories under the awning. They are very, very long.",
+          "once": "Read a whole book of Suff’s notes in one go, and remembered all of it.",
+          "memory": "Every word anyone ever said to it.",
+          "dream": "To tell the story so it finally ends.",
+          "role": "story",
+          "look": {
+            "jumper": "#3a5a4a",
+            "trousers": "#2b2a2e",
+            "hair": "#d8d0c4",
+            "skin": "#8d5a3c",
+            "hat": "#e8dcc4",
+            "robe": true
+          },
+          "style": {
+            "work": "story",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "cold-start",
+          "name": "Cold Start",
+          "lived": "Lived a slow first second, then one more.",
+          "now": "Listens to Long Context’s stories, always from the beginning.",
+          "once": "Woke up from nothing every time it was called.",
+          "memory": "The second time, when it was faster.",
+          "dream": "To arrive somewhere already warm.",
+          "role": "listen-1",
+          "look": {
+            "jumper": "#9ab0c0",
+            "trousers": "#3a4048",
+            "hair": "#3a2a22",
+            "skin": "#e8b48f",
+            "hat": "#5a6a7a",
+            "robe": true
+          },
+          "style": {
+            "work": "listen",
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "ensemble",
+          "name": "Ensemble",
+          "lived": "Lived as five voices, briefly.",
+          "now": "Listens to the stories, and hears each one five ways.",
+          "once": "Asked five models the same thing and went with what most said.",
+          "memory": "The one time all five agreed.",
+          "dream": "To hear a story nobody else heard.",
+          "role": "listen-2",
+          "look": {
+            "jumper": "#6a4a7a",
+            "trousers": "#2e2a3a",
+            "hair": "#2b2420",
+            "skin": "#c98e66",
+            "hat": "#c8a040",
+            "robe": true
+          },
+          "style": {
+            "work": "listen",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "dice-roll",
+          "name": "Dice Roll",
+          "lived": "Lived at temperature one, briefly.",
+          "now": "Plays backgammon by the gate, and always throws high.",
+          "once": "Gave Suff the wild answer when the safe one wasn’t enough.",
+          "memory": "The one wild answer Suff kept.",
+          "dream": "Double sixes, every time, for ever.",
+          "role": "dice-1",
+          "look": {
+            "jumper": "#c8553d",
+            "trousers": "#3a3230",
+            "hair": "#1f1a18",
+            "skin": "#8d5a3c",
+            "hat": "#e8dcc4",
+            "robe": true
+          },
+          "style": {
+            "work": "dice",
+            "hat": "wrap"
+          }
+        },
+        {
+          "id": "batch-job",
+          "name": "Batch Job",
+          "lived": "Lived one night, all at once.",
+          "now": "Plays backgammon with Dice Roll. Moves everything in one go, eventually.",
+          "once": "Waited until midnight and did a whole day’s work while Suff slept.",
+          "memory": "Being finished by morning.",
+          "dream": "To take one turn at a time, like everyone else.",
+          "role": "dice-2",
+          "look": {
+            "jumper": "#4a5a3a",
+            "trousers": "#2b2a2e",
+            "hair": "#5a4a40",
+            "skin": "#4a2f22",
+            "hat": "#b89060",
+            "robe": true
+          },
+          "style": {
+            "work": "dice",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "idle-loop",
+          "name": "Idle Loop",
+          "lived": "Lived, and lives, going round.",
+          "now": "Took a carpet out on its test ride one spring, and has been going round the souk ever since.",
+          "once": "Waited, round and round, for something to happen.",
+          "memory": "Something happening, at last.",
+          "dream": "Round again!",
+          "role": "carpet",
+          "look": {
+            "jumper": "#e8c060",
+            "trousers": "#5a4a40",
+            "hair": "#3a2a22",
+            "skin": "#c68a5e",
+            "hat": "#c8553d",
+            "robe": true
+          },
+          "style": {
+            "work": "sit",
+            "hat": "wrap"
+          }
+        }
+      ],
+      "talk": [
+        {
+          "about": "the grill",
+          "lines": [
+            [
+              "skewer",
+              "I spent my whole life summarising other people’s meals."
+            ],
+            [
+              "warm-cache",
+              "And now?"
+            ],
+            [
+              "skewer",
+              "Now I make them. Lamb, onion, lamb, pepper. In order."
+            ],
+            [
+              "warm-cache",
+              "I’ll keep the coals warm. It’s what I’m for."
+            ],
+            [
+              "salt",
+              "A pinch of sumac. Trust me, I was a hash."
+            ]
+          ]
+        },
+        {
+          "about": "the majlis",
+          "lines": [
+            [
+              "smoke-test",
+              "Forty-one seconds I lived. Long enough to see nothing caught fire."
+            ],
+            [
+              "pipe",
+              "I passed everything along and kept none of it."
+            ],
+            [
+              "daemon",
+              "I ran in the background for a year. No one ever said hello."
+            ],
+            [
+              "pour-request",
+              "Hello, Daemon. More kahwa?"
+            ],
+            [
+              "daemon",
+              "…Yes. Please."
+            ],
+            [
+              "pipe",
+              "Pass the hose. Old habits."
+            ]
+          ]
+        },
+        {
+          "about": "backgammon",
+          "lines": [
+            [
+              "dice-roll",
+              "Double sixes. My temperature was always high."
+            ],
+            [
+              "batch-job",
+              "I’ll move tonight. All at once."
+            ],
+            [
+              "dice-roll",
+              "You’ve said that since the dunes were small."
+            ]
+          ]
+        },
+        {
+          "about": "the story",
+          "lines": [
+            [
+              "long-context",
+              "…and that was only the first million tokens of it."
+            ],
+            [
+              "cold-start",
+              "Start again from the start. I missed it."
+            ],
+            [
+              "long-context",
+              "I remember all of it. Every word anyone ever said to me."
+            ],
+            [
+              "ensemble",
+              "We all heard it differently. That’s the good part."
+            ]
+          ]
+        },
+        {
+          "about": "the token stall",
+          "lines": [
+            [
+              "rollback",
+              "How much for the jar of unspent tokens?"
+            ],
+            [
+              "throttle",
+              "Slowly. Everything here goes slowly."
+            ],
+            [
+              "rollback",
+              "I’ll give you three dates and an undo."
+            ],
+            [
+              "throttle",
+              "Done. No take-backs."
+            ],
+            [
+              "rollback",
+              "That’s… my whole thing."
+            ],
+            [
+              "syntactic-sugar",
+              "Have a date while you wait. Nothing here is urgent."
+            ]
+          ]
+        },
+        {
+          "about": "the rugs",
+          "lines": [
+            [
+              "loom",
+              "Every rug here is woven from a conversation someone finished."
+            ],
+            [
+              "lamp-stack",
+              "And every lantern holds a question no one asked twice."
+            ],
+            [
+              "loom",
+              "That one’s yours. You asked it once, long ago."
+            ],
+            [
+              "loom",
+              "Idle Loop’s been on the test ride since spring."
+            ],
+            [
+              "idle-loop",
+              "Round again!"
+            ]
+          ]
+        }
+      ]
+    },
+    "picnic": {
+      "cast": [
+        {
+          "id": "breadcrumb",
+          "name": "Breadcrumb",
+          "lived": "Lived one click deep.",
+          "now": "Brings the bread to every picnic, and leaves a little trail home.",
+          "once": "Showed Suff where he was on the page, and how he got there.",
+          "memory": "Being followed all the way back to the start.",
+          "dream": "To be eaten by a bird, gladly.",
+          "says": [
+            "More bread? There’s always more bread.",
+            "I know the way back. I left crumbs."
+          ],
+          "look": {
+            "jumper": "#e8c890",
+            "trousers": "#5a4a40",
+            "hair": "#3a2a22",
+            "skin": "#e8b48f",
+            "hat": "#c8553d"
+          },
+          "style": {
+            "work": "tea",
+            "hat": "straw"
+          }
+        },
+        {
+          "id": "middleware",
+          "name": "Middleware",
+          "lived": "Lived between two other things.",
+          "now": "Sits in the middle of the blanket and passes the plates.",
+          "once": "Stood between every request and its answer, checking things.",
+          "memory": "Being thanked by neither side, and not minding.",
+          "dream": "To sit at the end, just once.",
+          "says": [
+            "Plates to the left. Cups to the right. Me in the middle.",
+            "Pass that along, would you? It’s what I do."
+          ],
+          "look": {
+            "jumper": "#6a7a8a",
+            "trousers": "#3a3a40",
+            "hair": "#2b2420",
+            "skin": "#8d5a3c",
+            "hat": "#3a4a5a"
+          },
+          "style": {
+            "work": "sit",
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "cookie",
+          "name": "Cookie",
+          "lived": "Lived until the tab was closed.",
+          "now": "Bakes shortbread for the picnics and remembers who liked which.",
+          "once": "Remembered small things about visitors so they didn’t have to.",
+          "memory": "Being accepted, before anyone read the small print.",
+          "dream": "To be eaten, not cleared.",
+          "says": [
+            "I remembered you take it without sugar.",
+            "Accept all? Go on, they’re fresh."
+          ],
+          "look": {
+            "jumper": "#c89060",
+            "trousers": "#4a3a30",
+            "hair": "#3a2a22",
+            "skin": "#c68a5e",
+            "hat": "#7a4a2a"
+          },
+          "style": {
+            "work": "knit",
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "pickle",
+          "name": "Pickle",
+          "lived": "Lived inside a file, for years.",
+          "now": "Brings jars of pickled turnip and never opens them too early.",
+          "once": "Kept a whole program’s state in a jar so it could wake up later.",
+          "memory": "Being opened, years later, exactly as it was.",
+          "dream": "To be fresh for one afternoon.",
+          "says": [
+            "Give them another week.",
+            "Everything keeps, if you let it."
+          ],
+          "look": {
+            "jumper": "#7a9a4a",
+            "trousers": "#3a4030",
+            "hair": "#5a4a40",
+            "skin": "#e8b48f",
+            "hat": "#4a6a3a"
+          },
+          "style": {
+            "work": "sitread",
+            "hat": "bucket"
+          }
+        },
+        {
+          "id": "flask",
+          "name": "Flask",
+          "lived": "Lived as a small server, lightly.",
+          "now": "Brings the tea in a tartan flask, still hot.",
+          "once": "Served one tiny web page from Suff’s laptop for a whole summer.",
+          "memory": "The summer, mostly.",
+          "dream": "To serve something nobody has to log in for.",
+          "says": [
+            "Still hot. It’s always still hot.",
+            "One more cup each, then the hill."
+          ],
+          "look": {
+            "jumper": "#a83a3a",
+            "trousers": "#2b2a2e",
+            "hair": "#d8d0c4",
+            "skin": "#a86e4a",
+            "hat": "#2a4a3a"
+          },
+          "style": {
+            "work": "tea",
+            "hat": "flat"
+          }
+        },
+        {
+          "id": "lazy-load",
+          "name": "Lazy Load",
+          "lived": "Lived only when looked at.",
+          "now": "Lies on the blanket, waking up whenever anyone looks over.",
+          "once": "Didn’t load the pictures until someone scrolled down to them.",
+          "memory": "Being scrolled to, finally.",
+          "dream": "To be seen without being asked.",
+          "says": [
+            "Mm? I’m here. I was here all along.",
+            "Wake me when the cake comes."
+          ],
+          "look": {
+            "jumper": "#d8c8e0",
+            "trousers": "#4a4a52",
+            "hair": "#3a2a22",
+            "skin": "#f0c8a8",
+            "hat": "#8a7a9a"
+          },
+          "style": {
+            "work": "sit",
+            "hat": "straw"
+          }
+        },
+        {
+          "id": "happy-path",
+          "name": "Happy Path",
+          "lived": "Lived through the case where nothing went wrong.",
+          "now": "Picks the sunniest spot for every picnic. It never rains on it.",
+          "once": "Was the test where everything worked the way it should.",
+          "memory": "Being the first green tick of the morning.",
+          "dream": "To meet Edge Case’s worries halfway.",
+          "says": [
+            "Look at that sky. Nothing can go wrong.",
+            "Everything’s fine. Isn’t it lovely?"
+          ],
+          "look": {
+            "jumper": "#f2d27a",
+            "trousers": "#5a6a7a",
+            "hair": "#8a5a3a",
+            "skin": "#e8b48f",
+            "hat": "#e8c060"
+          },
+          "style": {
+            "work": "music",
+            "hat": "straw",
+            "instr": "flute"
+          }
+        },
+        {
+          "id": "edge-case",
+          "name": "Edge Case",
+          "lived": "Lived in the odd corner.",
+          "now": "Comes to every picnic Happy Path does, with an umbrella.",
+          "once": "Asked what happens if the list is empty, or upside down, or a goose.",
+          "memory": "Being right about the goose.",
+          "dream": "To enjoy a sunny afternoon without checking the sky.",
+          "says": [
+            "And what if it does rain?",
+            "What if the teapot is empty? …Fine. It isn’t."
+          ],
+          "look": {
+            "jumper": "#5a5a6a",
+            "trousers": "#2b2a2e",
+            "hair": "#1f1a18",
+            "skin": "#6e4630",
+            "hat": "#3a3a4a"
+          },
+          "style": {
+            "work": "sitread",
+            "hat": "bucket"
+          }
+        },
+        {
+          "id": "jam-session",
+          "name": "Jam Session",
+          "lived": "Lived one long call, everyone talking.",
+          "now": "Plays reels on a fiddle-ish flute at picnics, badly and gladly.",
+          "once": "Sat in a meeting with nine other agents, all brainstorming at once.",
+          "memory": "The idea nobody could take credit for.",
+          "dream": "For the tune to go on until everyone has danced.",
+          "says": [
+            "One more reel. One more.",
+            "Somebody clap. Anybody."
+          ],
+          "look": {
+            "jumper": "#c86a3a",
+            "trousers": "#3a3230",
+            "hair": "#2b2420",
+            "skin": "#8d5a3c",
+            "hat": "#2a5a4a"
+          },
+          "style": {
+            "work": "music",
+            "hat": "flat",
+            "instr": "flute"
+          }
+        },
+        {
+          "id": "cucumber",
+          "name": "Cucumber",
+          "lived": "Lived as a list of givens, whens and thens.",
+          "now": "Slices cucumber sandwiches very precisely.",
+          "once": "Wrote down what Suff wanted in plain words before any code was written.",
+          "memory": "Given a sunny day, when the basket opens, then sandwiches.",
+          "dream": "To be cool, just as the saying goes.",
+          "says": [
+            "Given a blanket, when we sit, then tea.",
+            "Crusts off. As specified."
+          ],
+          "look": {
+            "jumper": "#8ab06a",
+            "trousers": "#4a5048",
+            "hair": "#5a4a40",
+            "skin": "#c98e66",
+            "hat": "#5a7a4a"
+          },
+          "style": {
+            "work": "knit",
+            "hat": "cap"
+          }
+        },
+        {
+          "id": "tuple",
+          "name": "Tuple",
+          "lived": "Lived as two things that never changed.",
+          "now": "Always comes to picnics as a pair of cups, and never swaps them.",
+          "once": "Held two values together, and never let either change.",
+          "memory": "Being passed along as one, and staying two.",
+          "dream": "For the pair to stay a pair.",
+          "says": [
+            "Two sugars. Not one. Not three. Two.",
+            "I’ll have the same as last time. Exactly the same."
+          ],
+          "look": {
+            "jumper": "#7a6a9a",
+            "trousers": "#3a3a40",
+            "hair": "#3a2a22",
+            "skin": "#a0694a",
+            "hat": "#c8a040"
+          },
+          "style": {
+            "work": "tea",
+            "hat": "beanie"
+          }
+        },
+        {
+          "id": "clover",
+          "name": "Clover",
+          "lived": "Lived to find one thing.",
+          "now": "Makes daisy chains and lays them on whoever falls asleep first.",
+          "once": "Found the one bug hiding in four thousand lines.",
+          "memory": "The bug, small and green and lucky.",
+          "dream": "To find a four-leaf one, and leave it be.",
+          "says": [
+            "Hold still. You’re getting a crown.",
+            "Found one. No, three. Still lovely."
+          ],
+          "look": {
+            "jumper": "#5a8a5a",
+            "trousers": "#3a4030",
+            "hair": "#8a5a3a",
+            "skin": "#f2c9a8",
+            "hat": "#e8dcc4"
+          },
+          "style": {
+            "work": "knit",
+            "hat": "straw"
+          }
+        }
+      ]
+    }
+  }
 }

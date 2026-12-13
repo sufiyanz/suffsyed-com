@@ -345,6 +345,17 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 /* A tag lifted clear of a nearer one's keeps its string down to the head it names. */
 .fleet-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: calc(7px + var(--lift, 0px)); background: var(--site-ink); opacity: .4; }
 .fleet-tag:is(:hover, :focus-visible)::before { rotate: 0deg; }
+/* What someone at a gathering is saying: a few words in the editorial italic on a slip of pale paper, its corner turned
+   down towards whoever said them. world.js places it over their name (or their head) and fades it with the line. */
+.fleet-say {
+  position: absolute; left: 0; top: 0; translate: -50% -100%; z-index: 1; box-sizing: border-box;
+  width: max-content; max-width: 220px; margin: 0; padding: 7px 12px 8px; border-radius: 3px;
+  background: #fbf7ee; color: var(--site-ink); font: italic 400 14px/18px var(--font-editorial); text-wrap: pretty;
+  box-shadow: 0 1px 0 #2927201a, 0 8px 16px -10px #29272099; pointer-events: none;
+}
+.fleet-say::after {
+  content: ""; position: absolute; left: calc(50% - 6px); top: calc(100% - 1px); border: 6px solid #0000; border-top-color: #fbf7ee; border-bottom: 0;
+}
 
 /* The card you get when you meet someone: a small slip of their house's paper with who they are, what they do now, and a
    few gentle notes on the life they had before. Work, couriers and the study use the same box, a little wider. */
@@ -581,6 +592,8 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   .fleet-map__dusk[aria-pressed="true"] svg { color: HighlightText; }
   .fleet-card::after { background: Canvas; }
   .fleet-tag::after { forced-color-adjust: none; background: CanvasText; }
+  .fleet-say { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .fleet-say::after { display: none; }
   .fleet-study__chain { border: 1px solid CanvasText; }
   .fleet-study__chain.is-waiting { border-width: 2px; }
   .fleet-study__ink { forced-color-adjust: none; background: CanvasText; }

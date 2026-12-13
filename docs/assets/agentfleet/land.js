@@ -268,6 +268,27 @@ export const STUDY = (() => {
   return { id: "study", x, z, q, junction: c, h, yaw, walk: [ax, az, bx, bz] };
 })();
 const studyDist = (x, z) => Math.hypot(x - STUDY.x, z - STUDY.z);
+// The gatherings: grounds the settlers keep for being together, each levelled into the land like a yard and kept clear of
+// water, trees and anything else. `r` is how far its ground reaches; a green one is laid to lawn, the souk to flagstones.
+export const FETES = [];
+const feteDist = (x, z) => { let d = Infinity; for (const f of FETES) d = Math.min(d, Math.hypot(x - f.x, z - f.z) - f.r); return d; };
+export const feteAt = (x, z, pad = 0) => FETES.find(f => Math.hypot(x - f.x, z - f.z) < f.r + pad) ?? null;
+// Levelled to the lie of the ground across it, dunes and all.
+function fete(k, x, z, r, yaw, extra = {}) {
+  let h = 0;
+  for (let n = 0; n < 9; n++) {
+    const a = n * 0.785, d = n ? r * 0.6 : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, lane = laneDist(px, pz);
+    h += landHeight(px, pz) + coastLift(px, pz, seaDist(px, pz, lane)) + dunes(px, pz, sandMask(px, pz), lane);
+  }
+  const f = { k, id: k, x, z, r, yaw, h: Math.max(h / 9, 0.5), ...extra };
+  FETES.push(f);
+  return f;
+}
+// Souk al-Baqi, the market of what's left over, out on the open sand a lane south of the camp. It opens on the crossroads.
+{
+  const c = crossing(-2, 1), x = c[0] - 25, z = c[1] - 25;
+  fete("souk", x, z, 14.5, Math.atan2(c[0] - x, c[1] - z), { name: "Souk al-Baqi" });
+}
 const walkDist = (x, z) => {
   const [ax, az, bx, bz] = STUDY.walk, ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1);
   return Math.hypot(x - ax - ux * t, z - az - uz * t);
@@ -339,7 +360,7 @@ function pondAt(i, j) {
       const d = Math.hypot(x - st.x, z - st.z), off = Math.atan2(x - st.x, z - st.z) - st.yaw;
       if (d < r + 17 || (d < 48 && Math.cos(off) > 0.6)) ok = false;
     }
-    if (studyDist(x, z) < r + 16) ok = false;
+    if (studyDist(x, z) < r + 16 || feteDist(x, z) < r + 10) ok = false;
     for (const lk of FORCED_LOCHS) if (Math.hypot(x - lk.x, z - lk.z) < lk.r + r + 10) ok = false;
     for (const cn of CANALS) if (canalDist(cn, x, z) < r + 10) ok = false;
     if (ok) pd = { x, z, r };
@@ -392,6 +413,13 @@ function water(x, z, F, gx, gz, L, lx, lz, sv, sh) {
       if (Math.abs(rs) - rw < 21 - d) rs = (rs < 0 ? -1 : 1) * (21 - d + rw);
     }
   }
+  for (const f of FETES) {
+    const d = Math.hypot(x - f.x, z - f.z) - f.r;
+    if (d < 20) {
+      wl = Math.max(wl, 8 - d);
+      if (Math.abs(rs) - rw < 8 - d) rs = (rs < 0 ? -1 : 1) * (8 - d + rw);
+    }
+  }
   for (const lk of FORCED_LOCHS) {
     const d = Math.hypot(x - lk.x, z - lk.z);
     if (d < lk.r + 20) {
@@ -418,6 +446,10 @@ function heightAt(x, z, W, S, sand = 0, lane = 99) {
   if (d < 30) h = lerp(st.h, h, smoothstep(13, 26, d));
   const dS = studyDist(x, z);
   if (dS < 14) h = lerp(STUDY.h, h, smoothstep(6, 13, dS));
+  for (const f of FETES) {
+    const dF = Math.hypot(x - f.x, z - f.z);
+    if (dF < f.r + 10) h = lerp(f.h, h, smoothstep(f.r - 0.5, f.r + 10, dF));
+  }
   h += dell(x, z)[0];
   let shore = smoothstep(0, 12, W);
   // Round the lighthouse the shelf drops sheer into the loch instead of shelving down to a beach.
@@ -624,7 +656,7 @@ export function chunkContent(chunk) {
   const at = (x, z) => grid.at(x, z, s);
   const ok = (x, z, lane = LANE_HALF + 1.8, wet = 1.6) => {
     const g = at(x, z);
-    return !!g && g.lane > lane && g.W > wet && g.yard < 0.01 && studyDist(x, z) > 11 && walkDist(x, z) > 2.2;
+    return !!g && g.lane > lane && g.W > wet && g.yard < 0.01 && studyDist(x, z) > 11 && walkDist(x, z) > 2.2 && feteDist(x, z) > 2;
   };
   const inside = (x, z) => x >= ox && z >= oz && x < ox + CHUNK && z < oz + CHUNK;
   // Out west the glen gives way to the Sands: the green things below keep to the green, and the desert has its own.
@@ -829,6 +861,25 @@ export function chunkContent(chunk) {
       }
     }
   }
+  // Now and then a picnic out on the green: a blanket spread on level grass, well off the lane, with the view to itself.
+  const rp = rng(hash3(cx + OFF, cz + OFF, 935));
+  if (!dryHere && rp() < 0.18) {
+    const KEEP = new Set(["cottage", "station", "study", "bridge", "stone", "bale", "folly", "boat", "coble", "skerry", "tree", "pine", "maple", "birch", "blossom"]);
+    for (let t = 0; t < 10; t++) {
+      const x = ox + 6 + rp() * 20, z = oz + 6 + rp() * 20, g = at(x, z);
+      if (!g || g.sand > 0.15 || g.sea < 30 || g.high > 0.55 || !ok(x, z, 6, 4) || feteDist(x, z) < 10) continue;
+      let lo = g.h, hi = g.h, wet = false;
+      for (let k = 0; k < 8; k++) {
+        const gk = at(x + Math.cos(k * 0.785) * 3.2, z + Math.sin(k * 0.785) * 3.2);
+        if (!gk || gk.W < 2.5 || gk.yard > 0.01) { wet = true; break; }
+        lo = Math.min(lo, gk.h); hi = Math.max(hi, gk.h);
+      }
+      if (wet || hi - lo > 0.7 || out.some(o => (KEEP.has(o.k) || o.field) && Math.hypot(o.x - x, o.z - z) < 5)) continue;
+      for (let k = out.length - 1; k >= 0; k--) if (Math.hypot(out[k].x - x, out[k].z - z) < 3.6) out.splice(k, 1);
+      out.push({ k: "picnic", x, z, yaw: rp() * 6.28, v: rp() });
+      break;
+    }
+  }
   // Wild things: hares on the fields, a fox about its business, red deer up on the hill, a heron in the shallows.
   const wild = (seed, chance, kind, n, test, spread = 4) => {
     const rw = rng(hash3(cx + OFF, cz + OFF, seed));
@@ -876,9 +927,14 @@ export function chunkContent(chunk) {
       break;
     }
   }
+  // The gatherings keep their grounds clear; each is laid out by whichever chunk holds its middle.
+  if (FETES.some(f => Math.abs(f.x - ox - CHUNK / 2) < f.r + CHUNK && Math.abs(f.z - oz - CHUNK / 2) < f.r + CHUNK)) {
+    for (let k = out.length - 1; k >= 0; k--) if (feteDist(out[k].x, out[k].z) < 1.5) out.splice(k, 1);
+  }
   bridgesFor(out, ox, oz);
   for (const st of STATIONS) if (inside(st.x, st.z)) out.push({ k: "station", id: st.id, x: st.x, z: st.z, yaw: st.yaw, st });
   if (inside(STUDY.x, STUDY.z)) out.push({ k: "study", x: STUDY.x, z: STUDY.z, yaw: STUDY.yaw, st: STUDY });
+  for (const f of FETES) if (inside(f.x, f.z)) out.push({ k: f.k, x: f.x, z: f.z, yaw: f.yaw, v: 0.5, f });
   return out;
 }
 
@@ -941,6 +997,8 @@ const SECOND = ["Brae", "Burn", "Haugh", "Muir", "Moss", "Knowe", "Glen", "Howe"
 const DUNE_FIRST = ["Wadi", "Ain", "Bir", "Qasr", "Ramlat", "Nakhl", "Jebel", "Tal", "Rimal", "Bab"];
 const DUNE_SECOND = ["al-Nujum", "al-Hilal", "Zahra", "al-Qamar", "Layla", "al-Rih", "Sakina", "al-Fajr", "Yasmin", "al-Sahar", "Noor", "al-Baqa"];
 export function regionName(x, z) {
+  const f = feteAt(x, z, 8);
+  if (f?.name) return f.name;
   const h = hash3(Math.round(x / LANE) + OFF, Math.round(z / LANE) + OFF, 77);
   if (sandMask(x, z) > 0.5) return `${DUNE_FIRST[h % DUNE_FIRST.length]} ${DUNE_SECOND[(h >>> 8) % DUNE_SECOND.length]}`;
   return `${FIRST[h % FIRST.length]} ${SECOND[(h >>> 8) % SECOND.length]}`;

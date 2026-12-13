@@ -8076,10 +8076,13 @@ function coble(p, it) {
 const STILL = { tree, pine, gorse, rock, bale, cottage, coble, skerry, stone: standingStone, heath: (p, it) => heather(p, it.x, it.z, 1 + Math.floor(it.v * 9)), birch: (p, it) => birch(p, it.x, it.z, it.s, it.v),
   grass, susuki, drift, maple, bamboo, hydrangea, folly, palm, acacia, scrub, dunegrass, hoodoo, tent, hearth };
 const MOVERS = new Set(["bike", "sheep", "cow", "pony", "boat", "duck", "wanderer", "fox", "hare", "deer", "heron", "camel", "fennec", "oryx"]);
+// Builders lent by other modules (fete.js lays out the gatherings), keyed like STILL. Each may leave a gathering in
+// p.gathers for the living world to people.
+export const EXTRA = {};
 // Everything that stands still in a chunk, plus what the living world needs from it.
 export function buildStatic(chunk, items = chunkContent(chunk)) {
   const p = new Parts(256).reset(chunk.ox, chunk.oz);
-  p.key = `${chunk.cx},${chunk.cz}`; p.movers = []; p.bridges = []; p.stations = []; p.studies = []; p.marks = [];
+  p.key = `${chunk.cx},${chunk.cz}`; p.movers = []; p.bridges = []; p.stations = []; p.studies = []; p.marks = []; p.gathers = [];
   GRID = chunk.grid; ROOMS = p.rooms;
   try {
     items.forEach((it, i) => {
@@ -8089,6 +8092,7 @@ export function buildStatic(chunk, items = chunkContent(chunk)) {
       else if (it.k === "bridge") { bridge(p, it); p.bridges.push(it); }
       else if (it.k === "station") { station(p, it); p.stations.push(it.st); penned(p, it.st); }
       else if (it.k === "study") { study(p, it); p.studies.push(it.st); }
+      else if (EXTRA[it.k]) EXTRA[it.k](p, it);
       else if (MOVERS.has(it.k)) p.movers.push({ ...it, id: `${p.key}:${i}` });
     });
   } finally {
@@ -8102,4 +8106,5 @@ export {
   K, shade, pick, wash, picture, SPINES, LEAVES, FLOWERS, ground, bookcase, wingback, bistro, table, laptop, bench, lampPost,
   chair, dress, noticeBoard, anvil, forge, teaTable, chalkboard, bunting, garland, rocker, deckchair, lectern, salonChair, easel,
   desk, raisedBed, beanPoles, hen, hive, weekBoard, cafeTable, tripod, cartWheel, brassLantern, dallah, kilim, cushion,
+  palm, footing8, KILIM, LANTERN_GLASS,
 };

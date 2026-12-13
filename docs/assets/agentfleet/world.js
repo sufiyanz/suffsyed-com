@@ -146,6 +146,14 @@ function readWanderers(root) {
     return Array.isArray(list) ? list.filter(w => w && w.id && w.name) : [];
   } catch { return []; }
 }
+// The gatherings: the souk's people, each with their place and the talk that goes round it, and the folk who go out for
+// a picnic. Each is someone's card like any other agent's.
+function readGatherings(root) {
+  try {
+    const g = JSON.parse(root.querySelector("[data-fleet-gatherings]")?.textContent || "{}");
+    return g && typeof g === "object" ? g : {};
+  } catch { return {}; }
+}
 // The study card, a courier's card and a piece of work's share the box an agent's card uses; their ids say which is up.
 const STUDY_CARD = "study";
 const isErrand = id => typeof id === "string" && id.startsWith("errand-");
@@ -181,6 +189,11 @@ export class World {
     // The wanderers borrow a house's paper for their cards, and say where they came from in place of a house.
     const papers = [...this.houses.values()].map(h => h.paper).filter(Boolean);
     this.folk = readWanderers(root).map(w => ({ ...w, house: { name: w.haunt === "sands" ? "Wanders the sands" : "Wanders the glen", paper: papers[seedOf(w.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: w.lived } }));
+    const fete = readGatherings(root), souk = fete.souk ?? {}, picnic = fete.picnic ?? {}, ok = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.name);
+    this.gatherings = {
+      souk: { ...souk, cast: ok(souk.cast).map(c => ({ ...c, house: { name: souk.name ?? "Souk al-Baqi", paper: "#f1e2c4", sub: c.lived } })) },
+      picnic: { ...picnic, cast: ok(picnic.cast).map(c => ({ ...c, house: { name: "Out for a picnic", paper: papers[seedOf(c.id) % Math.max(papers.length, 1)] ?? "#efe3c8", sub: c.lived } })) },
+    };
     // The work in the rooms: the houses lay it out as they're built, and each leaves a spot to find it by.
     this.works = new Map(readWorks(root).map(w => [w.id, w]));
     furnish([...this.works.values()]);
@@ -204,7 +217,7 @@ export class World {
     this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
     this.gs = {}; this.bodyList = []; this.pt = {};
     this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r), folk: this.folk,
-      others: () => this.errands?.couriers ?? [] });
+      others: () => this.errands?.couriers ?? [], gatherings: this.gatherings });
     this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, run: 0, gx: 0, gz: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0, wet: 0 };
     this.wade = new Float32Array(4);
     // The ground or floor underfoot, for the lie of the land beneath the visitor.
@@ -220,7 +233,7 @@ export class World {
     this.card = null; this.dismissed = new Set(); this.still = 0; this.stamps = new Map();
     this.arrival = this.el.arrival ? { el: this.el.arrival, t: 0 } : null;
     this.winScale = 1; this.fadeAnim = null; this.full = null; this.inerted = null;
-    this.tagEls = new Map(); this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
+    this.tagEls = new Map(); this.sayEls = new Map(); this.saying = []; this.hintText = null; this.hintRun = null; this.placeClock = 0; this.regionName = "";
     this.raf = 0; this.last = undefined; this.inView = true; this.alive = true; this.ready = false; this.paused = false; this.busy = false;
     this.hourNow = 12; this.hintClock = 0; this.miniClock = 0; this.sayTimer = 0; this.offs = [];
     this.sound = new Sound(this, this.el.sound);
@@ -1201,6 +1214,8 @@ export class World {
     if (!box) return;
     const w = this.r.win, pt = this.pt, seen = new Set(), f = w.soft / 2, mx = Math.max(24, f), up = [];
     for (const a of this.life.agents) {
+      // A gathering's people are many and close together: only those the visitor is among get a name over them.
+      if (a.scene && a.near > 11) continue;
       let el = this.tagEls.get(a.id);
       if (!el) {
         el = make("button", "fleet-tag", a.data.name);
@@ -1242,8 +1257,8 @@ export class World {
     }
     // Nearest first: each tag keeps its own place unless a nearer one is there already.
     up.sort((p, q) => p.a.near - q.a.near);
-    const placed = [], over = [this.toolsAway ? null : this.toolsBox, this.cardBox].filter(Boolean);
-    for (const { el, x, y } of up) {
+    const placed = [], over = [this.toolsAway ? null : this.toolsBox, this.cardBox].filter(Boolean), heads = new Map();
+    for (const { a, el, x, y } of up) {
       if (el.hidden) { el.hidden = false; el.lift = -1; }
       const tw = (el.tw ||= el.offsetWidth), th = (el.th ||= el.offsetHeight);
       let foot = y - 7;
@@ -1261,8 +1276,57 @@ export class World {
       const l = el.lift.toFixed(1);
       if (l !== el.l) { el.l = l; el.style.setProperty("--lift", `${l}px`); }
       el.style.transform = `translate(${x.toFixed(1)}px, ${(y - el.lift).toFixed(1)}px)`;
+      if (a.id) heads.set(a.id, [x, foot - th]);
     }
     for (const [id, el] of this.tagEls) if (!seen.has(id)) { el.remove(); this.tagEls.delete(id); }
+    this.says(box, heads, over);
+  }
+  // What the people at a gathering are saying to each other, in a few words over whoever is speaking (over their name,
+  // if it's up). Only for the eye: they're talking among themselves, and a card has the same people's words to read.
+  says(box, heads, over) {
+    const w = this.r.win, pt = this.pt, f = w.soft / 2, keep = new Set(), placed = [];
+    const lines = this.winScale > 0.98 && !this.frozen ? this.life.says(this.P, this.saying) : [];
+    for (const s of lines) {
+      let el = this.sayEls.get(s.id);
+      if (!el) {
+        el = quiet(make("p", "fleet-say"));
+        box.append(el);
+        this.sayEls.set(s.id, el);
+      }
+      keep.add(s.id);
+      if (el.key !== s.key) {
+        el.key = s.key; el.textContent = s.text; el.hidden = false; el.style.width = "";
+        // Wrapped, the slip keeps its widest width; drawn in to its longest line, it fits the words.
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const lines = [...range.getClientRects()], wide = Math.max(0, ...lines.map(r => r.width));
+        if (lines.length > 1) el.style.width = `${Math.ceil(wide + 24.5)}px`;
+        el.tw = el.offsetWidth; el.th = el.offsetHeight;
+      }
+      const head = heads.get(s.id);
+      let x, foot;
+      if (head) { [x, foot] = head; foot -= 6; }
+      else {
+        this.r.project(s.x, s.y + 0.35, s.z, pt);
+        if (!(pt.w > 0) || pt.x < w.x + f || pt.x > w.x + w.w - f || pt.y > w.y + w.h - f) { el.hidden = true; continue; }
+        x = pt.x; foot = pt.y - 6;
+      }
+      const tw = el.tw, th = el.th;
+      x = clamp(x, w.x + f + tw / 2, w.x + w.w - f - tw / 2);
+      for (let k = 0; k <= placed.length; k++) {
+        const r = placed.find(r => x - tw / 2 < r[2] + 6 && x + tw / 2 > r[0] - 6 && foot > r[1] - 3 && foot - th < r[3] + 3);
+        if (!r) break;
+        foot = r[1] - 4;
+      }
+      const under = over.some(b => x - tw / 2 < b[2] + 6 && x + tw / 2 > b[0] - 6 && foot - th < b[3] + 4 && foot > b[1] - 4);
+      if (foot - th < w.y + f || under) { el.hidden = true; continue; }
+      placed.push([x - tw / 2, foot - th, x + tw / 2, foot]);
+      // In over the first moments of the line, out over its last.
+      el.style.opacity = Math.min(1, s.u / 0.06, (1 - s.u) / 0.1).toFixed(2);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${foot.toFixed(1)}px)`;
+      el.hidden = false;
+    }
+    for (const [id, el] of this.sayEls) if (!keep.has(id)) { el.remove(); this.sayEls.delete(id); }
   }
   // The button in the bottom margin says what E would do.
   hint() {

@@ -5,6 +5,7 @@ import {
   person, bike, sheep, cow, pony, duck, collie, fox, hare, deer, heron, camel, fennec, oryx, kettleCar, mossBus, boat, puff, lantern, millWheel, lookOf,
   stationLayout, walkStride, cairnStack, PLAYER, BIKES, C,
 } from "./models.js";
+import { makeScene } from "./fete.js";
 
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -334,7 +335,7 @@ function sweep(p, b, t, night) {
 // Everything that moves. The world owns the visitor; this owns everyone else, and draws them all.
 export class Life {
   // env: { ground(x, z), at(x, z) -> { h, W, lane, yard, sea }, blocked(x, z, r), folk: [agents with no house],
-  //       others() -> [{ x, z }] (the couriers, whom the traffic waits for) }
+  //       others() -> [{ x, z }] (the couriers, whom the traffic waits for), gatherings: { souk, picnic } (fete.js) }
   constructor(roster, env) {
     this.roster = roster; this.env = env;
     this.chunks = new Map(); this.loose = []; this.moved = new Set(); this.agents = [];
@@ -381,14 +382,23 @@ export class Life {
       const a = data.station === st.id && agentAt(data, st, this.env);
       if (a) agents.push(a);
     }
+    // The gatherings the chunk laid out: a souk, a picnic. Their people are only ever at one of them at a time.
+    const scenes = [];
+    for (const g of s.gathers ?? []) {
+      const sc = makeScene(g, this.env, this.out);
+      if (!sc) continue;
+      for (const a of sc.agents) this.out.add(a.id);
+      agents.push(...sc.agents);
+      scenes.push(sc);
+    }
     (this.inside ? this.inside.keep : this.agents).push(...agents);
-    this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, smoke: s.smoke, wheels: s.wheels ? s.wheels.slice() : [], sweeps: s.sweeps ? s.sweeps.map(b => b.slice()) : [] });
+    this.chunks.set(s.key, { movers, herds: [...herds.values()].filter(h => h.length > 1), agents, scenes, smoke: s.smoke, wheels: s.wheels ? s.wheels.slice() : [], sweeps: s.sweeps ? s.sweeps.map(b => b.slice()) : [] });
   }
   dropChunk(key) {
     const c = this.chunks.get(key);
     if (!c) return;
     if (c.agents.length) {
-      for (const a of c.agents) if (a.wander) this.out.delete(a.id);
+      for (const a of c.agents) if (a.wander || a.scene) this.out.delete(a.id);
       const out = list => list.filter(a => !c.agents.includes(a));
       if (this.inside) this.inside.keep = out(this.inside.keep); else this.agents = out(this.agents);
     }
@@ -513,6 +523,7 @@ export class Life {
       }
       for (const m of this.loose) if (BEAST[m.k]) roam(m, dt, t, P, this.env);
       for (const a of this.agents) if (a.wander) stroll(a, dt, P, this.env, this.night > 0.5);
+      for (const c of this.chunks.values()) for (const sc of c.scenes) sc.step(dt, t);
       if (P) this.traffic(dt, P);
     }
     for (const a of this.agents) attend(a, Math.max(dt, 1 / 60), P, t);
@@ -520,6 +531,16 @@ export class Life {
   seen(x, z) {
     const [cx, cz] = this.cam;
     return Math.abs(x - cx) < 48 && z - cz > -48 && z - cz < 30;
+  }
+  // What's being said near the visitor, nearest first: [{ id, key, x, y, z, text, u }].
+  says(P, out = []) {
+    out.length = 0;
+    if (this.inside || !P) return out;
+    for (const c of this.chunks.values()) for (const sc of c.scenes) if (Math.hypot(sc.g.x - P.x, sc.g.z - P.z) < 18 + sc.g.r) sc.says(out);
+    for (const s of out) s.d = Math.hypot(s.x - P.x, s.z - P.z);
+    const near = out.filter(s => s.d < 18).sort((a, b) => a.d - b.d).slice(0, 3);
+    out.length = 0; out.push(...near);
+    return out;
   }
   // Keep a car or two about the lanes near the visitor: they come in out of sight and go again once well behind.
   traffic(dt, P) {
@@ -597,13 +618,17 @@ export class Life {
       for (const w of c.wheels) if (seen(w[0], w[2])) millWheel(p, w[0], w[1], w[2], w[3], w[4], w[5], t);
       if (night > 0.02) for (const b of c.sweeps) if (Math.abs(b[0] - cx) < 110 && Math.abs(b[2] - cz) < 110) sweep(p, b, t, night);
       for (const m of c.movers) if (seen(m.x, m.z)) this.mover(p, m, t);
+      for (const sc of c.scenes) {
+        const r = sc.g.r;
+        if (Math.abs(sc.g.x - cx) < 48 + r && sc.g.z - cz > -48 - r && sc.g.z - cz < 30 + r) sc.draw(p, t, night);
+      }
     }
     if (!this.inside) {
       for (const m of this.loose) if (seen(m.x, m.z)) this.mover(p, m, t);
       for (const c of this.cars) if (seen(c.x, c.z)) this.car(p, c, t, night);
     }
     for (const a of this.agents) {
-      if (!seen(a.x, a.z)) continue;
+      if (a.scene || !seen(a.x, a.z)) continue;
       if (a.wander) { this.pastime(p, a, t, night); continue; }
       person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, night, attend: a.attend, attendYaw: a.attendYaw, wave: a.wave });
       p.blob(a.x, a.y, a.z, a.seated ? 0.46 : 0.36, a.seated ? 0.5 : 0.36, a.yaw, 0.5);

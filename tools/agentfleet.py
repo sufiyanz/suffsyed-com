@@ -21,7 +21,7 @@ HOUSE_WIDTHS = (320, 640)
 # picture already fetched and the step between the pages carries it across.
 HOUSE_SIZES = "(max-width: 700px) 46vw, 15vw"
 CARD = "/assets/agentfleet/share.jpg"
-MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js")
+MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "fete.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
@@ -30,6 +30,10 @@ OPT_IN = ("<style>@view-transition { navigation: auto; }"
 NOTES = ("now", "once", "memory", "dream")
 PASTIMES = ("kite", "bubbles", "fish", "sit", "stargaze", "read", "net", "camera", "paint",
             "music", "falcon", "rake", "cairn", "tea", "knit", "dance", "birds", "juggle", "skim")
+# The places at the souk, one person each; and what someone at a picnic is doing on the blanket.
+SOUK_ROLES = ("grill", "fan", "spice", "hookah-1", "hookah-2", "kahwa", "pour", "tokens", "haggle", "sweets", "rugs", "lamps",
+              "story", "listen-1", "listen-2", "dice-1", "dice-2", "carpet")
+PICNIC_WORK = ("tea", "sitread", "music", "knit", "sit")
 # Where a wanderer haunts, if not the glen; and what a musician plays, if not the lute.
 HAUNTS = ("sands",)
 INSTRUMENTS = ("oud", "shamisen", "flute")
@@ -78,12 +82,40 @@ def load_fleet(root):
             raise ValueError(f'agent(fleet) wanderer {w["id"]} haunts {w["haunt"]!r}, not one of {", ".join(HAUNTS)}')
         if "instr" in (w.get("style") or {}) and w["style"]["instr"] not in INSTRUMENTS:
             raise ValueError(f'agent(fleet) wanderer {w["id"]} plays an instrument that isn\'t one of {", ".join(INSTRUMENTS)}')
+    check_gatherings(data.get("gatherings"), set(ids))
     arrival = data.get("arrival") or {}
     if not (arrival.get("title") and arrival.get("line")):
         raise ValueError("agent(fleet) needs an arrival title and line for the visitor's first moment in the glen")
     check_errands(data.get("errands"), {agent["id"]: house["id"] for house in houses for agent in house["agents"]})
     check_works(data.get("works"), houses, data.get("errands"))
     return data
+
+
+def check_gatherings(gatherings, taken):
+    """The souk's people and the picnickers are agents like any other, each with a card: unique, and each with notes.
+    Everyone at the souk has their own place there, and every line of talk is said by someone who's there to say it."""
+    if not gatherings:
+        return
+    souk, picnic = gatherings.get("souk") or {}, gatherings.get("picnic") or {}
+    cast = (souk.get("cast") or []) + (picnic.get("cast") or [])
+    ids = [c.get("id") for c in cast]
+    if len(ids) != len(set(ids)) or taken & set(ids):
+        raise ValueError("agent(fleet) gathering ids must be unique, and differ from every other agent's")
+    for c in cast:
+        missing = [note for note in NOTES + ("name", "lived") if not str(c.get(note) or "").strip()]
+        if missing:
+            raise ValueError(f'agent(fleet) {c.get("id")} at a gathering needs: {", ".join(missing)}')
+    roles = [c.get("role") for c in souk.get("cast") or []]
+    if len(roles) != len(set(roles)) or not set(roles) <= set(SOUK_ROLES):
+        raise ValueError(f'agent(fleet) everyone at the souk needs a place of their own, one of {", ".join(SOUK_ROLES)}')
+    there = {c["id"] for c in souk.get("cast") or []}
+    for circle in souk.get("talk") or []:
+        for who, line in circle.get("lines") or []:
+            if who not in there or not str(line).strip():
+                raise ValueError(f'agent(fleet) a line at the souk is said by {who!r}, who isn\'t there to say it')
+    for c in picnic.get("cast") or []:
+        if (c.get("style") or {}).get("work") not in PICNIC_WORK or not c.get("says"):
+            raise ValueError(f'agent(fleet) {c["id"]} at a picnic needs something to do ({", ".join(PICNIC_WORK)}) and to say')
 
 
 def within(span, outer):
@@ -341,7 +373,7 @@ def island(data):
     """Everything the world needs to set the agents about their work, as JSON for world.js to read."""
     keep = ("id", "name", "short", "count", "place", "paper", "link")
     houses = [{**{k: house[k] for k in keep if k in house}, "agents": house["agents"]} for house in data["houses"]]
-    blocks = [("houses", houses)] + [(name, data[name]) for name in ("errands", "works", "wanderers") if data.get(name)]
+    blocks = [("houses", houses)] + [(name, data[name]) for name in ("errands", "works", "wanderers", "gatherings") if data.get(name)]
     return "".join(f'<script type="application/json" data-fleet-{name}>'
                    + json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
                    for name, value in blocks)
