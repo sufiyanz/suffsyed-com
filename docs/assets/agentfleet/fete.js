@@ -5,7 +5,7 @@
 import { MESH, MAT } from "./render.js";
 import {
   EXTRA, person, puff, lookOf, C, flyingCarpet, K, shade, pick, brassLantern, dallah, kilim, cushion, palm, ground, KILIM, LANTERN_GLASS,
-  bunting, table,
+  bunting, table, PLAYER,
 } from "./models.js";
 
 const { BALL, LUMP, BOX, CYL, CONE, ROOF, TORUS } = MESH;
@@ -33,25 +33,38 @@ const CHECK = [[C("#c8553d"), C("#f3ead8")], [C("#3f6e9e"), C("#f3ead8")], [C("#
 const POT = [C("#f1e6cc"), C("#9cc3c9"), C("#e8b4a0"), C("#c9d6a3")];
 const FRUIT = [C("#c8402e"), C("#e98a2a"), C("#8bb04a"), C("#e2c23c")];
 
-// A striped cloth from the back of a stall (z0, high) down to the front (z1, lower), its front edge cut in points.
-function awning(p, w, yBack, yFront, z0, z1, cols) {
+// One breath of wind, from the western stalls past the grill to the gate. Time stands at zero under reduced motion.
+export function soukGust(t, delay) {
+  if (!t) return 0;
+  const u = t % 12 - 1 - delay;
+  return sstep(0, 0.64, u) * (1 - sstep(0.64, 1.95, u));
+}
+
+// The poles stay in the chunk. Leave the cloth and its pointed fringe for the moving scene.
+function canopy(p, g, w, yBack, yFront, z0, z1, cols) {
+  g.awnings.push({ origin: p.world(0, 0, 0), yaw: fwdOf(p), w, yBack, yFront, z0, z1, cols });
+}
+function awning(p, { origin, yaw, w, yBack, yFront, z0, z1, cols }, gust) {
+  p.frame(...origin, yaw, 1, 0.4);
+  yFront += gust * Math.min(0.53, (z1 - z0) * 0.36);
   const n = Math.max(4, Math.round(w / 0.45)), sw = w / n, zm = (z0 + z1) / 2, ym = (yBack + yFront) / 2;
   const pitch = Math.atan2(yBack - yFront, z1 - z0), len = Math.hypot(z1 - z0, yBack - yFront);
   for (let k = 0; k < n; k++) {
-    const x = -w / 2 + (k + 0.5) * sw;
+    const x = -w / 2 + (k + 0.5) * sw, flip = gust * (1.04 + 0.17 * Math.sin(k * 1.6));
     p.add(BOX, x, ym, zm, sw + 0.005, 0.035, len, cols[k % 2], WOOL, 0, 0, 0, pitch);
-    p.add(BOX, x, yFront - 0.1, z1 + 0.01, sw * 0.62, sw * 0.62, 0.02, cols[k % 2], WOOL, 0.12, 0, 0, 0, PI / 4);
+    p.add(BOX, x, yFront - 0.1 * Math.cos(flip), z1 + 0.01 + 0.1 * Math.sin(flip), sw * 0.62, sw * 0.62, 0.02, cols[k % 2], WOOL, 0.12, 0, 0, -flip, PI / 4);
   }
 }
 // A market stall facing local +z: four poles, an awning, a cloth hung at the back and (most of them) a counter.
-function booth(p, v, o = {}) {
+function booth(p, g, v, o = {}) {
   const st = pick(STRIPES, v), W = o.w ?? 3.2;
   for (const sx of [-1, 1]) {
     p.add(CYL, sx * W / 2, 0, 1.05, 0.09, 2.36, 0.09, K.wood);
     p.add(CYL, sx * W / 2, 0, -1.3, 0.09, 2.78, 0.09, K.wood);
     p.solid(sx * W / 2, 1.05, 0.12);
   }
-  awning(p, W + 0.3, 2.78, 2.34, -1.4, 1.16, st);
+  canopy(p, g, W + 0.3, 2.78, 2.34, -1.4, o.rolled ? -0.48 : 1.16, st);
+  if (o.rolled) for (const sx of [-1, 1]) p.seg(sx * W / 2, 2.34, -0.48, sx * W / 2, 2.34, 1.05, 0.05, K.wood);
   if (o.back !== false) p.add(BOX, 0, 1.32, -1.32, W - 0.1, 2.3, 0.04, pick(KILIM, v), WOOL);
   if (o.counter !== false) {
     p.add(BOX, 0, 0.45, 0.72, W - 0.5, 0.9, 0.5, K.wood);
@@ -82,10 +95,16 @@ function jar(p, x, y, z, h, col, s = 1) {
 // the middle holds a ball of water up in the air; lantern strings cross over it; the stalls stand around the wall.
 EXTRA.souk = function souk(p, it) {
   const f = it.f, h = f.h, R = 11.2, seats = [], palms = [], hover = [];
-  const g = { kind: "souk", id: "souk", name: f.name, x: it.x, y: h + 0.03, z: it.z, yaw: it.yaw, r: f.r, seats, hover };
+  const g = { kind: "souk", id: "souk", name: f.name, x: it.x, y: h + 0.03, z: it.z, yaw: it.yaw, r: f.r, seats, hover, awnings: [] };
   const at = (lx, ly, lz) => { const w = p.world(lx, ly, lz); return { x: w[0], y: w[1], z: w[2] }; };
   const seat = (role, act, lx, lz, lyaw, ly = 0.03) => seats.push({ role, act, ...at(lx, ly, lz), yaw: fwdOf(p) + lyaw });
-  const stall = (deg, fn) => { const a = deg * D; p.push(R * Math.sin(a), 0, R * Math.cos(a), a + PI); fn(((deg + 360) % 97) / 97); p.pop(); };
+  // At the grill the fountain can be outside the painted window. Each stall needs its own anchor.
+  const stall = (deg, fn) => {
+    const a = deg * D;
+    p.push(R * Math.sin(a), 0, R * Math.cos(a), a + PI).pin();
+    fn(((deg + 360) % 97) / 97);
+    p.pop().pin();
+  };
   let r = 9031;
   const rnd = () => ((r = Math.imul(r ^ (r >>> 15), 2246822507) >>> 0), (r % 1000) / 1000);
   p.frame(it.x, h, it.z, it.yaw, 1, 0.4);
@@ -115,13 +134,14 @@ EXTRA.souk = function souk(p, it) {
     const deg = (k + 0.5) * 6 - 180, a = deg * D;
     if (Math.abs(deg) < 10 || Math.abs(Math.abs(deg) - 90) < 4) continue;
     const x = 14 * Math.sin(a), z = 14 * Math.cos(a), c = shade(MUD, 0.95 + 0.1 * rnd());
-    p.add(BOX, x, 1.1, z, 1.5, 2.2, 0.6, c, STONE, 0, 0, a);
+    p.pin(x, z).add(BOX, x, 1.1, z, 1.5, 2.2, 0.6, c, STONE, 0, 0, a);
     p.add(BOX, x * 0.978, 1.62, z * 0.978, 1.5, 0.12, 0.02, ZELLIGE[0], STONE, 0, 0, a);
     p.add(BOX, x, 2.34, z, 0.55, 0.32, 0.6, c, STONE, 0, 0, a);
     p.add(BOX, x, 2.56, z, 0.28, 0.14, 0.6, c, STONE, 0, 0, a);
     p.block(x, z, 0.78, 0.32, a);
   }
   // The gate: two round piers and a pointed arch with a lantern hung at its crown.
+  p.pin(0, 14);
   const w = 14 * Math.sin(12 * D);
   for (const s of [-1, 1]) {
     const x = s * w, z = Math.sqrt(196 - x * x);
@@ -140,12 +160,14 @@ EXTRA.souk = function souk(p, it) {
   p.lamp(0, 12.5, 7, 0.8);
   for (const s of [-1, 1]) for (const e of [-1, 1]) {
     const a = (s * 90 + e * 6) * D, x = 14 * Math.sin(a), z = 14 * Math.cos(a);
+    p.pin(x, z);
     p.add(CYL, x, 0, z, 0.72, 2.8, 0.72, MUD, STONE);
     p.add(CONE, x, 2.8, z, 0.72, 0.5, 0.72, MUD, STONE);
     p.solid(x, z, 0.4);
   }
 
   // Lantern strings from four poles, along the sides and corner to corner over the fountain.
+  p.pin();
   const poles = [[2.77, 6.86], [-2.77, 6.86], [-2.77, -6.86], [2.77, -6.86]];
   for (const [x, z] of poles) {
     p.add(CYL, x, 0, z, 0.12, 4.3, 0.12, K.wood);
@@ -184,7 +206,7 @@ EXTRA.souk = function souk(p, it) {
     p.add(BOX, 0, 0.08, -0.2, 4.8, 0.16, 3.4, K.wood);
     kilim(p, 0, -0.2, 0, 4.4, 3.0, 0.31, 0.17);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(CYL, sx * 2.3, 0.16, -0.2 + sz * 1.6, 0.1, 2.8, 0.1, K.wood);
-    awning(p, 5.0, 3.0, 2.78, -1.95, 1.55, STRIPES[0]);
+    canopy(p, g, 5.0, 3.0, 2.78, -1.95, 1.55, STRIPES[0]);
     p.add(BOX, 0, 1.5, -1.86, 4.6, 2.6, 0.04, pick(KILIM, v), WOOL);
     for (let k = 0; k < 5; k++) p.add(BALL, -1.8 + k * 0.9, 0.38, -1.58, 0.42, 0.2, 0.18, pick(KILIM, k * 0.23 + 0.1), WOOL);
     p.add(CYL, 0, 0.16, 0.15, 0.08, 0.22, 0.08, K.brass);
@@ -201,7 +223,7 @@ EXTRA.souk = function souk(p, it) {
   });
   stall(145, v => {
     // The grill: a long mangal of coals with the skewers across it, bread stacked on a table beside.
-    booth(p, v, { counter: false });
+    booth(p, g, v, { counter: false, rolled: true });
     for (const sx of [-0.85, 0.85]) for (const sz of [0.05, 0.4]) p.seg(sx, 0, sz, sx, 0.68, sz, 0.05, K.iron);
     p.add(BOX, 0, 0.78, 0.22, 1.9, 0.22, 0.42, K.iron, STONE);
     for (let k = 0; k < 9; k++) p.add(BALL, -0.8 + k * 0.2, 0.89, 0.22 + 0.06 * Math.sin(k * 2.1), 0.075, 0.045, 0.075, K.ember, GLOW, 0, 1);
@@ -210,7 +232,7 @@ EXTRA.souk = function souk(p, it) {
       p.add(BOX, x, 0.97, 0.22, 0.015, 0.015, 0.8, K.iron);
       for (let j = 0; j < 5; j++) p.add(BALL, x, 0.97, 0.05 + j * 0.085, 0.045, 0.038, 0.038, [LAMB, ONION, LAMB, PEPPER, LAMB][(j + k) % 5]);
     }
-    p.chimney(0, 1.0, 0.22);
+    g.grillSmoke = p.world(0.68, 1.0, 0.22);
     p.glow(0, 0.95, 0.22, 1.3, K.ember, 0.7);
     p.lamp(0, 0.6, 5, 0.6);
     p.add(BOX, 1.3, 0.38, -0.55, 0.7, 0.76, 0.6, K.wood);
@@ -222,7 +244,7 @@ EXTRA.souk = function souk(p, it) {
   });
   stall(120, v => {
     // Spices heaped in bowls on the counter and in open sacks before it.
-    booth(p, v);
+    booth(p, g, v);
     for (let k = 0; k < 7; k++) {
       const x = -1.2 + k * 0.4;
       p.add(CYL, x, 0.95, 0.72, 0.34, 0.06, 0.34, K.wicker);
@@ -243,7 +265,7 @@ EXTRA.souk = function souk(p, it) {
   });
   stall(64, v => {
     // Jars of tokens no one ever spent, glowing softly, a few to a shelf.
-    booth(p, v);
+    booth(p, g, v);
     for (let k = 0; k < 6; k++) jar(p, -1.1 + k * 0.44, 0.95, 0.72, 0.26 + 0.08 * (k % 3), JAR[k % 5]);
     for (const y of [1.3, 1.75]) {
       p.add(BOX, 0, y, -1.18, 2.8, 0.04, 0.22, K.plank);
@@ -254,7 +276,7 @@ EXTRA.souk = function souk(p, it) {
   });
   stall(38, v => {
     // Sweets: baklava in diamonds, a round of kunafa, dates piled high, little ribboned boxes.
-    booth(p, v);
+    booth(p, g, v);
     p.add(CYL, -0.8, 0.95, 0.72, 0.72, 0.03, 0.72, K.brass, STONE);
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
       const x = -0.8 + (i - 1) * 0.16, z = 0.72 + (j - 1) * 0.16;
@@ -278,7 +300,7 @@ EXTRA.souk = function souk(p, it) {
   });
   stall(-145, v => {
     // Rugs on a rail and in rolls, and three small ones hovering out front, as if trying themselves out.
-    booth(p, v, { counter: false });
+    booth(p, g, v, { counter: false });
     p.seg(-1.5, 2.2, -0.9, 1.5, 2.2, -0.9, 0.05, K.wood);
     for (let k = 0; k < 3; k++) {
       const x = -1.0 + k, c = pick(KILIM, 0.17 + k * 0.29);
@@ -293,7 +315,7 @@ EXTRA.souk = function souk(p, it) {
   });
   stall(-120, v => {
     // Lanterns of every glass, hung along a rail and stood on the counter.
-    booth(p, v);
+    booth(p, g, v);
     p.seg(-1.5, 2.1, 0.3, 1.5, 2.1, 0.3, 0.04, K.brass, STONE);
     for (let k = 0; k < 7; k++) brassLantern(p, -1.35 + k * 0.45, 2.1, 0.3, 0.7 + 0.25 * ((k * 5) % 3) / 2, pick(LANTERN_GLASS, (k * 0.29) % 1), 0.3);
     for (let k = 0; k < 3; k++) {
@@ -323,7 +345,7 @@ EXTRA.souk = function souk(p, it) {
   });
   stall(-38, v => {
     // Backgammon on a low table, played cross-legged on a rug in the shade.
-    booth(p, v, { counter: false });
+    booth(p, g, v, { counter: false });
     kilim(p, 0, 0.6, 0, 2.6, 1.7, v, 0.04);
     p.add(BOX, 0, 0.13, 0.6, 0.62, 0.22, 0.86, K.wood);
     p.add(BOX, 0, 0.26, 0.6, 0.52, 0.04, 0.74, K.oak);
@@ -641,6 +663,7 @@ class Scene {
     for (const a of this.agents) this.person(p, a, t, night);
   }
   person(p, a, t, night) {
+    if (a.sharing) return;
     const ph = a.ph, k = a.talk, br = Math.sin(t * 1.9 + ph) * 0.005;
     let pose = null, nod = 0, headYaw = 0, hold = null, c = 0, hy = 0;
     // A gathering may pose its own people (a player mid-swing); it hands back where they look and what they hold.
@@ -787,9 +810,13 @@ class Souk extends Scene {
       this.dice = { who: this.players[turn % n], c: T - turn };
     }
   }
-  draw(p, t, night) {
+  draw(p, t, night, detailTime) {
     super.draw(p, t, night);
     const g = this.g;
+    for (const cloth of g.awnings) {
+      const delay = 0.68 + (cloth.origin[0] - g.x) * 0.055;
+      awning(p, cloth, soukGust(detailTime, delay));
+    }
     // The ball of water, the thread that feeds it, droplets circling and a few falling back to the basin.
     const f = g.fountain;
     if (f) {
@@ -828,7 +855,7 @@ class Souk extends Scene {
     }
     const r = this.rider;
     if (r) {
-      flyingCarpet(p, r.x, r.y, r.z, r.yaw, { t, v: 0.37, night, crew: r.look, roll: 0.08, pitch: 0.03 * Math.sin(t * 0.9) });
+      flyingCarpet(p, r.x, r.y, r.z, r.yaw, { t, v: 0.37, night, crew: r.sharing ? null : r.look, roll: 0.08, pitch: 0.03 * Math.sin(t * 0.9) });
       p.blob(r.x, g.y, r.z, 0.9, 1.5, r.yaw, 0.16);
     }
   }
@@ -930,7 +957,7 @@ class Tennis extends Scene {
       if (act === "play") Object.assign(a, { side: s.role === "player-a" ? 0 : 1, gait: 0, mv: 0, th: 0, placed: false });
       if (act === "play" || act === "umpire" || act === "ballkid") a.focus = true;
       if (act === "play") this.players.push(a);
-      if (act === "watch" || act === "berries") this.watchers.push(a);
+      if (s.role === "spectator") this.watchers.push(a);
       if (act === "ballkid") this.kid = a;
     }
     this.cos = Math.cos(g.yaw); this.sin = Math.sin(g.yaw);
@@ -939,7 +966,42 @@ class Tennis extends Scene {
     this.tw = [0, 1, 2, 3].map(() => [0, 0, 0, 0]);
     this.calls = (S.calls ?? []).filter(c => Array.isArray(c) && this.find(c[0]) && c[1]);
     this.call = null;
+    this.debounce = this.find("debounce");
+    if (this.debounce) this.debounce.court = this;
+    this.neighbours = this.watchers.filter(a => !a.late && a.act === "watch").slice(0, 2);
+    this.company = 0;
     (S.talk ?? []).forEach((c, i) => this.circle(c.lines ?? [], i));
+  }
+  sit(P, saved) {
+    const a = this.debounce;
+    const [x, y, z] = this.toW(-6.8, 0.365, 1.05, []);
+    Object.assign(P, { x, y, ty: y, z, yaw: a.yaw });
+    this.company = saved ? 3 : 0;
+    this.joinAt = null;
+    this.pat = false;
+  }
+  leave() {
+    this.joinAt = null;
+    if (this.company < 3) this.company = 0;
+  }
+  // A tap during the rally means "wait with him", not a missed beat.
+  wait() {
+    if (this.joinAt == null) this.joinAt = this.Pn + (this.tau > 4.3 ? 1 : 0);
+  }
+  // Keep the same group through the end of a point, even after their applause has been heard.
+  waits(a) {
+    const joined = this.company === 3 || this.joinAt == null ? this.company : this.Pn - this.joinAt;
+    return joined >= 2 || a.late || (joined === 1 && this.neighbours.includes(a));
+  }
+  clap(tau, t, ph) {
+    cross();
+    const k = sstep(0.3, 0.6, tau) * (1 - sstep(2.3, 2.6, tau));
+    const x = 0.2 + (0.03 + 0.09 * Math.abs(Math.sin(t * 9 + ph)) - 0.2) * k;
+    hands(x, 0.42 + 0.36 * k, 0.34, -x, 0.42 + 0.36 * k, 0.34);
+  }
+  guest(p, P, t) {
+    this.clap(this.joinAt != null && this.Pn >= this.joinAt ? this.tau - 2.1 : -1, t, 0);
+    person(p, P.x, P.y, P.z, P.yaw, PLAYER, { t, rig: RIG, headYaw: this.debounce.talkYaw });
   }
   // Court metres to the world.
   toW(lx, ly, lz, out) {
@@ -1047,7 +1109,8 @@ class Tennis extends Scene {
     this.float(d, u - d.tl, out);
     return u - d.tl;
   }
-  step(dt, t) {
+  step(dt, t, visitor) {
+    if (this.players.some(a => a.sharing)) { this.bs = 0; return; }
     this.at(t);
     for (const a of this.watchers) a.listening = true;
     super.step(dt, t);
@@ -1063,6 +1126,9 @@ class Tennis extends Scene {
     // For the ear: a count that ticks on every strike (even) and bounce (odd) of the rally, and which point last ended.
     if (this.u >= T_PREP && this.u < this.d.tl) { const s = (this.u - T_PREP) / T_SHOT, i = Math.floor(s); this.knock = this.Pn * 40 + i * 2 + (s - i >= S_BOUNCE ? 1 : 0); }
     if (this.tau >= 0) this.over = this.Pn;
+    if (visitor?.seat?.court === this && this.joinAt != null && this.Pn >= this.joinAt) {
+      this.company = Math.max(this.company, Math.min(3, this.Pn - this.joinAt + (this.tau >= 2.4 ? 1 : 0)));
+    }
     this.bs = this.tau < 0 ? 1 : 1 - sstep(3.5, T_FLOAT, this.tau);
     this.fluff = this.tau < 0 ? 0 : sstep(0.3, 1.5, this.tau);
     for (let k = 0; k < 4; k++) {
@@ -1102,6 +1168,18 @@ class Tennis extends Scene {
   }
   pose(a, t, br, k) {
     const u = this.u, d = this.d;
+    if (this.watchers.includes(a)) {
+      const waits = this.waits(a);
+      if (a.late && this.pat && this.tau < 0) {
+        cross();
+        hands(0.49, 0.16 + 0.12 * Math.sin(t * 6), 0.12, -0.2, 0.42, 0.34);
+        return { nod: 0.18 };
+      }
+      if (a.act === "watch" || (waits && this.tau >= 2.1)) {
+        this.clap(this.tau - (waits ? 2.1 : 0), t, waits ? 0 : a.ph);
+        return { nod: a.gaze };
+      }
+    }
     switch (a.act) {
       case "play": return this.play(a, t, u, d);
       case "umpire": {
@@ -1111,13 +1189,6 @@ class Tennis extends Scene {
         return { nod: a.gaze };
       }
       case "ballkid": return this.fetch(a, t, u, d, br);
-      case "watch": {
-        const hy = cross(), tau = this.tau - (a.late ? 2.1 : 0), clap = tau > 0 ? sstep(0.3, 0.6, tau) * (1 - sstep(2.3, 2.6, tau)) : 0;
-        const rx = 0.2 + (0.03 + 0.09 * Math.abs(Math.sin(t * 9 + a.ph)) - 0.2) * clap, y = 0.42 + 0.36 * clap, z = 0.34 - 0.02 * clap;
-        hands(rx, y, z, -rx, y, z);
-        gesture(t, a.ph, hy, k * 0.7);
-        return { nod: a.gaze };
-      }
       case "berries": {
         const hy = cross(), c = (t / 6 + a.ph) % 1, m = c < 0.15 ? 0 : c < 0.32 ? sstep(0.15, 0.32, c) : c < 0.5 ? 1 : 1 - sstep(0.5, 0.68, c);
         const dip = c < 0.15 ? Math.sin((c / 0.15) * PI) : 0;

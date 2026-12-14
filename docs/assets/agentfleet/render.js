@@ -193,6 +193,7 @@ const int OFF = 1048576;
 uniform vec4 uWin;   // window centre and half size, css px, y up
 uniform vec4 uView;  // css width, css height, device px per css px, css px per world unit
 uniform float uWinScale, uFeather;  // the window's zoom; how deep its edge fades into the page, css px
+uniform float uIndoors;
 uniform mat4 uVP;
 uint hash3(uint a, uint b, uint c) {
   uint h = (a * 0x27d4eb2du) ^ (b * 0x165667b1u) ^ (c * 0x9e3779b1u) ^ 0x5c07u;
@@ -216,6 +217,8 @@ float winSD(vec2 p) {
 }
 // Things grow out of the paper as the window reaches them.
 float grow(vec3 A) {
+  // A room's floor and furniture share anchors that can be well outside a close-up.
+  if (uIndoors > .5) return 1.;
   vec4 c = uVP * vec4(A, 1);
   if (c.w <= 0.) return 0.;
   vec2 p = (c.xy / c.w * .5 + .5) * uView.xy;
@@ -313,6 +316,7 @@ void field(vec2 w, out float border, out int type, out uint id, out vec2 dir) {
 uniform vec4 uArea[11];  // each yard: centre x, z, which yard, the house's facing
 uniform vec2 uWind; uniform float uSway;
 uniform vec4 uWade;  // where the visitor waded in, how strongly the pond still answers, how far the colour has spread
+uniform vec4 uBeacon;  // lens x, z and the direction of the sweep
 uniform vec4 uStudy[2];  // Suff's study, whose worn patch is plain grass whatever house is nearest; its path
 float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 float dot2(vec2 p, vec2 c, float r, float px) { return 1. - smoothstep(r - px, r + px, distance(p, c)); }
@@ -807,7 +811,7 @@ void main() {
       g = mix(g, bas, cl);
     }
   }
-  float wet = 1. - smoothstep(-px, px, Wn);
+  float wet = 1. - smoothstep(-px, px, Wn), reflection = 0.;
   if (wet > 0.) {
     float depth = clamp(-Wn, 0., 8.), burn = step(wr, vB.y);
     vec3 wc = mix(vec3(.4, .72, .92), vec3(.19, .5, .82), smoothstep(.15, 3.5, depth));
@@ -839,6 +843,16 @@ void main() {
       float haar = smoothstep(.3, 1.05, vnoise(w * vec2(.08, .13) + uTime * vec2(.05, .02), 190u) + .3 * vnoise(w * .4 - uTime * .04, 191u) - .1);
       lc = mix(lc, vec3(.84, .87, .88), haar * .38 * (1. - .6 * uNight));
       wc = mix(wc, lc, lh2);
+      // Broken horizontal strokes, confined to the ripples under the turning light.
+      if (dot(uBeacon.zw, uBeacon.zw) > .5) {
+        vec2 d = w - uBeacon.xy;
+        float reach = length(d), across = abs(dot(d, vec2(-uBeacon.w, uBeacon.z)));
+        float cone = (1. - smoothstep(.2, .7 + reach * .22, across)) * (1. - smoothstep(11., 23., reach));
+        vec2 q = vec2(w.x, w.y * 3.6 + .14 * sin(w.x * 2.3) - uSway * uTime * .44);
+        float dash = smoothstep(.48, .79, vnoise(q * vec2(1.05, 1.), 277u));
+        float edge = 1. - smoothstep(.035, .11 + px * 2., abs(fract(q.y) - .5));
+        reflection = wet * lh2 * uNight * cone * (.075 + dash * (.15 + .94 * edge));
+      }
     }
     // A pond answers whoever wades in: colour blooms out from their feet in slow rings, and lingers after they go.
     if (uWade.z > 0.) {
@@ -891,6 +905,7 @@ void main() {
   float diff = clamp((dot(N, uSun) + .25) / 1.25, 0., 1.);
   vec3 col = g * (uAmb + uSunCol * diff * (1. - .65 * sh)) * mix(vec3(1), vec3(.88, .94, 1.06), sh * .6);
   col += g * lamps(vP);
+  col += vec3(1., .8, .46) * reflection;
   col *= 1. - .55 * contact(vP, N);
   col += mix(vec3(1., .96, .86) * .35, vec3(.75, .85, 1.) * .9, uNight) * glint;
   // Mist lies low by the water in places: faint by day, gathering at dawn and dusk and on still nights, drifting.
@@ -946,6 +961,7 @@ void main() {
 const PART_FS = HEAD_FS + COMMON + LIGHT + `
 in vec3 vP, vN, vL; in vec4 vC; flat in int vMat; in float vH, vLid;
 uniform vec3 uEye;
+uniform vec4 uCoals;
 out vec4 o;
 void main() {
   vec2 sp = gl_FragCoord.xy / uView.z;
@@ -967,6 +983,12 @@ void main() {
   float ao = mix(.6, 1., smoothstep(0., 1.4, vH));
   float rim = pow(1. - max(dot(N, normalize(uEye - vP)), 0.), 3.) * .16;
   vec3 col = c * (uAmb * ao + uSunCol * (diff + rim)) + c * lamps(vP) * .6;
+  // Low, warm light on the hands and sleeves as they come close to the skewers.
+  if (uCoals.w > 0.) {
+    vec3 d = uCoals.xyz - vP;
+    float heat = uCoals.w * (1. - smoothstep(.12, .72, length(d)));
+    col += (.18 + c) * vec3(.72, .32, .095) * heat * (.36 + .64 * max(0., dot(N, d) / max(length(d), .01)));
+  }
   col *= 1. - .5 * contact(vP, normalize(vN));
   if (vMat == 4) col = mix(col, vec3(1., .8, .48) * 1.15, uLampK * vC.a);
   if (vMat == 5) col = mix(c, col, .45);
@@ -1047,6 +1069,52 @@ in vec2 vUV; in vec4 vC; out vec4 o;
 void main() {
   float r = dot(vUV, vUV), edge = veil(gl_FragCoord.xy / uView.z);
   o = vec4(vC.rgb * vC.a * exp(-r * 4.5) * (1. - smoothstep(.7, 1., r)) * edge, 1);
+}`;
+// Two thin banks of cloud below the carpet. Their quads lie flat in the world, so the tower
+// and the whale break through the wash and the nearby bank passes faster than the fields.
+const SCUD_VS = HEAD + COMMON + `
+uniform vec2 uOrigin, uDrift;
+uniform vec3 uTarget;
+out vec2 vUV;
+flat out vec2 vShape;
+void main() {
+  int i = gl_InstanceID / 2;
+  float layer = float(gl_InstanceID & 1);
+  vec2 drift = uDrift * (.55 + layer * .75) + layer * vec2(11., 8.);
+  vec2 cell = floor((uTarget.xz - drift) / 16.) + vec2(i % 9 - 4, i / 9 - 4);
+  vec2 key = cell + layer * 219.;
+  vec2 jitter = vec2(hashf(key, 311u), hashf(key, 312u));
+  vec2 centre = (cell + .13 + jitter * .74) * 16. + drift;
+  float h = 4.2 + 3.1 * layer + jitter.y * 1.5, seed = hashf(key, 313u);
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
+  vec2 offset = corner * vec2(3.2 + seed * 3.8, 1.5 + jitter.x * 1.5) * step(.42, hashf(key, 315u));
+  offset.y += offset.x * (jitter.y - .5) * .36;
+  vUV = corner * vec2(2.6, 1.45);
+  vShape = vec2(seed, smoothstep(1., 4., uTarget.y - h) * (.47 + .22 * layer));
+  vec2 p = centre + offset - uOrigin;
+  gl_Position = uVP * vec4(p.x, h, p.y, 1.);
+}`;
+const SCUD_FS = HEAD_FS + COMMON + `
+uniform float uNight, uClimb;
+in vec2 vUV;
+flat in vec2 vShape;
+out vec4 o;
+void main() {
+  vec2 p = vUV;
+  float seed = vShape.x;
+  p.x *= seed < .5 ? -1. : 1.;
+  float d = length((p - vec2(0., .26)) * vec2(.48, 2.2)) - 1.;
+  d = min(d, length(p - vec2(-.95, .02)) - (.46 + .34 * seed));
+  d = min(d, length(p - vec2(.85 - 1.35 * seed, -.04)) - (.58 + seed * .52));
+  d = min(d, length(p - vec2(1.08, .16)) - (.75 - .32 * seed));
+  float tooth = vnoise(p * 6. + seed * 30., 314u) - .5;
+  d += .19 * tooth + .055 * grain();
+  float fill = 1. - smoothstep(-.17, .08, d);
+  float edge = (1. - smoothstep(.01, .085, abs(d + .065))) * smoothstep(-.32, .25, tooth);
+  float a = (fill + edge * .26) * vShape.y * uClimb * veil(gl_FragCoord.xy / uView.z);
+  vec3 colour = mix(vec3(1., .975, .9), vec3(.51, .56, .71), uNight);
+  colour -= vec3(.15, .12, .07) * (smoothstep(-.25, .7, p.y) + 1.8 * edge) - .08 * tooth;
+  o = vec4(colour * a, a);
 }`;
 const CLOUD_VS = HEAD + `
 uniform vec4 uView, uBox;
@@ -1475,7 +1543,8 @@ export class Renderer {
     this.prog = {
       terrain: link(gl, TERRAIN_VS, TERRAIN_FS), part: link(gl, PART_VS, PART_FS), shadow: link(gl, SHADOW_VS, SHADOW_FS),
       blur: link(gl, FULL_VS, BLUR_FS), paper: link(gl, FULL_VS, PAPER_FS), glow: link(gl, GLOW_VS, GLOW_FS),
-      cloud: link(gl, CLOUD_VS, CLOUD_FS), down: link(gl, FULL_VS, DOWN_FS), soft: link(gl, FULL_VS, SOFT_FS),
+      cloud: link(gl, CLOUD_VS, CLOUD_FS), scud: link(gl, SCUD_VS, SCUD_FS),
+      down: link(gl, FULL_VS, DOWN_FS), soft: link(gl, FULL_VS, SOFT_FS),
       post: link(gl, FULL_VS, POST_FS), blob: link(gl, BLOB_VS, BLOB_FS),
     };
     this.post = null;
@@ -1887,7 +1956,7 @@ export class Renderer {
   }
 
   // One painted frame. target is the world point the window centres on.
-  frame({ target, hour, time, now = performance.now(), winScale = 1, wind = [1, 0.35], sway = 1, busy = false }) {
+  frame({ target, hour, time, now = performance.now(), winScale = 1, wind = [1, 0.35], sway = 1, busy = false, lift = 0, beacon, coals }) {
     if (this.lost) return;
     this.adapt(now, busy);
     const gl = this.gl, { W, H } = this.size, cw = this.canvas.width, ch = this.canvas.height;
@@ -1898,7 +1967,7 @@ export class Renderer {
     const contactP = [T[0], T[2], 1 / Math.min(Math.max(ext * 1.05 + 10, 40), 140), T[1]];
     const common = {
       uVP: this.vp, uWin: [this.win.x + this.win.w / 2, H - (this.win.y + this.win.h / 2), (this.win.w / 2) * (1 + this.win.bleed), (this.win.h / 2) * (1 + this.win.bleed)],
-      uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uFeather: Math.max(this.win.soft, 1),
+      uView: [W, H, cw / W, this.ppuNow], uWinScale: winScale, uFeather: Math.max(this.win.soft, 1), uIndoors: this.indoors ? 1 : 0,
     };
     // Indoors after dark the rooms are lamplit, warm and close, rather than blue with the moon through the windows.
     const warm = (c, to, k) => c.map((v, i) => v + (to[i] - v) * k), inK = this.indoors ? L.night : 0;
@@ -1956,14 +2025,14 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     const tp = this.prog.terrain;
     gl.useProgram(tp.p);
-    this.uni(tp, { ...common, ...light, ...motion, uOrigin: this.origin, uArea: AREAS, uStudy: STUDY_AT, uWade: this.wade });
+    this.uni(tp, { ...common, ...light, ...motion, uOrigin: this.origin, uArea: AREAS, uStudy: STUDY_AT, uWade: this.wade, uBeacon: beacon });
     if (!this.indoors) for (const c of this.chunks.values()) {
       gl.uniform2f(tp.u.uChunk, c.ox - this.origin[0], c.oz - this.origin[1]);
       gl.bindVertexArray(c.vao);
       gl.drawElements(gl.TRIANGLES, CHUNK * CHUNK * 6, gl.UNSIGNED_SHORT, 0);
     }
     gl.useProgram(this.prog.part.p);
-    this.uni(this.prog.part, { ...common, ...light, ...motion, uOrigin: this.origin, uEye: this.E });
+    this.uni(this.prog.part, { ...common, ...light, ...motion, uOrigin: this.origin, uEye: this.E, uCoals: coals });
     this.drawParts(0, FINE);
     // Grass and petals are painted after the depth the ink reads is taken, so they take the wash but no outline:
     // a meadow inked blade by blade reads as scribble.
@@ -1974,6 +2043,17 @@ export class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, P.ms);
     }
     this.drawParts(FINE);
+    const climb = ss(6, 11, lift);
+    if (climb > 0) {
+      const pr = this.prog.scud;
+      gl.useProgram(pr.p);
+      this.uni(pr, { ...common, uOrigin: this.origin, uTarget: target, uDrift: [wind[0] * time * sway, wind[1] * time * sway],
+        uClimb: climb, uNight: L.night });
+      gl.bindVertexArray(this.empty);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 9 * 9 * 2);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+    }
     if (this.glows.count) {
       gl.useProgram(this.prog.glow.p);
       this.uni(this.prog.glow, { ...common, uRight: [1, 0, 0], uUp: this.up, uCut: this.cut });
@@ -1984,15 +2064,15 @@ export class Renderer {
     }
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
     if (P) this.finish(common, L, target);
-    this.drawClouds(common, L, sway ? time : 0, winScale, wind);
+    this.drawClouds(common, L, sway ? time : 0, winScale, wind, 1 - climb);
     gl.bindVertexArray(null);
   }
   // The clouds belong to the glen's sky, not the window. Each hangs at its own height over the land, carried on the wind,
   // so as the visitor walks they pass overhead a little faster than the ground beneath (being nearer the eye), and
   // their shadows slide across the fields below them. They come and go at the frame's edges, and form and thin away
   // in open sky.
-  drawClouds(common, L, t, winScale, wind) {
-    const sky = this.clouds, k = this.indoors ? 0 : ss(0.85, 1, winScale) * (1 - this.cut[3]);
+  drawClouds(common, L, t, winScale, wind, overhead) {
+    const sky = this.clouds, k = this.indoors ? 0 : ss(0.85, 1, winScale) * (1 - this.cut[3]) * overhead;
     if (!sky || k <= 0 || !this.T) return;
     const gl = this.gl, pr = this.prog.cloud, { W, H } = this.size, w = this.win, P = this.puffs, sun = L.sun, o = this.origin;
     const A = this.cloudA, B = this.cloudB, C = SKY.cell, D = this.D, ground = this.groundAt ?? (() => this.T[1]);

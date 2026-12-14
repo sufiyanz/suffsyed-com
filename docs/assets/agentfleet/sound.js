@@ -274,7 +274,8 @@ export class Sound {
   }
   // A one-off from a place in the glen: quieter further off, to its side, and wetter with distance.
   from(x, z, ref, g = 1, life = 4) {
-    const P = this.w.P, d = Math.hypot(x - P.x, z - P.z), k = g * near(d, ref);
+    const P = this.w.P, d = Math.hypot(x - P.x, z - P.z);
+    const k = g * near(d, ref) * (this.w.moments.visit ? 1 - 0.85 * sstep(1.5, 9, d) : 1);
     if (k < 0.015) return null;
     return this.voice(k, clamp((x - P.x) / 16, -0.85, 0.85), this.out, clamp(0.12 + d / 50, 0.12, 0.6), life);
   }
@@ -526,11 +527,11 @@ export class Sound {
     this.tone(d, t, { f: 180, glide: [[0.05, 110]], dur: 0.07, a: 0.002, g: 0.12 });
     this.hiss(d, t, { kind: "pink", dur: 0.04, g: 0.05, filters: [["lowpass", 900, 0.7]] });
   }
-  // A few people clapping, each at their own pace, tailing off.
-  applause(d, t, n = 5, dur = 2.4) {
+  // The late clappers share Debounce's rhythm; the others clap at their own pace.
+  applause(d, t, n = 5, dur = 2.4, together = false) {
     for (let i = 0; i < n; i++) {
-      const rate = rand(3.4, 5.4), f = rand(1100, 2400), k = rand(0.6, 1), end = t + dur * rand(0.65, 1);
-      for (let at = t + rand(0, 0.3); at < end; at += rand(0.9, 1.1) / rate) {
+      const rate = together ? 9 / Math.PI : rand(3.4, 5.4), f = rand(1100, 2400), k = rand(0.6, 1), end = t + dur * rand(0.65, 1);
+      for (let at = t + rand(0, together ? 0.04 : 0.3); at < end; at += (together ? 1 : rand(0.9, 1.1)) / rate) {
         this.hiss(d, at, { dur: 0.03, a: 0.002, g: 0.08 * k * (1 - 0.6 * (at - t) / dur), filters: [["bandpass", f, 1.4]] });
       }
     }
@@ -627,6 +628,7 @@ export class Sound {
   }
   listen() {
     const w = this.w, P = w.P, B = this.beds, ctx = this.ctx, now = ctx.currentTime;
+    const visit = w.moments.visit;
     const g = w.at(P.x, P.z), inside = w.inside ? 1 : clamp(w.cutK, 0, 1), open = 1 - inside, h = w.hourNow ?? 12, night = sky(h).night;
     const room = inside > 0.5 && w.room ? this.home(w.room) : null, R = (room && ROOMS[room]) || {};
     const dist = id => { const s = this.station[id]; return s ? Math.hypot(s.x - P.x, s.z - P.z) : Infinity; };
@@ -664,7 +666,8 @@ export class Sound {
     this.set(B.wheel, 0.24 * near(wd, 6) * (0.6 + 0.4 * Math.sin(now * 2.6)), clamp((wx - P.x) / 12, -0.8, 0.8), 0.08);
     // Still water laps at the shore of a loch, a pond or the canal.
     const lapK = Math.max(0, Math.sin(now * 1.7 + 0.6 * Math.sin(now * 0.5))) ** 2;
-    this.set(B.lap, 0.17 * near(g.Wl, 4) * (0.45 + 0.55 * lapK), side("Wl", g.Wl), 0.15);
+    const lap = Math.max(near(g.Wl, 4), P.seat?.id === "ping" ? 0.8 : 0);
+    this.set(B.lap, 0.17 * lap * (0.45 + 0.55 * lapK), side("Wl", g.Wl), 0.15);
     // The sea comes in every nine seconds or so, breaks, and draws back with a hiss.
     const ph = ((now + 3) % 9) / 9, swell = ph < 0.7 ? (ph / 0.7) ** 2 : 1 - (ph - 0.7) / 0.3, sea = near(g.sea, 14);
     this.set(B.sea, 0.17 * sea * (0.35 + 0.65 * swell), side("sea", g.sea), 0.2);
@@ -678,6 +681,9 @@ export class Sound {
     } else if (P.mode === "boat") {
       this.set(B.roll, 0.06 * clamp(P.speed / 2.5, 0, 1), 0, 0.2);
       B.roll.f[0].frequency.setTargetAtTime(420, now, 0.2);
+    } else if (P.mode === "carpet") {
+      this.set(B.roll, 0.05 * clamp(P.speed / 15, 0, 1), P.lean, 0.3);
+      B.roll.f[0].frequency.setTargetAtTime(350 + P.speed * 22, now, 0.3);
     } else this.set(B.roll, 0, 0, 0.1);
 
     // Rooms: voices in the tea room and the coffee house (a little heard outside too), and the forge's roar; and the
@@ -687,7 +693,7 @@ export class Sound {
     for (const v of B.murmur) {
       if (Math.random() < 0.5) {
         v.f[0].frequency.setTargetAtTime(rand(280, 950), now, 0.04);
-        v.g.gain.setTargetAtTime(chat * Math.random(), now, 0.05);
+        v.g.gain.setTargetAtTime(chat * Math.random() * (visit ? 0.15 : 1), now, visit ? 0.4 : 0.05);
         v.p.pan.setTargetAtTime(rand(-0.6, 0.6), now, 0.5);
       }
     }
@@ -697,7 +703,12 @@ export class Sound {
     // The music: slower and in the minor after dark, the chimes ringing when the wind gets up, softer indoors; out on
     // the sands it turns to hijaz and an oud takes the strings; and near a gathering, or in some houses, it's theirs.
     const [mood, mw] = this.mood(P, room);
-    this.score.plan(now, { night, sands, wind: clamp(exposure * gust * 1.6, 0, 1), level: 1 - 0.4 * inside, mood, w: mw });
+    const level = (1 - 0.4 * inside) * (visit ? (visit.kind === "music" ? 0.85 : 0.38) : 1);
+    this.score.plan(now, { night, sands, wind: clamp(exposure * gust * 1.6, 0, 1), level, mood, w: mw });
+    if (visit?.kind === "coffee" && !visit.poured && w.t - visit.start >= 1.9) {
+      visit.poured = true;
+      if (w.t - visit.start < 3.5 && !w.reduced.matches) this.pour(this.here(0.55, -0.15), now + 0.03);
+    }
 
     // Coming in: some doors have a bell.
     if (room !== this.roomWas) {
@@ -809,12 +820,21 @@ export class Sound {
         crowd += near(Math.max(d - 8, 0), 10) * 0.015;
         const [bx, , bz] = sc.bw ?? [g.x, 0, g.z];
         if (moved(m, "knock", sc.knock)) this.place(bx, bz, 8, 1, 1, v => (sc.knock % 2 ? this.thud(v, t) : this.pock(v, t)));
-        if (moved(m, "over", sc.over)) this.place(g.x, g.z, 14, 1, 5, v => this.applause(v, t + rand(0.3, 0.6), 5, 2.4));
+        if (moved(m, "over", sc.over ?? -1)) {
+          const early = sc.watchers.filter(a => a.act === "watch" && !sc.waits(a)).length;
+          if (early) this.place(g.x, g.z, 14, 1, 5, v => this.applause(v, t + 0.35, early, 2));
+        }
+        if (moved(m, "late", sc.tau >= 2.4) && sc.tau >= 2.4) {
+          const guest = sc.joinAt != null && sc.Pn >= sc.joinAt;
+          const late = sc.watchers.filter(a => sc.waits(a)).length + (guest ? 1 : 0);
+          this.place(g.x, g.z, 14, 1, 5, v => this.applause(v, t, late, 1.9, true));
+        }
       } else if (g.kind === "circuit") {
         crowd += near(Math.max(d - 22, 0), 12) * 0.035;
         if (moved(m, "clap", sc.clapT)) this.place(g.x, g.z, 30, 1, 6, v => this.applause(v, t, 9, 3.2));
         if (moved(m, "call", sc.call?.key)) this.place(g.x, g.z, 40, 0.9, 4, v => this.tannoy(v, t));
         for (const c of sc.cars ?? []) {
+          if (c.a?.sharing) continue;
           const cd = Math.hypot(c.x - P.x, c.z - P.z), go = clamp(c.v / 3, 0, 1), k = near(cd, 6) * go;
           if (k > purr) { purr = k; px = c.x; }
           if (cd > 20 || c.v < 0.15) continue;
@@ -856,7 +876,7 @@ export class Sound {
     this.set(B.sizzle, 0.05 * sizzle * open * rand(0.4, 1), pan(sx), 0.05);
     this.set(B.fount, 0.09 * fount * open, pan(fx), 0.3);
     B.fount.f[1].frequency.setTargetAtTime(rand(1800, 3200), now, 0.05);
-    this.set(B.purr, 0.07 * purr * open, pan(px), 0.2);
+    this.set(B.purr, (this.w.moments.visit ? 0.015 : 0.07) * purr * open, pan(px), 0.2);
     B.purr.f[0].frequency.setTargetAtTime(120 + 90 * purr, now, 0.3);
     return crowd * open;
   }
@@ -876,6 +896,8 @@ export class Sound {
     if (!this.live()) return;
     const t = this.ctx.currentTime + 0.03;
     if (kind === "sayso") this.chime(this.here(1, 0, 0.35, 4), t, [784, 1175]);
+    else if (kind === "postcard") this.letterbox(this.here(), t);
+    else if (kind === "wonder") this.chime(this.here(), t, [523, 659, 784, 1175], 0.11);
     else if (kind === "back") this.chime(this.here(0.8, 0, 0.35, 4), t, [659, 494], 0.13);
     else if (kind === "waiting") this.place(STUDY.x, STUDY.z, 14, 1, 2, d => this.letterbox(d, t));
     else if (kind === "delivered" && ch?.courier) this.place(ch.courier.x, ch.courier.z, 12, 1, 2, d => this.letterbox(d, t));

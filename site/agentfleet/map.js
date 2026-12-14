@@ -104,8 +104,8 @@ const feteOf = id => (id?.startsWith("fete:") ? FETES.find(f => f.k === id.slice
 // How far south of a gathering's middle its pin goes (metres): to the foot of its drawing, so its name never hides it.
 const BELOW = { souk: 13.3, tennis: 7, circuit: 20 };
 const DOING = {
-  souk: "kebabs on the grill, kahwa poured, a hookah passed round",
-  tennis: "a rally that's gone on since spring",
+  souk: "share a kebab with Skewer or borrow a flying carpet",
+  tennis: "a seat beside Debounce, who always claps late",
   circuit: "seven racers at a stroll, and the ducks have right of way",
   halfway: "tea for the Sunday Club, once a lap",
 };
@@ -175,8 +175,7 @@ export class GlenMap {
     for (const b of this.places) {
       const id = b.dataset.fleetGo, f = feteOf(id), st = id === "study" ? STUDY : f ? { x: f.x, z: f.z + (BELOW[f.k] ?? 0) } : STATIONS.find(s => s.id === id);
       if (!st) continue;
-      b.style.left = `${((st.x - BOX.x0) / SPAN_X) * 100}%`;
-      b.style.top = `${((st.z - BOX.z0) / SPAN_Z) * 100}%`;
+      b.point = st;
     }
   }
   get isOpen() { return !!this.el.dialog?.open; }
@@ -200,11 +199,47 @@ export class GlenMap {
     this.ro = new ResizeObserver(entries => {
       for (const e of entries) {
         if (e.target === mini) { this.small.w = e.contentRect.width; this.small.h = e.contentRect.height; this.drawMini(true); }
-        else if (this.isOpen) this.draw();
+        else if (this.isOpen) { this.labels(); this.draw(); }
       }
     });
     this.ro.observe(this.el.canvas);
     if (mini) this.ro.observe(mini);
+  }
+  // Keep the pins at their coordinates. Move the slips, not the destinations, when two names would share a tap.
+  labels() {
+    const W = this.el.canvas.clientWidth, H = this.el.canvas.clientHeight;
+    const pins = this.places.map(b => {
+      const [x, y] = this.at(b.point.x, b.point.z, W, H);
+      return { b, x, y, w: b.offsetWidth, h: b.offsetHeight };
+    });
+    const boxes = pins.map(({ x, y }) => [x - 9, y - 9, x + 9, y + 9]);
+    const P = this.world.P, [u, v] = this.at(P.x, P.z, W, H);
+    boxes.push([u - 21, v - 35, u + 21, v + 5]);
+    for (const { b, x, y, w, h } of pins.sort((a, b) => b.w - a.w)) {
+      const left = Math.max(0, Math.min(W - w, x - w / 2));
+      let best = Infinity, bx, by;
+      for (let dy = 0; dy < H; dy += 4) {
+        if (dy > best) break;
+        for (const top of [y + 14 + dy, y - h - 14 - dy]) {
+          if (top < 0 || top + h > H) continue;
+          for (let dx = 0; dx <= W && dx < best; dx += 4) {
+            for (const l of [left - dx, left + dx]) {
+              if (l < 0 || l + w > W || boxes.some(([a, c, d, e]) => l < d + 2 && l + w > a - 2 && top < e + 2 && top + h > c - 2)) continue;
+              const score = Math.hypot(dx, dy) + (top < y ? 6 : 0);
+              if (score < best) { best = score; bx = l; by = top; }
+            }
+          }
+        }
+      }
+      if (!Number.isFinite(best)) { bx = left; by = Math.max(0, Math.min(H - h, y + 14)); }
+      boxes.push([bx, by, bx + w, by + h]);
+      b.style.left = `${bx}px`; b.style.top = `${by}px`;
+      const pin = b.querySelector(".fleet-map__pin");
+      pin.style.left = `${x - bx}px`; pin.style.top = `${y - by}px`;
+      const dx = x - bx - w / 2, dy = y - by - h / 2;
+      b.style.setProperty("--thread", `${Math.hypot(dx, dy) - 5}px`);
+      b.style.setProperty("--angle", `${Math.atan2(dy, dx)}rad`);
+    }
   }
   // Lay the two sheets down a few rows at a time, between frames, so the glen never stalls for them. The small map
   // draws itself in as they come.
@@ -271,6 +306,7 @@ export class GlenMap {
     const h = w.hourNow ?? 12;
     this.dusk(dusk ?? this.choice ?? (h >= 18 || h < 6), { quiet: true, delay: 0.25 });
     this.el.dialog.showModal();
+    this.labels();
     // Start from where the visitor stands, when they stand somewhere named; at dusk, from the fleet's own toggle, so the
     // line under the map is the count of it.
     (this.night.on ? this.el.dusk : this.places.find(b => b.hasAttribute("aria-current")))?.focus({ preventScroll: true });
@@ -337,20 +373,20 @@ export class GlenMap {
     const w = this.world, f = feteOf(id);
     if (f) {
       this.close();
-      if (Math.hypot(w.P.x - f.x, w.P.z - f.z) < f.r + 8) { w.reveal(); w.say(`You're already at ${f.name}.`); return; }
+      if (!w.flight.flying && Math.hypot(w.P.x - f.x, w.P.z - f.z) < f.r + 8) { w.reveal(); w.say(`You're already at ${f.name}.`); return; }
       await w.travelFete(f);
       return;
     }
     if (id === "study") {
       this.close();
-      if (Math.hypot(w.P.x - STUDY.x, w.P.z - STUDY.z) < 30) { w.reveal(); w.goStudy(); w.say("You’re already by your study."); return; }
+      if (!w.flight.flying && Math.hypot(w.P.x - STUDY.x, w.P.z - STUDY.z) < 30) { w.reveal(); w.goStudy(); w.say("You’re already by your study."); return; }
       await w.travelStudy();
       return;
     }
     const h = w.houses.get(id), st = STATIONS.find(s => s.id === id);
     if (!h || !st) return;
     this.close();
-    if (Math.hypot(w.P.x - st.x, w.P.z - st.z) < 30) { w.reveal(); w.say(`You're already by ${h.place}.`); return; }
+    if (!w.flight.flying && Math.hypot(w.P.x - st.x, w.P.z - st.z) < 30) { w.reveal(); w.say(`You're already by ${h.place}.`); return; }
     await w.travel(id);
   }
   // Which places are found and which one the visitor is at, in the words of the list and the counts. A newly found

@@ -5,7 +5,7 @@
 // teacup, wagasa riding the thermals and books let out to fly. None of it is kept anywhere:
 // it is worked out afresh each frame about wherever the eye is, so it costs nothing to remember and is always there.
 import { MESH, MAT } from "./render.js";
-import { vnoise, hash3, OFF, WATER_Y, rng } from "./land.js";
+import { vnoise, hash3, OFF, WATER_Y, rng, stationById } from "./land.js";
 import { WIND } from "./life.js";
 import { C, butterfly, paperDart, skyBoat, flyingCarpet, skyLantern, lookOf } from "./models.js";
 import { skyWhale, balloonBike, flyingTeacup, umbrellaDrifter, flyingBook, COVERS } from "./aloft.js";
@@ -36,6 +36,9 @@ export class Air {
   constructor(at, folk = []) {
     this.at = at; this.cells = new Map(); this.flies = new Map(); this.darts = new Map(); this.skiffs = new Map(); this.rugs = new Map(); this.wishes = new Map();
     this.pods = new Map(); this.rides = new Map(); this.cups = new Map(); this.brollies = new Map(); this.shelves = new Map();
+    this.herd = [];
+    const light = stationById("lighthouse");
+    this.headland = { x: light.x - 13, z: light.z + 15, h: 1287881, ph: 0.6, y: null };
     // What flew in view last frame, for the debug hooks: [kind, x, y, z].
     this.seen = [];
     this.crews = folk.map(f => lookOf(f));
@@ -76,19 +79,22 @@ export class Air {
     }
     return c;
   }
-  draw(p, t, hour, night, cam, still) {
+  draw(p, t, hour, night, cam, still, details, close) {
     const day = 1 - night;
     this.seen.length = 0;
-    this.wings(p, t, day, cam, still);
-    this.paper(p, t, day, cam, still);
-    this.sky(p, t, night, cam, still);
-    this.carpets(p, t, night, cam, still);
-    this.whales(p, t, night, cam, still);
-    this.bikes(p, t, night, cam, still);
-    this.teacups(p, t, night, cam, still);
-    this.drifters(p, t, night, cam, still);
-    this.books(p, t, day, cam, still);
-    this.lanterns(p, t, hour, night, cam, still);
+    // The close-up looks under passing sky traffic, but still catches petals and fireflies.
+    if (!close) {
+      this.wings(p, t, day, cam, still);
+      this.paper(p, t, day, cam, still);
+      this.sky(p, t, night, cam, still);
+      this.carpets(p, t, night, cam, still);
+      this.whales(p, t, night, cam, still, details);
+      this.bikes(p, t, night, cam, still);
+      this.teacups(p, t, night, cam, still);
+      this.drifters(p, t, night, cam, still);
+      this.books(p, t, day, cam, still);
+      this.lanterns(p, t, hour, night, cam, still);
+    }
     // Petals come in places, where the wind has passed through blossom; they rise again unseen once they've settled.
     if (!still && day > 0.05) for (const q of this.petals) {
       const x = wrap(q.x + WIND[0] * q.drift * t + Math.sin(t * 0.6 + q.ph) * 0.7, cam[0]);
@@ -261,8 +267,21 @@ export class Air {
     }
   }
   // Cloud whales: one in a long while, swimming great slow loops high over the green country among the clouds.
-  whales(p, t, night, cam, still) {
+  // Both the rider and the picture need the same moving landing places, even between paints.
+  swim(t, cam, still) {
+    if (this.swamAt === t && this.swamStill === still) return this.herd;
+    this.swamAt = t; this.swamStill = still;
     const S = 230, ci = Math.floor(cam[0] / S), cj = Math.floor(cam[1] / S), T = still ? 0 : t;
+    this.herd.length = 0;
+    const swim = (c, at) => {
+      const [x, z] = at(T);
+      if (Math.abs(x - cam[0]) > 95 || z - cam[1] < -110 || z - cam[1] > 60) { c.y = null; return; }
+      course(at, T, HEAD);
+      const y = this.rise(c, x, z, 16, 11.5, T, 0.1, still) + 0.45 * Math.sin(0.19 * T + c.ph);
+      this.herd.push({ c, x, y, z, yaw: HEAD[0], roll: -lim(HEAD[1] * 5, 0.14), pitch: -0.05 * Math.cos(0.19 * T + c.ph) });
+    };
+    const h = this.headland;
+    swim(h, u => [h.x + 10 * Math.sin(u * 0.055), h.z + 7 * Math.cos(u * 0.055)]);
     for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
       const c = this.spot(this.pods, i, j, S, 941, 0.8, g => g.sea > 12 && g.sand < 0.35);
       if (!c) continue;
@@ -271,17 +290,20 @@ export class Air {
         c.x + 58 * Math.sin(0.0105 * u + a) + 17 * Math.sin(0.027 * u + b),
         c.z + 44 * s * Math.sin(0.0085 * u + b) + 13 * Math.cos(0.023 * u + a),
       ];
-      const [x, z] = at(T);
-      if (Math.abs(x - cam[0]) > 95 || z - cam[1] < -110 || z - cam[1] > 60) { c.y = null; continue; }
-      course(at, T, HEAD);
-      const y = this.rise(c, x, z, 16, 11.5, T, 0.1, still) + 0.45 * Math.sin(0.19 * T + a);
+      swim(c, at);
+    }
+    return this.herd;
+  }
+  whales(p, t, night, cam, still, details) {
+    const T = still ? 0 : t;
+    for (const { c, x, y, z, yaw, roll, pitch } of this.swim(t, cam, still)) {
       const crew = this.crew(c, 3), other = this.crew(c, 11);
-      skyWhale(p, x, y, z, HEAD[0], {
+      skyWhale(p, x, y, z, yaw, {
         t: T, v: ((c.h >>> 9) & 255) / 256, night, crew, crew2: other === crew ? null : other, puff: PUFF_NOW,
-        roll: -lim(HEAD[1] * 5, 0.14), pitch: -0.05 * Math.cos(0.19 * T + a),
+        roll, pitch, passenger: this.passenger === c, petals: details && !still,
       });
       this.seen.push(["whale", x, y, z]);
-      p.blob(x, this.floor(x, z), z, 2.6, 7, HEAD[0], 0.12 * (1 - night * 0.6));
+      p.blob(x, this.floor(x, z), z, 2.6, 7, yaw, 0.12 * (1 - night * 0.6));
     }
   }
   // Balloon bicycles, now and then two abreast, pedalling the air a few metres over the meadows.

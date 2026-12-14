@@ -2,7 +2,7 @@
 // back, bicycles held up by bunches of balloons, a teacup big enough for two, wagasa that carry their owners wherever
 // the warm air goes, and a library's worth of books let out to stretch their covers. Drawn where the air says.
 import { MESH, MAT } from "./render.js";
-import { C, K, shade, pick, person, bike, BIKES } from "./models.js";
+import { C, K, shade, pick, person, bike, BIKES, PLAYER } from "./models.js";
 
 const { BALL, BOX, CYL, CONE, TORUS } = MESH;
 const { MATTE, LEAF, GLOW, PUFF } = MAT;
@@ -68,6 +68,15 @@ export function skyWhale(p, x, y, z, yaw, o = {}) {
   p.seg(0.32, 0.8, -0.9, 0.0, 1.25, -0.95, 0.07, BARK);
   [[0.55, 1.55, -1.3, 0.6], [0.05, 1.45, -1.0, 0.5], [0.45, 1.3, -0.6, 0.42], [0.85, 1.4, -1.0, 0.38], [0.2, 1.75, -1.25, 0.4]]
     .forEach(([bx, by, bz, s], n) => p.add(BALL, bx, by, bz, s, s * 0.78, s, PETAL[n % 3], LEAF, 0.5));
+  // In the tree's own frame, so the first petal always lifts from a branch as the whale banks.
+  if (o.petals) for (let i = 0; i < 10; i++) {
+    const a = ph + i * 2.4, u = (t * 0.18 + i * 0.38197 + v) % 1;
+    const s = (0.43 + 0.1 * Math.sin(a)) * sstep(0, 0.1, u) * (1 - sstep(0.72, 1, u));
+    if (s < 0.01) continue;
+    const x = 0.48 + (0.32 + u) * Math.sin(a + u * 5), y = 1.65 + Math.sin(a + u * 9) * 0.32 + u * (2.6 - 3.8 * u);
+    p.add(MESH.BLOOM, x, y, -1.25 - u * (10 + Math.cos(a)), s, s * 0.32, s * 0.8, PETAL[i % 3], PUFF,
+      0, 0, a + u * 8, 0.45 * Math.sin(a + u * 14), 0.45 * Math.cos(a - u * 11));
+  }
   // A stone lantern, lit after dark.
   const lit = Math.min(1, night * 1.6);
   p.add(CYL, -0.55, 0.05, -0.55, 0.22, 0.32, 0.22, STONE, MATTE);
@@ -75,6 +84,11 @@ export function skyWhale(p, x, y, z, yaw, o = {}) {
   p.add(CONE, -0.55, 0.55, -0.55, 0.46, 0.22, 0.46, STONE, MATTE);
   if (lit > 0.02) p.glow(-0.55, 0.45, -0.55, 1.6, PAPER, lit);
   // The angler at the flank, under a red parasol, line down into the clouds below.
+  if (o.passenger) {
+    p.push(0.52, 0.14, 0.35, HALF);
+    person(p, 0, 0, 0, 0, PLAYER, { frame: false, pose: "sit", t });
+    p.pop();
+  }
   if (o.crew) {
     p.push(-0.72, 0.1, 0.35, -HALF);
     person(p, 0, 0, 0, 0, o.crew, { frame: false, pose: "fish", t, dip: -3.6 });

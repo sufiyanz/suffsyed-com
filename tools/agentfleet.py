@@ -18,7 +18,7 @@ HOUSES = "/assets/agentfleet/houses/"
 ARRIVAL = "/assets/agentfleet/arrival.js"
 HOUSE_WIDTHS = (320, 640)
 CARD = "/assets/agentfleet/share.jpg"
-MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "aloft.js", "fete.js", "circuit.js", "peloton.js")
+MODULES = ("render.js", "land.js", "models.js", "life.js", "errands.js", "map.js", "sound.js", "score.js", "air.js", "aloft.js", "fete.js", "circuit.js", "peloton.js", "moments.js", "company.js", "flight.js")
 # The home doorway and the world opt in to the step between them inline. Chromium settles a page's @view-transition
 # when the parser reaches <body>, so an opt-in still loading in a stylesheet counts as none and the morph is skipped.
 OPT_IN = ("<style>@view-transition { navigation: auto; }"
@@ -27,6 +27,11 @@ OPT_IN = ("<style>@view-transition { navigation: auto; }"
 NOTES = ("now", "once", "memory", "dream")
 PASTIMES = ("kite", "bubbles", "fish", "sit", "stargaze", "read", "net", "camera", "paint",
             "music", "falcon", "rake", "cairn", "tea", "knit", "dance", "birds", "juggle", "skim")
+SHARED = {"rest", "hush", "sky", "nap", "tea", "read", "music", "birds", "bread", "kite", "fish", "knit",
+          "cairn", "paint", "skim", "dance", "leaves", "falcon", "rake", "juggle", "bubbles", "wings", "dice",
+          "fold", "lamp", "berries"}
+SCENES = {"comet", "puppet", "fireflies", "note", "letter", "beacon", "pigment", "apple", "roots", "watch",
+          "coffee", "clover", "meal", "daisies", "applause", "crossing", "kettle"}
 # The places at the souk, one person each; and what someone at a picnic is doing on the blanket.
 SOUK_ROLES = ("grill", "fan", "spice", "hookah-1", "hookah-2", "kahwa", "pour", "tokens", "haggle", "sweets", "rugs", "lamps",
               "story", "listen-1", "listen-2", "dice-1", "dice-2", "carpet")
@@ -89,6 +94,19 @@ def load_fleet(root):
         if "instr" in (w.get("style") or {}) and w["style"]["instr"] not in INSTRUMENTS:
             raise ValueError(f'agent(fleet) wanderer {w["id"]} plays an instrument that isn\'t one of {", ".join(INSTRUMENTS)}')
     check_gatherings(data.get("gatherings"), set(ids))
+    visits = json.loads((Path(root) / "content/companions.json").read_text())
+    pools = [house["agents"] for house in houses] + [wanderers] + [g["cast"] for g in data["gatherings"].values()]
+    for pool in pools:
+        for a in pool:
+            offer = visits.pop(a["id"], None)
+            if not (isinstance(offer, list) and len(offer) in (2, 3) and
+                    all(isinstance(s, str) and s.strip() for s in offer) and offer[0] in SHARED | SCENES):
+                raise ValueError(f'AIternia: missing or invalid invitation for {a["id"]}')
+            a["visit"] = offer
+        if sum(a["visit"][0] in SCENES for a in pool) != 1:
+            raise ValueError(f'AIternia: expected one signature scene in the cast starting with {pool[0]["id"]}')
+    if visits:
+        raise ValueError(f'AIternia: unknown residents in companions.json: {", ".join(visits)}')
     arrival = data.get("arrival") or {}
     if not (arrival.get("title") and arrival.get("line")):
         raise ValueError("agent(fleet) needs an arrival title and line for the visitor's first moment in the glen")
@@ -399,8 +417,8 @@ def map_place(house):
 # The gatherings, where the agents come together (land.js's FETES; map.js pins them and goes there): id, label, and
 # what's going on, for anyone who can't see the map.
 GATHERINGS = (
-    ("souk", "Souk al-Baqi", "the market on the sand: kebabs, kahwa and hookah"),
-    ("tennis", "The Love-All Lawn", "a grass court where the rally never ends"),
+    ("souk", "Souk al-Baqi", "share a kebab with Skewer or borrow a flying carpet"),
+    ("tennis", "The Love-All Lawn", "a seat beside Debounce, who always claps late"),
     ("circuit", "The Slowstone Circuit", "a race at walking pace, with a crowd"),
     ("halfway", "The Halfway Hut", "where the Sunday Club stops for tea"),
 )
@@ -497,13 +515,13 @@ def render_agentfleet(data, size, house_size, out):
 <div class="fleet-place" data-fleet-place><h1 id="fleet-title" data-fleet-region>{haven}</h1><p class="fleet-place__where"><span>{haven}</span><span aria-hidden="true"> · </span><span data-fleet-time></span></p></div>
 <div class="fleet-margin">
 <div class="fleet-controls">
-<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go; hold Shift or double-click to run. Press E to ride, row or say hello, M for the map, and F for full screen.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span class="fleet-keys__or"> or click</span> to walk</span><span><kbd>Shift</kbd><span class="fleet-keys__or"> or double-click</span> to run</span><span><kbd>E</kbd> to say hello</span></span></span><span class="fleet-how__touch">Tap to walk, twice to run, or tap a name to say hello.</span></p>
+<p class="fleet-how" id="fleet-how"><span class="fleet-how__keys"><span class="sr-only">Walk with the arrow keys or WASD, or click where you’d like to go; hold Shift or double-click to run. Press E for the current action, M for the map, and F for full screen. On a carpet, steer with the same keys or drag, then press E to land. Walk away or press Escape to leave a seat.</span><span class="fleet-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span class="fleet-keys__or"> or click</span> to walk</span><span><kbd>Shift</kbd><span class="fleet-keys__or"> or double-click</span> to run</span><span><kbd>E</kbd> to say hello</span></span></span><span class="fleet-how__touch">Tap to walk, twice to run, or tap a name to say hello.</span></p>
 </div>
 <p class="fleet-flat" data-fleet-flat>This browser can’t open the glen, so here’s a postcard of it instead.</p>
 <noscript><p class="fleet-flat">The glen needs JavaScript to walk about in, so here’s a postcard of it instead.</p></noscript>
 </div>
 <div class="fleet-arrival" data-fleet-arrival aria-hidden="true"><p class="fleet-arrival__title">{escape(data["arrival"]["title"])}</p><p class="fleet-arrival__line">{escape(data["arrival"]["line"])}</p></div>
-<button class="fleet-hint" type="button" data-fleet-hint hidden></button>
+<button class="fleet-hint" type="button" data-fleet-hint aria-keyshortcuts="E" hidden></button>
 <aside class="fleet-card" data-fleet-card aria-label="Who you’ve met" hidden></aside>
 <p class="sr-only" data-fleet-status role="status"></p>
 {glen_map(data)}

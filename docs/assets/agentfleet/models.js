@@ -6870,6 +6870,7 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     HAND[3] = -0.3; HAND[4] = hy + 0.1 + 0.2 * fling; HAND[5] = 0.2 + 0.15 * fling;
     q = c; prop = "skim";
   }
+  if (o.trail) set6(HAND, 0.79, -0.2, 0.18, -0.3, hy, 0.24);
   // A hand raised to say hello, over whatever the pose was doing (not flat on one's back).
   if (o.wave > 0 && pose !== "stargaze") {
     const w = o.wave, s = Math.sin(t * 8);
@@ -6884,6 +6885,7 @@ export function person(p, x, y, z, yaw, look, o = {}) {
     if (o.parcel) prop = "parcel";
   }
   if (o.attend) { turn += ((o.attendYaw ?? 0) - turn) * o.attend; nod *= 1 - 0.8 * o.attend; }
+  if (o.chin) nod -= o.chin;
   if (prop === "binos") {
     // The hands go where the binoculars are, wherever the head has turned them.
     const cn = Math.cos(nod), sn = Math.sin(nod), ct = Math.cos(turn), st = Math.sin(turn);
@@ -6923,9 +6925,16 @@ export function person(p, x, y, z, yaw, look, o = {}) {
   p.add(BALL, 0, 0.08, -0.03, 0.29, 0.21, 0.29, L.hair);
   p.add(BALL, 0, -0.02, -0.1, 0.275, 0.24, 0.2, L.hair);
   const blink = (t * 0.23 + ph) % 1 < 0.025 ? 0.2 : 1;
-  for (const sx of [-0.095, 0.095]) p.add(BALL, sx, 0.01, 0.255, 0.035, 0.045 * blink, 0.03, K.ink);
+  for (const sx of [-0.095, 0.095]) {
+    if (o.asleep) p.add(BALL, sx, 0, 0.263, 0.047, 0.014, 0.026, K.ink);
+    else p.add(BALL, sx, 0.01, 0.255, 0.035, 0.045 * blink, 0.03, K.ink);
+  }
   p.add(BALL, 0, -0.02, 0.27, 0.04, 0.04, 0.04, shade(L.skin, 0.94));
-  if (L.hat && L.hatCol) hat(p, L.hat, L.hatCol);
+  if (o.smile) for (const d of [-1, 1]) p.seg(0, -0.09, 0.263, d * 0.067 * o.smile, -0.066, 0.261, 0.014, K.ink);
+  if (L.hat && L.hatCol) {
+    hat(p, L.hat, L.hatCol);
+    if (o.capLight) p.glow(0, 0.43, 0, 0.47, K.coal, 0.42 * o.capLight);
+  }
   if (prop === "binos") {
     for (const sx of [-0.065, 0.065]) {
       p.add(CYL, sx, -0.02, 0.2, 0.1, 0.17, 0.1, K.ink, MATTE, 0, 0, 0, HALF);
@@ -8002,33 +8011,41 @@ export function skyBoat(p, x, y, z, yaw, o = {}) {
 export function flyingCarpet(p, x, y, z, yaw, o = {}) {
   const t = o.t ?? 0, v = o.v ?? 0, night = o.night ?? 0, ph = v * 31;
   const a = pick(KILIM, v), b = pick(KILIM, (v * 7.3) % 1), c = pick(KILIM, (v * 3.1 + 0.5) % 1);
-  const W = 1.5, L = 2.6, N = 12, dz = L / N;
+  const W = 1.5, L = 2.6, N = 12, cuts = o.corner ? 3 : 1, dz = L / (N * cuts);
   p.frame(x, y, z, yaw, 1, ph).anchor(x, z, y - 1);
   p.push(0, 0, 0, 0, o.pitch ?? 0, o.roll ?? 0);
   // u runs from the front edge (0) to the tail (1): still under the rider, swelling and flapping toward the back.
   const wave = u => 0.16 * u * u * Math.sin(u * 5.2 - t * 3.1 + ph) + 0.04 * u * Math.sin(t * 1.3 + ph);
-  for (let k = 0; k < N; k++) {
-    const u0 = k / N, u1 = (k + 1) / N, y0 = wave(u0), y1 = wave(u1), zm = L / 2 - (u0 + u1) / 2 * L, ym = (y0 + y1) / 2;
+  // Finer strips where the gust twists the tail around its left seam, keeping the woven layers together.
+  const twist = u => o.corner ? 0.56 * o.corner * sstep(0.5, 1, u) : 0;
+  for (let i = 0; i < N * cuts; i++) {
+    const k = Math.floor(i / cuts), u0 = i / (N * cuts), u1 = (i + 1) / (N * cuts);
+    const r0 = twist(u0), r1 = twist(u1), roll = (r0 + r1) / 2;
+    const y0 = wave(u0) + W / 2 * Math.sin(r0), y1 = wave(u1) + W / 2 * Math.sin(r1);
+    let zm = L / 2 - (u0 + u1) / 2 * L, ym = (y0 + y1) / 2;
     const pitch = -Math.atan2(y0 - y1, dz), len = Math.hypot(dz, y0 - y1) + 0.02;
+    if (roll) { p.push(W / 2 * (Math.cos(roll) - 1), ym, zm, 0, 0, roll); ym = zm = 0; }
     // Border, field and a stepped medallion woven through the middle third.
     p.add(BOX, 0, ym, zm, W, 0.035, len, a, WOOL, 0, 0, 0, pitch);
     if (k > 0 && k < N - 1) p.add(BOX, 0, ym + 0.012, zm, W * 0.76, 0.035, len, b, WOOL, 0, 0, 0, pitch);
     const m = 1 - Math.abs(k + 0.5 - N / 2) / (N * 0.3);
     if (m > 0) p.add(BOX, 0, ym + 0.022, zm, W * 0.5 * m, 0.035, len, c, WOOL, 0, 0, 0, pitch);
+    if (roll) p.pop();
   }
   // Tassels: forward ones hang still; the tail's stream out behind.
-  const yt = wave(1);
+  const yt = wave(1), tail = twist(1);
   for (let k = 0; k < 6; k++) {
     const tx = -W / 2 + 0.1 + k * (W - 0.2) / 5, f = Math.sin(t * 5 + k * 1.3 + ph) * 0.06;
     p.seg(tx, 0, L / 2, tx, -0.08, L / 2 + 0.12, 0.025, K.cream, WOOL);
-    p.seg(tx, yt, -L / 2, tx, yt + f - 0.03, -L / 2 - 0.22, 0.025, K.cream, WOOL);
+    const x = (tx + W / 2) * Math.cos(tail) - W / 2, y = yt + (tx + W / 2) * Math.sin(tail);
+    p.seg(x, y, -L / 2, x, y + f - 0.03, -L / 2 - 0.22, 0.025, K.cream, WOOL);
   }
   // The rider, cross-legged and looking about, with the coffee at their knee.
   dallah(p, 0.48, 0.02, 0.55, 0.6, 0.8);
   p.add(CYL, 0.38, 0.05, 0.82, 0.05, 0.05, 0.05, K.cream);
   if (o.crew) {
     p.push(0, 0.03, 0.25);
-    person(p, 0, 0, 0, 0, o.crew, { frame: false, pose: "sit", t });
+    person(p, 0, 0, 0, 0, o.crew, { frame: false, pose: "sit", t, trail: o.trail });
     p.pop();
   }
   const lit = Math.min(night * 1.5, 1);

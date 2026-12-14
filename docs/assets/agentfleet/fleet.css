@@ -17,8 +17,8 @@
   --fleet-feather: 72px;
   --fleet-window: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s' color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur stdDeviation='40'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .002 .01 .022 .038 .058 .083 .112 .144 .181 .222 .267 .316 .369 .427 .489 .556 .627 .703 .783 .864 .941 .996 1 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cg filter='url(%23s)'%3E%3Csvg width='100%25' height='100%25' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100 50 99.9 31.2 99.7 25.2 99.3 20.9 98.8 17.4 98.1 14.6 97.2 12.1 96.2 10 94.9 8.1 93.5 6.5 91.9 5.1 90 3.8 87.9 2.8 85.4 1.9 82.6 1.2 79.1 0.7 74.8 0.3 68.8 0.1 50 0 31.2 0.1 25.2 0.3 20.9 0.7 17.4 1.2 14.6 1.9 12.1 2.8 10 3.8 8.1 5.1 6.5 6.5 5.1 8.1 3.8 10 2.8 12.1 1.9 14.6 1.2 17.4 0.7 20.9 0.3 25.2 0.1 31.2 0 50 0.1 68.8 0.3 74.8 0.7 79.1 1.2 82.6 1.9 85.4 2.8 87.9 3.8 90 5.1 91.9 6.5 93.5 8.1 94.9 10 96.2 12.1 97.2 14.6 98.1 17.4 98.8 20.9 99.3 25.2 99.7 31.2 99.9 50 100 68.8 99.9 74.8 99.7 79.1 99.3 82.6 98.8 85.4 98.1 87.9 97.2 90 96.2 91.9 94.9 93.5 93.5 94.9 91.9 96.2 90 97.2 87.9 98.1 85.4 98.8 82.6 99.3 79.1 99.7 74.8 99.9 68.8Z'/%3E%3C/svg%3E%3C/g%3E%3C/svg%3E");
 }
-/* The stage carries the page's ground with it, so the margins stay paper when it is lifted out to fill the screen. */
-.fleet-stage { position: relative; isolation: isolate; overflow: hidden; height: 100vh; height: 100svh; min-height: 600px; background: var(--site-ground); }
+/* Scroll the card, never the stage: focusing an invitation mustn't move the painting or its touch targets. */
+.fleet-stage { position: relative; isolation: isolate; overflow: hidden; overflow: clip; height: 100vh; height: 100svh; min-height: 600px; background: var(--site-ground); }
 .fleet-canvas {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%;
   visibility: hidden; outline: none; touch-action: pan-y; -webkit-tap-highlight-color: transparent;
@@ -73,6 +73,7 @@
   color: #fbf8f0; text-shadow: 0 1px 18px #2927208c, 0 0 2px #29272059; visibility: hidden;
 }
 .is-live .fleet-arrival { visibility: visible; }
+.fleet-arrival.is-cliff { top: calc(var(--fleet-top) + (100% - var(--fleet-top) - var(--fleet-foot)) * .21); }
 /* A breath of shade behind the words, so they read over a bright field as well as a dark wood. */
 .fleet-arrival::before {
   content: ""; position: absolute; inset: -48px -96px; z-index: -1;
@@ -127,7 +128,7 @@
   font: 400 11px/11px var(--font-technical); color: var(--site-ink); text-align: center; vertical-align: 1px;
 }
 .fleet-keys kbd + kbd { margin-left: 2px; }
-.fleet-hint:focus-visible, .fleet-tag:focus-visible, .fleet-mini:focus-visible, .fleet-tool:focus-visible,
+.fleet-hint:focus-visible, .fleet-wind:focus-visible, .fleet-tag:focus-visible, .fleet-mini:focus-visible, .fleet-tool:focus-visible,
 .fleet-card :is(button, a):focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
 
 /* What E would do, on a slip just above the line along the window's edge (on it, where there are no keys): mid-way
@@ -145,6 +146,35 @@
   font: 400 12px/1 var(--font-technical); color: inherit; background: none;
 }
 .fleet-hint:disabled { background: var(--site-paper); color: var(--site-muted); cursor: default; }
+.fleet-line {
+  position: absolute; z-index: 3; pointer-events: none; bottom: calc(var(--fleet-foot) + 90px);
+  left: 50%; translate: -50% 0; margin: 0; width: max-content; max-width: min(420px, 86%);
+  padding: 10px 16px; border-radius: 2px; text-align: center; text-wrap: balance;
+  background: var(--fleet-fibre) 0 0 / 180px 180px, #fcf7e8; color: var(--site-ink);
+  box-shadow: 0 8px 20px -12px #29272099; font: italic 400 19px/1.25 var(--font-editorial);
+}
+.fleet-stage:has(.fleet-line:not([hidden])) .fleet-place, .fleet-stage.is-sharing .fleet-place,
+.fleet-stage:has(.fleet-card:not([hidden])) > :is(.fleet-line, .fleet-hint) { visibility: hidden; }
+.fleet-stage:has(.fleet-card > .fleet-hint) .fleet-how { visibility: hidden; }
+.fleet-stage.is-sharing .fleet-tags { visibility: hidden; }
+.fleet-stage.is-sharing .fleet-mini__fold { grid-template-rows: 0fr; }
+.fleet-stage.is-sharing .fleet-how { visibility: hidden; }
+.fleet-stage:has(.fleet-line:not([hidden])) .fleet-say { visibility: hidden; }
+.is-flying .fleet-canvas { touch-action: none; }
+.fleet-wind {
+  position: absolute; z-index: 3; top: calc(var(--fleet-top) + 26px); left: calc(var(--page-left) + 12px);
+  padding: 10px 14px; min-height: 40px; background: #fcf7e8; color: var(--site-ink);
+  border: 0; border-radius: 2px; box-shadow: 0 8px 16px -10px #292720aa;
+  font: italic 400 18px/1.15 var(--font-editorial); cursor: pointer;
+}
+.fleet-postcard__picture { display: block; width: 100%; aspect-ratio: 440 / 212; margin: 14px 0; }
+.fleet-postcard__note {
+  display: block; margin: 14px 0; width: 100%; padding: 10px; color: var(--site-ink); resize: vertical;
+  font: italic 400 19px/1.4 var(--font-editorial); white-space: pre-wrap; overflow-wrap: anywhere;
+  border: 1px dashed #78684188; background: #fff9;
+}
+.fleet-postcard .fleet-study__sign { margin-top: 12px; }
+.fleet-postcard .fleet-study__sign:disabled { cursor: default; opacity: .55; }
 
 /* The window's own controls, tucked under its right-hand edge: full screen, nearer or further, and the small map. */
 .fleet-tools {
@@ -160,6 +190,11 @@
   font: 400 15px/1 var(--font-body); white-space: nowrap; cursor: pointer;
 }
 .fleet-tool--full { rotate: .6deg; }
+.fleet-tool--compare { width: 66px; padding: 0; rotate: -1deg; font: italic 18px/1 var(--font-editorial); }
+@media (min-width: 701px) {
+  .fleet-tool--compare { position: absolute; right: calc(var(--fleet-mini-w) + 12px); bottom: 54px; }
+  .fleet-tool--compare ~ .fleet-zoom .fleet-zoom__cue { bottom: calc(100% + 62px); }
+}
 :is(.fleet-tool, .fleet-mini, .fleet-map__dusk) svg {
   flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -241,16 +276,22 @@
 .fleet-map__count { margin: 0; font: 400 11px/1.4 var(--font-technical); letter-spacing: .06em; text-transform: uppercase; color: var(--site-muted); }
 .fleet-map__close { position: absolute; top: -6px; right: -8px; padding: 0; rotate: 1deg; }
 .fleet-map__chart {
-  position: relative; aspect-ratio: 560 / 384; max-height: calc(100dvh - 170px); margin-inline: auto; border-radius: 2px;
+  position: relative; aspect-ratio: 560 / 384; width: 100%; min-height: 272px; max-height: calc(100dvh - 170px); margin-inline: auto; border-radius: 2px;
   box-shadow: inset 0 0 0 1px #2927201a;
 }
 .fleet-map__canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; }
 .fleet-map__places { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
 .fleet-map__place {
-  position: absolute; translate: -50% -9px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+  position: absolute; display: flex; width: max-content; min-height: 0;
   padding: 0; border: 0; background: none; color: var(--site-ink); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
+.fleet-map__place::before {
+  content: ""; position: absolute; top: 50%; left: 50%; width: var(--thread); height: 1px;
+  transform-origin: left; rotate: var(--angle); background: #29272066; pointer-events: none;
+}
+.is-dusk .fleet-map__place::before { background: #fbf3dc88; }
 .fleet-map__pin {
+  position: absolute; translate: -50% -50%;
   width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed #29272099; background: #fbf8f0b3;
   box-shadow: 0 0 0 3px #fbf8f066;
 }
@@ -398,9 +439,12 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   /* Measured as the stage is (100svh, at least 600px), so the card stops short of the tools and the small map. */
   position: relative; max-height: calc(100vh - var(--fleet-top) - var(--fleet-foot) - 72px);
   max-height: calc(max(100svh, 600px) - var(--fleet-top) - var(--fleet-foot) - 72px); overflow: auto; overscroll-behavior: contain;
-  padding: 14px 26px 22px; background: var(--fleet-fibre) 0 0 / 180px 180px, var(--paper, #efe3c8); color: var(--site-ink);
-  box-shadow: 0 1px 0 #2927201a, 0 4px 10px -6px #29272059, 0 30px 50px -32px #292720d9;
+  padding: 14px 26px 22px; color: var(--site-ink);
   scrollbar-width: thin; scrollbar-color: #2927203d transparent;
+}
+.fleet-card__paper, .fleet-card:has(> .fleet-hint) {
+  background: var(--fleet-fibre) 0 0 / 180px 180px, var(--paper, #efe3c8);
+  box-shadow: 0 1px 0 #2927201a, 0 4px 10px -6px #29272059, 0 30px 50px -32px #292720d9;
 }
 /* With more on the card than shows, its foot fades into the paper until it's read to the end. */
 .fleet-card::after {
@@ -428,6 +472,25 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 .fleet-card__paper--agent { padding: 10px 22px 20px; }
 .fleet-card__paper--agent .fleet-card__name { margin-top: 10px; font-size: 28px; }
 .fleet-card__now { margin: 8px 0 0; font: italic 400 17px/1.35 var(--font-editorial); text-wrap: pretty; }
+/* The story can be long; its invitation always stays in reach at the foot of the paper. */
+.fleet-card:has(> .fleet-hint) {
+  display: grid; grid-template-rows: minmax(0, 1fr) auto;
+  max-height: calc(100svh - var(--fleet-top) - var(--fleet-foot) - 72px);
+}
+.fleet-card:has(> .fleet-hint)::after { grid-area: 1 / 1 / 2 / 2; height: 30px; }
+.fleet-card > .fleet-card__paper--agent { min-height: 0; max-height: none; padding-bottom: 14px; background: none; box-shadow: none; }
+.fleet-card__paper--agent:focus-visible { outline: 2px solid var(--site-ink); outline-offset: -4px; }
+.fleet-card > .fleet-hint {
+  position: relative; inset: auto; translate: none; rotate: -.5deg;
+  min-height: 48px; margin: 4px 16px 16px; padding: 10px 12px 10px 14px;
+  justify-content: space-between; white-space: normal; text-align: left; text-wrap: balance; line-height: 1.3;
+  box-shadow: inset 0 0 0 1px #65511936, 0 1px 0 #29272024, 0 8px 14px -10px #29272099;
+}
+.fleet-card > .fleet-hint:is(:hover, :focus-visible) { background-color: #ffe584; }
+.fleet-card > .fleet-hint kbd { line-height: 1; }
+@media (hover: none) and (pointer: coarse) {
+  .fleet-card > .fleet-hint::after { content: "→"; content: "→" / ""; font-size: 20px; }
+}
 /* The notes arrive one after another, softly, like something remembered. */
 .fleet-card__notes { display: grid; gap: 10px; margin: 16px 0 0; padding: 14px 0 0; border-top: 1px dashed #2927202e; }
 .fleet-card__note { animation: fleet-note-in .9s cubic-bezier(.2, .7, .2, 1) calc(.25s + var(--i, 0) * .35s) both; }
@@ -552,7 +615,7 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 .fleet-map__place--study .fleet-map__name { color: var(--site-ink); background: var(--fleet-fibre) 0 0 / 180px 180px, #f4ecd8; }
 /* The gatherings: a small diamond in ink (in an 18px box, like the houses' pins, so the name sits the same), named in italic. */
 .fleet-map__place--fete .fleet-map__pin,
-.fleet-map__place--fete.is-found .fleet-map__pin { width: 12px; height: 12px; margin-block: 3px; border: 1.5px solid var(--site-ink); border-radius: 1px; background: #f0d9a8; rotate: 45deg; box-shadow: 0 0 0 3px #fbf8f0b3; }
+.fleet-map__place--fete.is-found .fleet-map__pin { width: 12px; height: 12px; border: 1.5px solid var(--site-ink); border-radius: 1px; background: #f0d9a8; rotate: 45deg; box-shadow: 0 0 0 3px #fbf8f0b3; }
 .fleet-map__place--fete.is-found .fleet-map__name { font-style: italic; background: var(--fleet-fibre) 0 0 / 180px 180px, #f6ecd6; }
 .is-dusk .fleet-map__place--fete .fleet-map__pin { border-color: #fbf3dccc; background: #ffc8784d; box-shadow: 0 0 0 3px #ffc87833; }
 
@@ -565,6 +628,7 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
 /* Too narrow for the keys and the tools side by side: the keys go under the window. */
 @media (max-width: 840px) {
   .fleet { --fleet-foot: 72px; }
+  .fleet-hint { left: max(164px, calc(100% - var(--page-right) - var(--fleet-mini-w) - 372px)); }
   .fleet-margin { bottom: 0; height: var(--fleet-foot); padding-top: 24px; }
 }
 @media (max-width: 700px) {
@@ -583,12 +647,26 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
   /* The window's top corner holds the tools and small map, so the place's name rises just above the slip instead. */
   .fleet-place { top: auto; bottom: calc(var(--fleet-foot) + 76px); }
   .fleet-place h1 { font-size: 32px; }
+  .fleet-arrival.is-cliff { top: calc(var(--fleet-top) + (100% - var(--fleet-top) - var(--fleet-foot)) * .26); }
+  @media (max-height: 755px) {
+    .fleet-arrival.is-cliff { top: auto; bottom: calc(var(--fleet-foot) + 60px); translate: -50% 0; }
+    .fleet-arrival.is-cliff .fleet-arrival__title { font-size: 38px; }
+    .fleet-arrival.is-cliff .fleet-arrival__line { margin-top: 4px; }
+    .fleet-mini__fold { grid-template-rows: 0fr; }
+  }
   /* Up in the window's top corner, clear of the slip that says what E would do: the tools, and the small map under them. */
   .fleet, .is-immersive .fleet-stage { --fleet-mini-w: 124px; }
+  .fleet-stage:has(> .fleet-arrival:not(.is-gone)) .fleet-mini__fold { grid-template-rows: 0fr; }
   .fleet-hint { left: 50%; bottom: calc(var(--fleet-foot) - 22px); }
+  .fleet-line { bottom: calc(var(--fleet-foot) + 38px); font-size: 17px; }
+  .fleet-wind { top: calc(var(--fleet-top) + 54px); left: var(--page-left); padding: 8px 10px; font-size: 16px; }
   .fleet-tools {
     top: calc(var(--fleet-top) - 4px); bottom: auto; display: grid; grid-template-columns: repeat(3, auto); justify-items: end; gap: 8px;
+    /* Leave the space beside the small map free for taps on the wind slip. */
+    pointer-events: none;
   }
+  .fleet-tools > * { pointer-events: auto; }
+  .fleet-tools:has(.fleet-tool--compare) { grid-template-columns: repeat(4, auto); }
   .fleet-tool--full { padding: 0; }
   .fleet-mini { grid-column: 1 / -1; padding: 6px 6px 0; }
   .fleet-mini__foot { min-height: 36px; gap: 6px; font-size: 14px; }
@@ -600,22 +678,48 @@ html.fleet-immersive { overflow: hidden; overscroll-behavior: none; }
     rotate: calc(var(--tilt, -1deg) * .5);
   }
   .fleet-card__paper { max-height: 48vh; max-height: min(50svh, 440px); padding: 10px 20px 18px; }
+  .fleet-card__paper.fleet-postcard { max-height: min(78svh, 620px); }
   /* What the sheet covers steps out of the way while it's open, so nothing peeks past its edges or takes focus unseen;
      the window's tools go too, leaving their corner to the names of the meeting the view rises to (world.js). */
-  .fleet-stage:has(> .fleet-card:not([hidden])) :is(.fleet-controls, .fleet-hint, .fleet-tools) { visibility: hidden; }
+  .fleet-stage:has(> .fleet-card:not([hidden])) :is(.fleet-controls, .fleet-tools) { visibility: hidden; }
   .fleet-card__name { margin-top: 12px; font-size: 30px; }
-  .fleet-card:has(> .fleet-card__paper--agent) { width: auto; }
+  .fleet-card:has(> .fleet-card__paper--agent) { width: auto; max-height: min(50svh, 440px); }
   .fleet-map { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 14px 12px 10px; }
   .fleet-map__head { margin-bottom: 10px; }
-  .fleet-map__name { min-height: 22px; padding: 2px 6px 1px; font-size: 11.5px; line-height: 18px; }
+  .fleet-map__chart { min-height: clamp(272px, 100dvh - 210px, 380px); }
+  .fleet-map__name { min-height: 26px; padding: 4px 6px 3px; font-size: 11.5px; line-height: 18px; }
   .fleet-map__pin { width: 12px; height: 12px; }
-  .fleet-map__place--fete .fleet-map__pin, .fleet-map__place--fete.is-found .fleet-map__pin { width: 8px; height: 8px; margin-block: 2px; }
-  .fleet-map__place { translate: -50% -6px; gap: 3px; }
+  .fleet-map__place--fete .fleet-map__pin, .fleet-map__place--fete.is-found .fleet-map__pin { width: 8px; height: 8px; }
   .fleet-map__caption { font-size: 13px; }
   .fleet-map__foot { margin-top: 8px; }
   .fleet-map__legend { gap: 4px 12px; font-size: 10px; }
   .fleet-map__dusk { min-height: 30px; padding: 0 10px 0 8px; font-size: 10px; }
   .fleet-map__tally { font-size: 18px; }
+}
+/* A close-up on a sideways phone needs both people and the way back in the same screen. */
+@media (orientation: landscape) and (max-height: 599px) {
+  .fleet-card:has(> .fleet-hint) {
+    left: auto; right: max(12px, env(safe-area-inset-right, 0px)); top: calc(var(--fleet-top) - 4px); bottom: auto;
+    width: min(44vw, 320px); max-height: calc(100svh - var(--fleet-top) - 8px);
+  }
+  .fleet-card > .fleet-card__paper--agent { padding: 4px 14px 12px; }
+  .fleet-card__paper--agent .fleet-card__close { min-height: 28px; }
+  .fleet-card__paper--agent .fleet-card__house { font-size: 10px; line-height: 1.25; }
+  .fleet-card__paper--agent .fleet-card__name { margin-top: 6px; font-size: 24px; }
+  .fleet-card__paper--agent .fleet-card__now { margin-top: 4px; font-size: 16px; }
+  .fleet-card > .fleet-hint { margin: 2px 12px 10px; }
+  .fleet-stage:has(.fleet-card > .fleet-hint) .fleet-tools { visibility: hidden; }
+  .fleet:not(.is-immersive) .fleet-stage:is(.is-visiting, :has(.fleet-card > .fleet-hint)) {
+    min-height: 0; --fleet-foot: 36px; --fleet-feather: 32px;
+  }
+  .fleet-stage.is-visiting .fleet-tools { display: flex; top: auto; bottom: calc(var(--fleet-foot) - 22px); gap: 6px; }
+  .fleet-stage.is-visiting .fleet-mini { width: 112px; padding: 6px 6px 0; }
+  .fleet-stage.is-visiting kbd { display: none; }
+  .fleet-stage.is-visiting .fleet-hint { left: var(--page-left); translate: none; bottom: calc(var(--fleet-foot) - 22px); }
+  .fleet-stage.is-visiting .fleet-line {
+    left: var(--page-left); translate: none; bottom: calc(var(--fleet-foot) + 36px);
+    max-width: 25%; padding: 8px; font-size: 16px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .fleet-poster, .fleet-tag::before, .fleet-card::after, .fleet-map__name, .fleet-mini, .fleet-mini__fold, .fleet-mini__cue, .fleet-map__dusk, .fleet-map__chart, .fleet-zoom__cue { transition: none; }

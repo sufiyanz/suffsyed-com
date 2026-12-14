@@ -3,9 +3,9 @@ import { MESH, MAT } from "./render.js";
 import { field, rng, WATER_Y, LANE, vCentre, hCentre, vSlope, hSlope, crossing, vOpen, hOpen } from "./land.js";
 import {
   person, bike, sheep, cow, pony, duck, collie, fox, hare, deer, heron, camel, fennec, oryx, kettleCar, mossBus, boat, puff, lantern, millWheel, lookOf,
-  stationLayout, walkStride, cairnStack, PLAYER, BIKES, C,
+  stationLayout, walkStride, cairnStack, PLAYER, BIKES, C, K,
 } from "./models.js";
-import { makeScene } from "./fete.js";
+import { makeScene, soukGust } from "./fete.js";
 import "./circuit.js";
 
 const PI = Math.PI, TAU = PI * 2, HALF = PI / 2;
@@ -319,13 +319,40 @@ function smoke(p, c, t) {
   }
 }
 
-// The lighthouse's two beams turning over the loch after dark, laid as a fan of soft glows that widen and fade.
+// Fine overlapping washes curl away from the hot end of the grill, thinning as they rise.
+function wisps(p, source, t) {
+  p.frame(...source);
+  const gust = soukGust(t, 1.55);
+  for (let i = 0; i < 2; i++) for (let k = 1; k < 48; k++) {
+    const u = k / 48, a = u * 11 - t * 1.3 + i * 3.4;
+    const drift = u * (0.22 + (1.08 + gust * 2.1) * u) + (0.04 + 0.22 * u) * Math.sin(a) - i * 0.34;
+    const ink = Math.sin(PI * u) * (0.084 + 0.03 * Math.cos(1.7 * a)) * (1 + gust * 0.7);
+    p.glow(WIND[0] * drift, u * (2.6 - i * 0.56 - gust * 0.8 * u), WIND[1] * drift, 0.1 + 0.17 * u, K.smoke, ink);
+  }
+}
+
+// The lighthouse slows as it passes the mooring. The cap and the water read this same sweep.
 const BEAM = C("#fff1c4");
-function sweep(p, b, t, night) {
+function sweep(p, b, t, night, detailTime, mooring, beacon) {
   p.frame(b[0], b[1], b[2], 0, 1, 0);
+  let angle = t * 0.45, reach = 0;
+  if (detailTime != null) {
+    const dx = mooring[0] - b[0], dz = mooring[1] - b[2], phase = detailTime * 0.45;
+    angle = Math.atan2(dx, dz) + phase - 0.37 * Math.sin(2 * phase);
+    reach = Math.hypot(dx, dz);
+    beacon.set([b[0], b[2], Math.sin(angle), Math.cos(angle)]);
+  }
   for (const a0 of [0, PI]) {
-    const a = t * 0.45 + a0, sx = Math.sin(a), sz = Math.cos(a);
-    for (let i = 1; i < 15; i++) {
+    const a = angle + a0, sx = Math.sin(a), sz = Math.cos(a);
+    const alignment = reach ? ((mooring[0] - b[0]) * sx + (mooring[1] - b[2]) * sz) / reach : 0;
+    const dip = clamp((alignment - 0.35) / 0.5, 0, 1);
+    if (reach) {
+      for (let i = 0; i < 30; i++) {
+        const u = i / 29, d = 1 + ease(22, reach + 0.4, dip) * u;
+        const y = ease(-d * 0.035, (WATER_Y - b[1]) * u, dip);
+        p.glow(sx * d, y, sz * d, 0.94 + 1.9 * u, BEAM, night * (0.16 - 0.15 * u));
+      }
+    } else for (let i = 1; i < 15; i++) {
       const d = i * 1.6;
       p.glow(sx * d, -d * 0.035, sz * d, 0.6 + 0.12 * d, BEAM, 0.5 * night * (1 - i / 15));
     }
@@ -341,8 +368,11 @@ export class Life {
     this.roster = roster; this.env = env;
     this.chunks = new Map(); this.loose = []; this.moved = new Set(); this.agents = [];
     this.hand = [0, 0, 0];
+    this.beacon = new Float32Array(4);
+    this.coals = new Float32Array(4);
     this.inside = null;
     this.out = new Set(); this.night = 0;
+    this.out.add(env.grep.id);
     this.cars = []; this.carT = 1; this.carN = 0; this.cam = [0, 0]; this.R = rng(7041);
     // Scenes that go about the whole glen rather than staying in one chunk (the Sunday Club), and the lamps they carry.
     this.roam = []; this.lamps = [];
@@ -389,6 +419,7 @@ export class Life {
     for (const st of s.stations) for (const data of this.roster) {
       const a = data.station === st.id && agentAt(data, st, this.env);
       if (a) agents.push(a);
+      if (a?.id === "model-release-tracker") agents.push(this.env.grep);
     }
     // The gatherings the chunk laid out: a souk, a picnic. Their people are only ever at one of them at a time.
     const scenes = [];
@@ -397,6 +428,11 @@ export class Life {
       if (!sc) continue;
       for (const a of sc.agents) this.out.add(a.id);
       agents.push(...sc.agents);
+      if (sc.rider) {
+        Object.assign(sc.rider, { scene: true, pilot: true, busy: true, near: Infinity, attend: 0, attendYaw: 0 });
+        this.out.add(sc.rider.id);
+        agents.push(sc.rider);
+      }
       scenes.push(sc);
     }
     (this.inside ? this.inside.keep : this.agents).push(...agents);
@@ -406,7 +442,7 @@ export class Life {
     const c = this.chunks.get(key);
     if (!c) return;
     if (c.agents.length) {
-      for (const a of c.agents) if (a.wander || a.scene) this.out.delete(a.id);
+      for (const a of c.agents) if (a.wander || (a.scene && a !== this.env.grep)) this.out.delete(a.id);
       const out = list => list.filter(a => !c.agents.includes(a));
       if (this.inside) this.inside.keep = out(this.inside.keep); else this.agents = out(this.agents);
     }
@@ -420,6 +456,8 @@ export class Life {
     const P = (this.pools ??= new Map()), key = `${sand ? "s" : "g"}${bank ? "b" : "o"}`;
     if (P.has(key)) return P.get(key);
     const folk = this.env.folk ?? [], fits = d => {
+      if (d.id === "ping") return bank;
+      if (d.id === "hotfix") return !bank;
       const work = d.style?.work ?? "sit";
       return bank ? BANK.has(work) || BANK_OK.has(work) : !BANK.has(work);
     };
@@ -432,18 +470,20 @@ export class Life {
   wanderer(src) {
     const env = this.env, folk = this.pool(!!src.sand, !!src.bank), n = folk.length, s = seedOf(src.id);
     const ci = Math.floor(src.x / 32), cj = Math.floor(src.z / 32), w = Math.max(1, Math.floor(Math.sqrt(n)));
-    const start = (((ci + w * cj) % n) + n) % n;
+    const preview = env.preview && !this.out.has(env.preview) ? folk.findIndex(d => d.id === env.preview) : -1;
+    const start = preview >= 0 ? preview : (((ci + w * cj) % n) + n) % n;
     for (let k = 0; k < n; k++) {
-      const data = folk[(start + k) % n], work = data.style?.work ?? "sit";
+      const data = folk[(start + k) % n];
       if (this.out.has(data.id)) continue;
       this.out.add(data.id);
+      const work = data.id === "ping" ? "sit" : data.style.work;
       const R = rng(s ^ seedOf(data.id)), look = lookOf(data), pose = work === "read" ? "sitread" : work;
       const a = { id: data.id, data, look, x: src.x, z: src.z, yaw: src.yaw, pose, attend: 0, attendYaw: 0, near: Infinity, wanders: true };
-      if (src.bank && !BANK.has(pose)) {
+      if (src.bank && !BANK.has(pose) && data.id !== "ping") {
         // Sat by the water, looking out over it.
         const W = (x, z) => env.at(x, z).W, gx = W(a.x + 0.5, a.z) - W(a.x - 0.5, a.z), gz = W(a.x, a.z + 0.5) - W(a.x, a.z - 0.5);
         if (Math.hypot(gx, gz) > 1e-4) a.yaw = Math.atan2(-gx, -gz);
-      } else if (BANK.has(pose)) {
+      } else if (BANK.has(pose) || data.id === "ping") {
         // Down to the water's edge, facing out over it.
         const W = (x, z) => env.at(x, z).W;
         for (let i = 0; i < 12; i++) {
@@ -517,7 +557,7 @@ export class Life {
       add(c.x + sx, c.z + sz, CARS[c.k].r); add(c.x - sx, c.z - sz, CARS[c.k].r);
     }
     for (const a of this.agents) {
-      add(a.x, a.z, a.seated ? 0.5 : 0.38);
+      if (!a.pilot && !a.sharing) add(a.x, a.z, a.seated ? 0.5 : 0.38);
       if (a.dog) add(a.dog.x, a.dog.z, 0.35);
       if (a.bike) add(a.bike.x, a.bike.z, 0.4);
     }
@@ -532,7 +572,7 @@ export class Life {
         for (const h of c.herds) jostle(h, this.env);
       }
       for (const m of this.loose) if (BEAST[m.k]) roam(m, dt, t, P, this.env);
-      for (const a of this.agents) if (a.wander) stroll(a, dt, P, this.env, this.night > 0.5);
+      for (const a of this.agents) if (a.wander && !a.sharing) stroll(a, dt, P, this.env, this.night > 0.5);
       for (const c of this.chunks.values()) for (const sc of c.scenes) sc.step(dt, t, P);
       for (const sc of this.roam) sc.step(dt, t, P);
       if (P) this.traffic(dt, P);
@@ -593,7 +633,7 @@ export class Life {
     };
     wait(P.x, P.z);
     // Cyclists pull over onto the verge for a car, so it only waits for one still in its way.
-    for (const a of this.agents) wait(a.x, a.z, a.cycling ? 1.05 : 1.6);
+    for (const a of this.agents) if (!a.pilot && !a.sharing) wait(a.x, a.z, a.cycling ? 1.05 : 1.6);
     for (const o of this.cars) if (o !== c) wait(o.x, o.z);
     for (const o of env.others?.() ?? []) if (!o.gone) wait(o.x, o.z);
     for (const m of this.each()) if (m.k !== "duck" && m.k !== "boat" && m.k !== "heron") wait(m.x, m.z);
@@ -623,17 +663,29 @@ export class Life {
     c.pitch = ease(c.pitch, -Math.atan(LIE.gz), dt * 5); c.roll = ease(c.roll, Math.atan(LIE.gx) * 0.8, dt * 5);
   }
   // Draw the living world into a dynamic Parts already reset at the render origin. Returns the visitor's own light, if any.
-  draw(p, t, night, [cx, cz], P) {
+  draw(p, t, night, [cx, cz], P, detailTime) {
     this.cam[0] = cx; this.cam[1] = cz; this.night = night;
+    this.beacon.fill(0);
+    this.coals.fill(0);
     const seen = (x, z) => Math.abs(x - cx) < 48 && z - cz > -48 && z - cz < 30;
     if (!this.inside) for (const c of this.chunks.values()) {
       for (const s of c.smoke) if (seen(s[0], s[2])) smoke(p, s, t);
       for (const w of c.wheels) if (seen(w[0], w[2])) millWheel(p, w[0], w[1], w[2], w[3], w[4], w[5], t);
-      if (night > 0.02) for (const b of c.sweeps) if (Math.abs(b[0] - cx) < 110 && Math.abs(b[2] - cz) < 110) sweep(p, b, t, night);
+      if (night > 0.02) for (const b of c.sweeps) if (Math.abs(b[0] - cx) < 110 && Math.abs(b[2] - cz) < 110)
+        sweep(p, b, t, night, detailTime, this.env.grep.mooring, this.beacon);
       for (const m of c.movers) if (seen(m.x, m.z)) this.mover(p, m, t);
       for (const sc of c.scenes) {
+        const grill = sc.g.grill;
+        if (grill && seen(grill.x, grill.z)) {
+          if (detailTime == null) smoke(p, sc.g.grillSmoke, t);
+          else {
+            wisps(p, sc.g.grillSmoke, detailTime);
+            const heat = 0.88 + 0.08 * Math.sin(detailTime * 3.1) + 0.04 * Math.sin(detailTime * 7.3);
+            this.coals.set([grill.x - p.ox, grill.y - 0.06, grill.z - p.oz, heat * (0.52 + 0.48 * night)]);
+          }
+        }
         const r = sc.g.r;
-        if (Math.abs(sc.g.x - cx) < 48 + r && sc.g.z - cz > -48 - r && sc.g.z - cz < 30 + r) sc.draw(p, t, night);
+        if (Math.abs(sc.g.x - cx) < 48 + r && sc.g.z - cz > -48 - r && sc.g.z - cz < 30 + r) sc.draw(p, t, night, detailTime);
       }
     }
     this.lamps.length = 0;
@@ -644,9 +696,11 @@ export class Life {
     }
     for (const a of this.agents) {
       if (a.scene || !seen(a.x, a.z)) continue;
-      if (a.wander) { this.pastime(p, a, t, night); continue; }
-      person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, night, attend: a.attend, attendYaw: a.attendYaw, wave: a.wave });
-      p.blob(a.x, a.y, a.z, a.seated ? 0.46 : 0.36, a.seated ? 0.5 : 0.36, a.yaw, 0.5);
+      if (a.wander) { if (!a.sharing) this.pastime(p, a, t, night); continue; }
+      if (!a.sharing) {
+        person(p, a.x, a.y, a.z, a.yaw, a.look, { t, pose: a.pose, night, attend: a.attend, attendYaw: a.attendYaw, wave: a.wave });
+        p.blob(a.x, a.y, a.z, a.seated ? 0.46 : 0.36, a.seated ? 0.5 : 0.36, a.yaw, 0.5);
+      }
       const g = a.dog;
       if (g) {
         collie(p, g.x, g.y, g.z, g.yaw, { t, pose: g.sit ? "sit" : "lie", happy: g.sit, headYaw: g.sit ? g.look : undefined });
@@ -657,7 +711,7 @@ export class Life {
         p.blob(a.bike.x, a.bike.y, a.bike.z, 0.2, 0.78, a.bike.yaw, 0.45);
       }
     }
-    return P ? this.visitor(p, t, night, P) : null;
+    return P && !P.seat && P.mode !== "carpet" ? this.visitor(p, t, night, P) : null;
   }
   // One of the houseless at their pastime, with what it needs set out: a tripod, an easel; a lantern after dark.
   pastime(p, a, t, night) {
@@ -722,7 +776,7 @@ export class Life {
   visitor(p, t, night, P) {
     const m = P.ride, lit = night > 0.04, hand = this.hand;
     if (P.mode === "walk") {
-      person(p, P.x, P.y, P.z, P.yaw, PLAYER, { t, pose: "walk", gait: P.gait, amp: P.amp, run: P.run, gx: P.gx, gz: P.gz, hand, headYaw: P.headYaw });
+      person(p, P.x, P.y, P.z, P.yaw, PLAYER, { t, pose: "walk", gait: P.gait, amp: P.amp, run: P.run, gx: P.gx, gz: P.gz, hand, headYaw: P.headYaw, wave: P.waveUntil > t ? 1 : 0 });
       p.blob(P.x, P.y, P.z, 0.34 + 0.06 * P.amp, 0.34 + 0.16 * P.amp, P.yaw, 0.55);
       if (!lit) return null;
       lantern(p, hand[0], hand[1] - 0.02, hand[2], P.yaw, night);

@@ -301,6 +301,8 @@ environment, so it never weighs on the home page or the reader.
     the Sands: kebabs on a grill that smokes and spits, kahwa poured from a
     dallah, hookahs in the majlis, backgammon, a storyteller, a token stall,
     sweets, rugs that hover and a carpet that never came down, round a fountain.
+    Each stall and stretch of wall has its own `Parts.pin` so the grill stays
+    in the picture when dinner takes the fountain out of frame.
   - **Picnics** (`picnic` in `chunkContent`, seed 935): about one chunk in six of
     level grass in the glen has a blanket spread well off the lane, with its own
     small company.
@@ -462,13 +464,50 @@ environment, so it never weighs on the home page or the reader.
   Reduced motion shows the notes at once, with no
   fading in. Up to three agents share a yard, so a name tag that would cover a
   nearer one's rises clear of it on a longer string. On a phone the card is a
-  sheet at the foot of the screen, over the names and hints (hidden while it is
-  open, and the window's tools with them, leaving their corner to the meeting's
-  names), and the view rises clear of it (`clear()` sets the renderer's `lift`),
+  sheet at the foot of the screen, with the tools tucked away. In short
+  landscape views it sits beside the pair instead. The portrait view rises
+  clear of it (`clear()` sets the renderer's `lift`),
   so the meeting stays in sight above the sheet; where a card at the side would
   crowd the meeting, in a narrower window, the view slides left of it instead
   (`slide`). No name tag hangs half under an open card or the tools at the
   window's corner (`cardBox`, `toolsBox`); it waits its turn.
+- **Time together** (`moments.js`, `company.js`): each of the 209 named residents
+  has an invitation. The yellow action slip moves from the margin to the foot
+  of their card, where it stays put while the story scrolls. Click or tap it,
+  or press E, even while reading the card. Related actions like reading a
+  postcard stay in the story rather than replacing the invitation. Tap a passing
+  rider's name rather than chasing them. `content/companions.json` pairs each resident
+  ID with an activity, an invitation and, sometimes, a line to say once settled.
+  The build checks for one distinctive scene in each of the 11 houses and five
+  gatherings, and one for the wanderers (Grep). The other 192 residents share
+  26 kinds of activities, from folding paper to watching the clouds.
+  - Find two places off the road, walk over and draw the view in around the
+    pair, not the moving bicycle or carpet. The names fold away, distant sounds
+    quieten and the world carries on. With reduced motion the view and gesture
+    settle straight away. A line of dialogue can fade; the visit never times
+    out. Stand up, walk away, press Escape or travel somewhere else.
+  - Only the welcome and its local date, Grep's discovery, the saved seat, the
+    meal, the postcard text and whether Memory Keeper has poured coffee are
+    kept in this browser (`fleet-keepsakes`). A clay lamp waits by the rug on
+    a return visit. There is no account or outgoing mail. `?fresh` neither
+    reads nor changes these keepsakes. `?fresh=ping`, `?fresh=hotfix`,
+    `?fresh=heartbeat` and `?fresh=memory-keeper` open at the invitation.
+  - The homepage opens on the keeper, the visitor and **Little Grep** in a
+    boat, even in portrait. Wave Grep ashore. The crossing continues if you
+    leave, but only time together, outdoors and not reading a card, counts
+    towards the 41 seconds Grep lived before. Sit in the clover together for
+    as long as you like afterwards. Come back on a later calendar
+    day and Grep waves you over to a four-leaf clover. It stays in the ground.
+    Once shown, it's there to revisit from Grep's card, without another prompt.
+    `?at=lighthouse&fresh=clover` previews that return without reading or
+    writing your visit. Earlier welcomes without a date count as past visits.
+  - **Debounce** claps 2.1 seconds late. Take the seat beside him at Love-All
+    Lawn and wait for him. On the next two points two neighbours, then the
+    whole bank, wait too. The ball, hands and applause follow the same match
+    (`Tennis` in `fete.js`), not a separate timer. He remembers the yellow coat.
+  - Follow the slip at the souk gate to **Skewer**, taste a kebab and write
+    home from the Letter House. There is room for 220 characters on the
+    illustrated card (`souk.svg`). Come back to read it at the grill.
 - **Getting about** (`world.js`): the visitor walks at 2.4 units a second and runs
   at 6 (`MODES.walk`), with Shift held or after a double click or double tap
   (`aim`, two within `TWICE` = 380 ms and 32 px); dragging on from a double click
@@ -489,6 +528,14 @@ environment, so it never weighs on the home page or the reader.
   ground leaves a soft contact shadow under it (`Parts.blob`, drawn into a
   contact texture by `BLOB_VS`/`BLOB_FS` and darkening terrain and parts beneath
   by `contact()`); the target ring is drawn the same way.
+- **The borrowed carpet** (`flight.js`): tap the carpet at the souk gate.
+  Steer with arrows, WASD, a tap or a drag; the silk banks and clears the
+  ground for you. The wind slip points to rising air, then to a cloud whale;
+  tapping the slip steers there. E lands on clear ground or in the garden,
+  and takes you back to the carpet. `Air.swim` gives both rider and renderer
+  the same whale and course. At dusk the lights below are the map's thousand
+  lanterns, drawn where they actually stand. Reduced motion stills the whale
+  and the rising leaves, and omits the bank and drifting blossom.
 - **Exploring and the map** (`map.js`): the glen remembers where the visitor has
   walked. `Trail` keeps a coarse grid over the whole land (`BOX`, 2 units a cell):
   `world.explore()` stamps it at every step, a solid core round the visitor fading
@@ -531,8 +578,10 @@ environment, so it never weighs on the home page or the reader.
     foot of its drawing so the name never covers it. Its caption says what goes
     on there ("seven racers at a stroll, and the ducks have right of way") and
     "All welcome", and it travels to the gathering (`world.travelFete`), setting
-    the visitor down at its edge facing in: by the souk's open side, or by the
-    circuit's widest bend, where the racers come by close.
+    the visitor down facing in: just inside the souk gate, near Debounce or
+    by the circuit's widest bend, where the racers come by close. `labels()`
+    measures the names on opening and resize, placing each clear of the other
+    slips and pins. A fine line connects a displaced name to its pin.
   - At 700 px and below the tools and small map sit in a grid at the top-right of
     the painting, the map 124 px wide and without its hover slip or keys.
 - **Couriers and the say-so** (`errands.js`; the `errands` block in
@@ -716,6 +765,10 @@ environment, so it never weighs on the home page or the reader.
     level, the surface, the room, each bed's gain and the music (`played`,
     `level`). `tools/test_aiternia_sound.py` exercises mobile taps, returning
     visits, audio output and recovery after suspension on a local preview.
+    `tools/test_aiternia.py` plays the encounters, checks the map's tap targets
+    and the souk gust, and revisits the residents across a local midnight in
+    an isolated browser on the same preview. It also checks the coffee memory,
+    a passing pilot, and ten minutes beside Heartbeat while the match goes on.
 - **The glen keeps hours** (`rhythm()`, `rounds()` and `reach()` in `errands.js`).
   The work follows the visitor's clock, so the glen at breakfast isn't the glen
   at bedtime.
@@ -759,11 +812,27 @@ environment, so it never weighs on the home page or the reader.
   height and spot, and about a third of the time the cell stays clear. Each throws
   a soft shadow where the sun's ray through it meets the ground, and takes the
   sky's warmth at dusk. At most six are drawn at once.
+  - In the updraft the overhead clouds fade, revealing two sparse layers of
+    windblown wash below the carpet. These are depth-tested **before** the
+    storybook finish, so the whale, the yellow coat and the top of the tower
+    stay clear. On phones the view opens toward the lighthouse as the rug rises.
+    A few pink petals drift from the moving whale's cherry tree.
+- **Small lights**: the lighthouse beam dips towards Little Grep's mooring.
+  Its bearing also sets the glint on the red cap and the broken strokes of
+  light on the loch. At the souk, Skewer's hands catch the heat of the grill;
+  only this fire trades the round chimney puffs for curling wisps.
+  A gust (`soukGust` in `fete.js`) lifts the stall fronts in turn, bends the
+  smoke and flips one tasselled corner of the rug waiting at the gate. The
+  cloth is drawn separately from the fixed stalls, with the back edge pinned.
+  Reduced motion holds the light, wisps and low clouds still, skips the gust
+  and petals, and shows the parted grass without a camera move.
+  Add `?compare` to show the Before/After button (B with the game focused).
+  It switches these details in place, without starting a new visit.
 - **Looks** (`?look=`; `storybook` is the default): a post-processing pass
   (`POST_FS` in `render.js`, run by `Renderer.finish`) can retouch the painted glen
   so the visitor's house stands apart from the land around it. With a look on, the
   scene renders into a multisampled target; `finish` resolves its colour and depth,
-  makes a half- and a wider-blur copy, and composites with them, before the clouds.
+  makes a half- and a wider-blur copy, and composites with them, before the overhead clouds.
   The pass works out each pixel's ground in the world from depth and, from it, how
   far the pixel lies outside the nearest house's ground (`apart`, the eleven grounds
   plus a lantern circle round the visitor, softly merged). `paper` skips the pass

@@ -71,6 +71,12 @@ function clearOfTrack(x, z, r) {
 // the sofa's box, and the duck crossing on the south straight.
 const S0 = sOf(-4, -19), SA = sOf(-12, -18.6), SB = sOf(13, -17.8), SBOX = sOf(3, -19), SX = sOf(-1.5, 15.6), PL = fwd(SA, SB), PIT = 4.3;
 const pitOff = s => { const u = fwd(SA, s); return u > PL ? 0 : PIT * sstep(0, 6, u) * (1 - sstep(PL - 6, PL, u)); };
+export function trackside(x, z) {
+  if (!clearOfTrack(x, z, HALF_W + 0.75)) return false;
+  if (z > -19 || x < -15 || x > 16) return true;
+  const s = sOf(x, z), pit = along(s, pitOff(s), [0, 0, 0]);
+  return Math.hypot(x - pit[0], z - pit[1]) > 1.8;
+}
 const POND = [-1, 21.5, 2.5], PUDDLE = [-3, 10.5, 1.2];
 const HORNS = [[-8, 3.3, -11], [15, 3.3, -5], [-1, 3.3, 6], [-25.5, 3.3, -3], [8, 3.3, 19.5], [0, 5.5, -27.6]];
 const KEEP = [[-10.6, -29.5, 11.8, -25.3], [0.4, 4.7, 13.6, 9.7], [-8.2, -14.2, -5.8, -11.8], [6.2, -12.8, 9.8, -11.2], [-3.8, 18.7, 1.8, 24.3], [-4.4, 9.1, -1.6, 11.9]];
@@ -800,6 +806,7 @@ class Circuit extends Scene {
     const g = this.g;
     for (const a of this.agents) if (!a.car) this.person(p, a, t, night);
     for (const c of this.cars) {
+      if (c.a?.sharing) continue;
       c.K.draw(p, c, t, night);
       p.blob(c.x, c.y, c.z, c.K.w * 0.85, c.K.len / 2, c.yaw, 0.5);
       // The snail's way, shining a while behind it.
@@ -824,7 +831,7 @@ class Circuit extends Scene {
     // The Safety Carpet, which has never once been needed and goes round anyway.
     along(this.carpet, 0, A1);
     const cx = g.x + A1[0], cz = g.z + A1[1], cy = g.y + 3.2 + 0.15 * Math.sin(t * 0.7), roll = clamp(curv(this.carpet) * 4, -0.2, 0.2);
-    flyingCarpet(p, cx, cy, cz, A1[2], { t, v: 0.61, night, crew: this.rider?.look, roll: -roll, pitch: 0.03 * Math.sin(t * 0.9) });
+    flyingCarpet(p, cx, cy, cz, A1[2], { t, v: 0.61, night, crew: this.rider?.sharing ? null : this.rider?.look, roll: -roll, pitch: 0.03 * Math.sin(t * 0.9) });
     const pulse = 0.5 + 0.5 * Math.sin(t * 3);
     p.frame(cx, cy, cz, A1[2], 1, 0);
     p.add(CYL, 0, 0.03, -1.05, 0.12, 0.14, 0.12, ORANGE, GLOW, 0, 0.4 + 0.6 * pulse);
@@ -833,6 +840,7 @@ class Circuit extends Scene {
   // Each car a pair of circles along its length, so the visitor walks round it.
   bodies(add) {
     for (const c of this.cars) {
+      if (c.a?.sharing) continue;
       const h = Math.max(0, c.K.len / 2 - 0.6), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
       add(c.x + sy * h, c.z + cy * h, 0.75);
       add(c.x - sy * h, c.z - cy * h, 0.75);

@@ -1,6 +1,6 @@
 // agent(fleet): a walkable glen. Streams the land around the visitor, moves them about and paints each frame.
 import { Renderer, sky, makeClouds, GLOW_FLOATS } from "./render.js";
-import { buildChunk, sample, CHUNK, WATER_Y, spawnStation, spawnPoint, stationById, regionName, rng, STUDY } from "./land.js";
+import { buildChunk, sample, CHUNK, WATER_Y, spawnStation, spawnPoint, stationById, regionName, rng, STUDY, FETES } from "./land.js";
 import { buildStatic, Merged, Parts, bridgeDeck, stationLayout, studyLayout, BIKES, walkStride, furnish } from "./models.js";
 import { Life, RIDES, WIND, local, slopeAt, strideFor } from "./life.js";
 import { Trail, GlenMap } from "./map.js";
@@ -9,6 +9,8 @@ import { Air } from "./air.js";
 import { Sound } from "./sound.js";
 import { buildInterior } from "./indoors.js";
 import { Peloton } from "./peloton.js";
+import { Moments, cliffStart } from "./moments.js";
+import { Flight } from "./flight.js";
 
 const PI = Math.PI, TAU = PI * 2;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -204,6 +206,7 @@ export class World {
     this.spots = [];
     this.r = new Renderer(this.el.canvas);
     this.opts = opts;
+    this.details = true;
     // Where the visitor has been, kept between visits: the storybook paints it in, and the map washes it in colour.
     this.trail = new Trail({ keep: !opts.fresh });
     this.r.setSeen(this.trail); this.r.setFound(this.trail.found);
@@ -215,13 +218,15 @@ export class World {
     this.dirty = false; this.pending = 0; this.nearDirty = false;
     this.solids = new Solids(); this.bridges = []; this.rooms = []; this.room = null; this.cutK = 0; this.leanK = 0; this.leanAt = null; this.lamps = []; this.nearLamps = []; this.lampClock = 0;
     this.merged = new Merged(); this.dyn = new Parts(1024);
-    this.air = new Air((x, z) => this.at(x, z), this.folk);
+    this.moments = new Moments(this);
+    this.air = new Air((x, z) => this.at(x, z), this.folk.filter(a => a !== this.moments.grep.data));
+    this.flight = new Flight(this);
     // The room behind a house's door, while the visitor is in it; armed once they're clear of every doorway again.
     this.inside = null; this.armed = false; this.inMerged = new Merged();
     this.glowBuf = new Float32Array(GLOW_FLOATS * 64); this.lights = [];
     this.gs = {}; this.bodyList = []; this.pt = {};
     this.life = new Life(this.roster, { ground: (x, z) => this.deck(x, z) ?? this.ground(x, z), at: (x, z) => this.at(x, z), blocked: (x, z, r) => this.solids.hit(x, z, r), folk: this.folk,
-      others: () => this.errands?.couriers ?? [], gatherings: this.gatherings });
+      others: () => this.errands?.couriers ?? [], gatherings: this.gatherings, grep: this.moments.grep, preview: opts.preview });
     // The Sunday Club, out on the lanes all day and every day, whose stop is the Halfway Hut.
     this.life.addScene(new Peloton(this.life.env, this.life.out));
     this.P = { x: 0, y: 0, ty: 0, z: 0, yaw: 0, mode: "walk", ride: null, gait: 0, amp: 0, run: 0, gx: 0, gz: 0, crank: 0, wheel: 0, lean: 0, row: 0, rowing: false, headYaw: 0, speed: 0, vx: 0, vz: 0, yawRate: 0, wet: 0 };
@@ -372,13 +377,14 @@ export class World {
     }
     const foot = P.mode === "walk";
     // On foot, find the way round whatever's in between before setting off (a drag steers by hand).
-    if (foot && !T.drag && !T.path) this.plan(T, T.stop ?? 0.25, false);
+    if (foot && !T.drag && !T.path) this.plan(T, T.stop ?? 0.25, !!T.companion);
     const stop = T.stop ?? (foot ? 0.25 : 1.2);
     const d = Math.hypot(T.x - P.x, T.z - P.z);
     if (T.ride && d < RIDES[T.ride.k]) { this.target = null; this.mount(T.ride); return STILL; }
     if (d < stop) {
       this.target = null;
-      if (T.agent) this.approach(T.agent, T.run);
+      if (T.companion) this.moments.sit(T.companion, T.visit);
+      else if (T.agent) this.approach(T.agent, T.run);
       else if (T.study) this.openStudy();
       else if (T.work) this.openWork(T.work);
       return STILL;
@@ -410,7 +416,8 @@ export class World {
       // Stuck short of someone (a wall, a fence) but within earshot: they still come over to talk.
       const a = T.agent && this.agent(T.agent), sp = T.work && this.spot(T.work);
       this.target = null;
-      if (a && a.near < 6) this.openCard(a);
+      if (T.companion) this.moments.tell("The path’s a little crowded. Try a step to the side.");
+      else if (a && a.near < 6) this.openCard(a);
       else if (sp && Math.hypot(sp.x - P.x, sp.z - P.z) < WORK_KEEP - 2) this.openWork(T.work);
       return STILL;
     }
@@ -502,8 +509,11 @@ export class World {
     return true;
   }
   control(dt) {
+    // The first frame after the map closes has no elapsed time. Keep the previous velocity.
+    if (!dt) return;
     const P = this.P;
     const [ix, iz, mag, run] = this.frozen ? STILL : this.intent(dt);
+    if (P.seat) return;
     const x0 = P.x, z0 = P.z;
     if (P.mode === "walk") this.walk(dt, ix, iz, mag, run);
     else this.steer(dt, ix, iz, mag);
@@ -626,13 +636,13 @@ export class World {
     this.say(m.k === "boat" ? "You step ashore." : "You're on foot again.");
   }
   // A clear spot beside the visitor to step off onto.
-  aside() {
+  aside(fallback) {
     const P = this.P;
     for (const [lx, lz] of [[-1.1, 0], [1.1, 0], [-1.1, -0.7], [1.1, -0.7], [0, -1.5], [-1.5, 0.6], [1.5, 0.6]]) {
       const [x, z] = local(P, lx, lz);
       if (this.footing("walk", x, z) != null && this.depth(x, z, MODES.walk.r) < 1e-3) return [x, z];
     }
-    return local(P, -1, 0);
+    return fallback ?? local(P, -1, 0);
   }
   // Dry land within a stride of the boat, preferring the way it points.
   shore() {
@@ -649,22 +659,28 @@ export class World {
     }
     return null;
   }
-  // What E (or the button in the margin) would do just now.
+  // What E (or the yellow action slip) would do just now.
   action() {
     const P = this.P, E = this.errands;
+    if (this.flight.flying) return this.flight.action();
+    if (P.seat) return this.moments.shared();
+    if (this.card === "postcard" || this.target?.companion) return null;
     if (E.along) return [`Stop following ${E.along.name}`, () => this.endRide()];
     if (P.mode === "walk") {
+      if (this.card && this.agent(this.card)) return this.moments.action(this.card);
       const I = this.inside;
       if (I && P.z > I.front - 2.4 && Math.abs(P.x - I.hx) < 2.4) return ["Step back outside", () => this.leaveInside()];
+      if (this.flight.near) return ["Fly the carpet", () => this.flight.takeOff()];
+      if ((this.moments.waiting || this.moments.inviting) && !this.card) return this.moments.action();
       const m = this.life.rideNear(P.x, P.z);
-      if (m) return [MOUNT[m.k], () => this.mount(m)];
+      if (m && !(this.moments.greeting && m.id === "visitor-bike")) return [MOUNT[m.k], () => this.mount(m)];
       if (this.byStudy()) return [E.waiting().length ? "Read what’s waiting for you" : "Look in at your study", () => this.openStudy()];
       const s = this.spotNear(P.x, P.z, WORK_REACH);
       if (s && this.card !== workCard(s.id)) { const w = this.works.get(s.id); return [`${VERB[w.kind] ?? "Look at"} ${w.title}`, () => this.openWork(s.id)]; }
       const door = this.doorNear(P.x, P.z);
       if (door) return [`Step inside ${this.houses.get(door)?.place ?? "the house"}`, () => this.enterInside(door)];
       const c = !I && E.hit(P.x, P.z, 2.6);
-      return c && this.card !== c.id ? [`Ask ${c.name} what’s in the parcel`, () => this.openErrand(c)] : null;
+      return c && this.card !== c.id ? [`Ask ${c.name} what’s in the parcel`, () => this.openErrand(c)] : this.moments.action();
     }
     if (P.mode === "boat") {
       const spot = this.shore();
@@ -673,6 +689,7 @@ export class World {
     return [DISMOUNT[P.mode], () => this.dismount()];
   }
   act() {
+    if (this.frozen) return;
     const a = this.action();
     if (a && a[1]) { a[1](); this.started = true; }
   }
@@ -682,6 +699,7 @@ export class World {
   // Stop beside an agent for a moment and they tell you what they're up to.
   meet(dt) {
     const P = this.P;
+    if (P.seat || this.target?.companion || this.flight.flying || this.card === "postcard") return;
     this.still = P.speed < 0.6 ? this.still + dt : 0;
     let near = null;
     for (const a of this.life.agents) {
@@ -702,12 +720,12 @@ export class World {
         if (!sp || Math.hypot(sp.x - P.x, sp.z - P.z) > WORK_KEEP) this.closeCard();
       } else {
         const a = this.agent(this.card);
-        if (!a || a.near > 6) this.closeCard();
+        if (!a || (a.near > 6 && !(this.passing(a) && P.speed < 0.6))) this.closeCard();
       }
     } else if (near && near.near < (P.mode === "walk" ? 3.2 : 4.2) && this.still > 0.35 && !this.dismissed.has(near.id)) {
       // On the way over to someone, their neighbours let you pass; on the way to another house, no one stops you.
       // Nor on the way to pick up a piece of work.
-      if (!this.frozen && !this.target?.work && (this.target?.agent ?? near.id) === near.id) this.openCard(near);
+      if (!this.frozen && !this.target?.work && !this.moments.greeting && !this.moments.inviting && (this.target?.agent ?? near.id) === near.id) this.openCard(near);
     } else if (!this.frozen && !this.target && P.mode === "walk" && this.still > 0.5 && !this.dismissed.has(STUDY_CARD) && this.byStudy()) {
       // Pause on the study's step and what's in the tray is laid out for you.
       this.openStudy();
@@ -719,12 +737,14 @@ export class World {
     const L = studyLayout(STUDY), P = this.P, door = L.path[0] ?? L.wait;
     return Math.hypot(P.x - door[0], P.z - door[1]) < 2.6 || Math.hypot(P.x - L.inside[0], P.z - L.inside[1]) < 2.4;
   }
+  passing(a) { return a.pilot || a.car || a.cycling || a.act === "play"; }
   // Head over to an agent (from their name tag), or open their card if they're already close.
   approach(id, run = false) {
     const a = this.agent(id);
-    if (!a) return;
+    if (!a || this.flight.flying) return;
     this.dismissed.delete(id);
-    if (a.near < 3.6) { this.openCard(a); return; }
+    if (a === this.moments.grep && this.moments.inviting) { this.moments.joinGrep(run); return; }
+    if (a.near < 3.6 || (this.passing(a) && a.near < 11)) { this.target = null; this.openCard(a); return; }
     this.target = { x: a.x, z: a.z, stop: 2.3, agent: id, run, best: Infinity, since: 0 };
     this.started = true;
   }
@@ -739,6 +759,7 @@ export class World {
     if (!this.ready || this.frozen) return;
     const d = this.who(id);
     if (!d) return;
+    if (this.P.seat) this.moments.stand();
     const a = this.agent(d.id);
     if (a && a.near <= 16 && this.line(this.P.x, this.P.z, a.x, a.z, 2.3)) { this.reveal(); this.approach(d.id); }
     else await this.travel(d.id);
@@ -881,12 +902,12 @@ export class World {
     if (!box || this.card === a.id) return;
     this.card = a.id;
     a.waveT = this.t;
-    const paper = make("div", "fleet-card__paper fleet-card__paper--agent"), close = make("button", "fleet-card__close", `Leave ${d.name} be`);
-    close.type = "button";
-    close.addEventListener("click", () => { this.closeCard(true); this.el.canvas.focus({ preventScroll: true }); });
+    const paper = make("div", "fleet-card__paper fleet-card__paper--agent");
+    paper.tabIndex = 0;
     const house = make("p", "fleet-card__house");
     house.append(make("span", "fleet-card__house-name", h.name), ...dot(), h.count != null ? `${h.count.toLocaleString()} live here` : h.sub ?? "");
-    paper.append(close, house, make("h2", "fleet-card__name", d.name), make("p", "fleet-card__now", d.now));
+    paper.append(this.closeButton(`Leave ${d.name} be`), house, make("h2", "fleet-card__name", d.name), make("p", "fleet-card__now", d.now));
+    this.moments.addStory(paper, a);
     const notes = make("dl", "fleet-card__notes");
     NOTES.forEach(([key, label], i) => {
       if (!d[key]) return;
@@ -897,13 +918,15 @@ export class World {
     });
     paper.append(notes);
     if (h.link) { const l = make("a", "fleet-card__link", h.link.label); l.href = h.link.href; paper.append(l); }
-    box.replaceChildren(paper);
+    // The action slip travels with the card, outside the scrolling story.
+    box.replaceChildren(paper, this.el.hint);
+    this.hint();
     box.style.setProperty("--paper", h.paper);
     box.style.setProperty("--tilt", `${((a.id.charCodeAt(0) * 7 + a.id.length * 13) % 9 - 4) * 0.4}deg`);
     box.hidden = false;
     paper.addEventListener("scroll", () => this.more(), { passive: true });
     this.more();
-    this.say(`${d.name}. ${d.now}`);
+    this.say(`${d.name}. ${d.now}${this.hintText ? ` ${this.hintText}.` : ""}`);
   }
   // With more on the card than shows, its foot fades into the paper (fleet.css) until it's read to the end.
   more() {
@@ -932,6 +955,11 @@ export class World {
     if (dismiss && this.card) this.dismissed.add(this.card);
     this.card = null; this.liftTo = 0; this.slideTo = 0; this.cardBox = null; this.toolsAway = false;
     const box = this.el.card;
+    if (box && this.el.hint?.parentElement === box) {
+      box.before(this.el.hint);
+      this.el.hint.hidden = true;
+      this.hintText = null; this.hintClock = 0;
+    }
     if (box && !box.hidden) { box.hidden = true; box.replaceChildren(); box.classList.remove("is-more"); }
   }
   // Lay a card that isn't an agent's into the same box. Drawn again as things change, it keeps its place in the reading.
@@ -1224,8 +1252,8 @@ export class World {
     for (const a of this.life.agents) {
       // A gathering's people are many and close together: only those the visitor is among get a name over them.
       if (a.scene && a.near > 11) continue;
-      // Nor over anyone going by at the wheel: they can't stop to chat, and a moving bunch of names hides the bunch.
-      if (a.busy) continue;
+      // A passing rider can be invited over without chasing them down the lane.
+      if (a.busy && (!this.passing(a) || a.near > 7)) continue;
       let el = this.tagEls.get(a.id);
       if (!el) {
         el = make("button", "fleet-tag", a.data.name);
@@ -1265,9 +1293,31 @@ export class World {
       if (show) up.push({ a: { near: d + 1 }, el, x: pt.x, y: pt.y });
       else if (!el.hidden) el.hidden = true;
     }
+    // From the souk gate you can see both the way to the grill and the rug waiting outside.
+    const rug = this.flight.rug, away = Math.hypot(P.x - rug.x, P.z - rug.z);
+    if (!this.inside && P.mode === "walk" && away < 11 && !this.flight.near && !this.card) {
+      this.r.project(rug.x, this.flight.floor(rug.x, rug.z) + 1.35, rug.z, pt);
+      if (pt.x > w.x + 26 && pt.x < w.x + w.w - 26 && pt.y > w.y + 55 && pt.y < w.y + w.h - 36) {
+        let el = this.tagEls.get("carpet");
+        if (!el) {
+          el = make("button", "fleet-tag", "Fly the carpet");
+          el.type = "button"; el.lift = 0;
+          el.style.setProperty("--paper", "#f1e2c4");
+          el.addEventListener("click", () => { this.flight.approach(); this.el.canvas.focus({ preventScroll: true }); });
+          box.append(el); this.tagEls.set("carpet", el);
+        }
+        seen.add("carpet");
+        up.push({ a: { near: 0 }, el, x: clamp(pt.x, w.x + 56, w.x + w.w - 56), y: pt.y });
+      }
+    }
     // Nearest first: each tag keeps its own place unless a nearer one is there already.
     up.sort((p, q) => p.a.near - q.a.near);
     const placed = [], over = [this.toolsAway ? null : this.toolsBox, this.cardBox].filter(Boolean), heads = new Map();
+    const focus = this.cam.souk ? P : this.moments.inviting ? this.moments.grep : null;
+    if (focus) {
+      this.r.project(focus.x, focus.y, focus.z, pt);
+      over.push([pt.x - 12, pt.y - 1.45 * this.r.ppu, pt.x + 12, pt.y]);
+    }
     for (const { a, el, x, y } of up) {
       if (el.hidden) { el.hidden = false; el.lift = -1; }
       const tw = (el.tw ||= el.offsetWidth), th = (el.th ||= el.offsetHeight);
@@ -1339,7 +1389,7 @@ export class World {
     }
     for (const [id, el] of this.sayEls) if (!keep.has(id)) { el.remove(); this.sayEls.delete(id); }
   }
-  // The button in the bottom margin says what E would do.
+  // One button for E, on the resident's card or in the bottom margin.
   hint() {
     const el = this.el.hint;
     if (!el) return;
@@ -1350,6 +1400,7 @@ export class World {
     if (!text) return;
     const key = document.createElement("kbd");
     key.textContent = "E";
+    key.setAttribute("aria-hidden", "true");
     el.replaceChildren(text, " ", key);
     el.disabled = !a[1];
   }
@@ -1395,7 +1446,7 @@ export class World {
       this.shift = e.shiftKey;
       if (e.altKey || e.metaKey || e.ctrlKey) return;
       if (KEYS[e.code]) { this.held.add(e.code); this.started = true; e.preventDefault(); }
-      else if (e.code === "KeyE" || e.code === "Enter" || e.code === "Space") { if (!e.repeat) this.act(); e.preventDefault(); }
+      else if (e.code === "Enter" || e.code === "Space") { if (!e.repeat) this.act(); e.preventDefault(); }
       else if (e.key === "+" || e.key === "=") this.zoomBy(1);
       else if (e.key === "-" || e.key === "_") this.zoomBy(-1, e.repeat);
     });
@@ -1405,11 +1456,20 @@ export class World {
     on(this.root, "keydown", e => {
       if (e.key !== "Escape" || this.map.isOpen) return;
       if (this.card) { this.closeCard(true); c.focus({ preventScroll: true }); e.preventDefault(); }
+      else if (this.P.seat) { this.moments.stand(); e.preventDefault(); }
+      else if (this.target?.companion) { this.target = null; e.preventDefault(); }
       else if (this.errands.along) { this.endRide(); e.preventDefault(); }
     });
-    // F opens the glen out to the whole screen from anywhere in it, and Escape brings it back; M opens the map.
+    const useAction = () => { this.act(); if (!this.card) c.focus({ preventScroll: true }); };
+    // E also works while reading a resident's card, without taking Enter or Space from a focused link.
     on(this.el.stage, "keydown", e => {
-      if (e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (e.altKey || e.metaKey || e.ctrlKey || e.target.matches("input, textarea, [contenteditable]")) return;
+      if (e.code === "KeyE" && !this.map.isOpen && (e.target === c || this.el.card.contains(this.el.hint))) {
+        if (!e.repeat) useAction();
+        e.preventDefault();
+        return;
+      }
+      if (e.repeat || e.shiftKey) return;
       if (e.code === "KeyM" && this.map.ok && (this.map.isOpen || (this.ready && !this.frozen))) { e.preventDefault(); this.map.toggle(); }
       else if (e.code === "KeyF" && !this.map.isOpen) { e.preventDefault(); this.toggleFull(); }
     });
@@ -1424,18 +1484,19 @@ export class World {
       if (e.button !== 0) return;
       c.focus({ preventScroll: true });
       this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse" };
-      if (this.pointer.mouse) { c.setPointerCapture(e.pointerId); this.aim(e, false); }
+      if (this.pointer.mouse || this.flight.flying) { c.setPointerCapture(e.pointerId); this.aim(e, false); }
     });
     on(c, "pointermove", e => {
       const p = this.pointer;
-      if (p && p.mouse && p.id === e.pointerId && e.buttons & 1 && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) this.aim(e, true);
+      if (p && (p.mouse || this.flight.flying) && p.id === e.pointerId && e.buttons & 1 && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) this.aim(e, true);
     });
     on(c, "pointerup", e => {
       const p = this.pointer;
       this.pointer = null;
-      if (p && !p.mouse && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 10) this.aim(e, false);
+      if (p?.steering) this.target = null;
+      else if (p && !p.mouse && !this.flight.flying && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 10) this.aim(e, false);
     });
-    on(c, "pointercancel", () => { this.pointer = null; });
+    on(c, "pointercancel", () => { if (this.pointer?.steering) this.target = null; this.pointer = null; });
     // A pinch on a trackpad arrives as a wheel with ctrl held; an ordinary wheel scrolls the page.
     // Pinching out past the furthest zoom gathers into a pull; pull far enough and the glen gives way to the whole fleet.
     on(c, "wheel", e => {
@@ -1453,10 +1514,33 @@ export class World {
       this.syncZoom();
       if (e.deltaY > 0 && was > lo * 1.001 && this.zoomTo <= lo * 1.001) this.pullHint();
     }, { passive: false });
-    if (this.el.hint) on(this.el.hint, "click", () => { this.act(); c.focus({ preventScroll: true }); });
+    if (this.el.hint) on(this.el.hint, "click", useAction);
     // The window's own controls. After a click, the keys go back to walking; from the keyboard, focus stays put.
     const back = e => { if (e.detail) c.focus({ preventScroll: true }); };
     if (this.el.full) on(this.el.full, "click", e => { this.toggleFull(); back(e); });
+    if (this.opts.compare && this.el.tools) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "fleet-tool fleet-tool--compare";
+      b.setAttribute("aria-keyshortcuts", "B");
+      const label = () => {
+        b.textContent = this.details ? "After" : "Before";
+        b.title = this.details ? "Show original (B)" : "Show new details (B)";
+        b.setAttribute("aria-label", `${b.textContent} — ${b.title}`);
+      };
+      label();
+      this.el.tools.prepend(b);
+      this.offs.push(() => b.remove());
+      on(b, "click", e => {
+        this.details = !this.details;
+        label();
+        if (this.paused) this.paint(performance.now());
+        back(e);
+      });
+      on(c, "keydown", e => {
+        if (e.code === "KeyB" && !e.repeat && !e.altKey && !e.metaKey && !e.ctrlKey) b.click();
+      });
+    }
     this.map.listen();
     for (const b of this.zooms) on(b, "click", e => { this.zoomBy(Math.sign(+b.dataset.fleetZoom)); if (!this.map.isOpen) back(e); });
     // Asking for less motion part-way through settles an open session where it stands.
@@ -1473,6 +1557,13 @@ export class World {
   aim(e, drag) {
     const rect = this.el.canvas.getBoundingClientRect(), sx = e.clientX - rect.left, sy = e.clientY - rect.top, w = this.r.win;
     if (this.frozen || (!drag && (sx < w.x || sx > w.x + w.w || sy < w.y || sy > w.y + w.h))) return;
+    if (this.flight.flying) {
+      if (this.pointer && drag) Object.assign(this.pointer, { sx, sy, steering: true });
+      this.flight.aim(sx, sy);
+      return;
+    }
+    if (this.card === "postcard") this.closeCard(true);
+    if (this.P.seat) this.moments.stand();
     const hit = this.r.unproject(sx, sy, (x, z) => this.ground(x, z));
     if (!hit) return;
     const [x, z] = hit, tap = this.tap;
@@ -1483,7 +1574,7 @@ export class World {
     this.started = true;
     if (!drag) {
       let near = null, nd = 1.3;
-      for (const a of this.life.agents) { const d = Math.hypot(a.x - x, a.z - z); if (d < nd) { nd = d; near = a; } }
+      for (const a of this.life.agents) { const d = Math.hypot(a.x - x, a.z - z); if (d < nd && !a.busy) { nd = d; near = a; } }
       if (near) { this.approach(near.id, run); return; }
       // A courier tells you what they're carrying; the study opens its tray.
       const c = !this.inside && this.errands.hit(x, z, 1.6);
@@ -1499,6 +1590,7 @@ export class World {
       }
       if (work) { this.goWork(work.id, run); return; }
       if (this.P.mode === "walk") {
+        if (!this.inside && Math.hypot(this.flight.rug.x - x, this.flight.rug.z - z) < 1.6) { this.flight.approach(); return; }
         let ride = null, rd = 1.4;
         for (const m of this.life.each()) if (RIDES[m.k]) { const d = Math.hypot(m.x - x, m.z - z); if (d < rd) { rd = d; ride = m; } }
         if (ride) { this.target = { x: ride.x, z: ride.z, ride, stop: 0, run, best: Infinity, since: 0 }; return; }
@@ -1511,6 +1603,8 @@ export class World {
   // Leave whatever they're riding where it is.
   release() {
     const P = this.P, m = P.ride;
+    if (P.seat) this.moments.stand();
+    if (this.flight.flying) this.flight.release();
     if (!m) return;
     this.life.leave(m, P.x, P.z, P.yaw);
     Object.assign(P, { mode: "walk", ride: null, speed: 0, vx: 0, vz: 0, lean: 0, amp: 0, run: 0, yawRate: 0, rowing: false });
@@ -1551,6 +1645,8 @@ export class World {
   teleport(x, z, yaw = this.P.yaw) {
     const P = this.P;
     this.release();
+    this.cam.souk = false;
+    this.moments.tell("");
     Object.assign(P, { x, z, yaw, speed: 0, vx: 0, vz: 0, yawRate: 0, amp: 0, run: 0 });
     P.ty = P.y = this.footing("walk", x, z) ?? this.ground(x, z);
     this.target = null; this.still = 0;
@@ -1566,14 +1662,28 @@ export class World {
     if (l > 3) { lx *= 3 / l; lz *= 3 / l; }
     if (this.started) c.bias = damp(c.bias, 0, 0.7, dt);
     let tx = P.x + lx + c.bx * c.bias, tz = P.z + lz + c.bz * c.bias;
+    // Keep both ends of the gust in the first view from the gate, until the visitor sets off.
+    if (c.souk && (P.speed || this.target || !walk)) c.souk = false;
+    if (c.souk) { tx -= 2.5; tz -= 5.5; }
+    const vista = this.flight.headlandView;
+    if (vista) {
+      const [x, z] = stationById("lighthouse").tower;
+      tx += clamp((x - P.x) * 0.44, 0, 8.4) * vista;
+      tz += (z - P.z) * 0.18 * vista;
+    }
+    const visit = this.moments.visit;
+    if (visit) { tx = visit.x; tz = visit.z - (visit.tall ? 0.64 : 0.38); }
+    else if (P.seat === this.moments.grep) { tx = (P.x + P.seat.x) / 2; tz = (P.z + P.seat.z) / 2 - 0.4; }
+    else if (P.seat?.court) { tx += (P.seat.court.g.x - tx) * 0.7; tz += (P.seat.court.g.z - tz) * 0.7; }
+    else if (P.seat) { tx += (P.seat.x - tx) * 0.5; tz += (P.seat.z - tz) * 0.5; }
     // The diorama keeps a house's block steady in the middle of the window while the visitor walks about on it.
-    if (this.r.lookName === "diorama") {
+    if (!P.seat && this.r.lookName === "diorama") {
       const [hx, hz, k] = this.r.hold(P.x, P.z);
       tx += (hx - tx) * 0.6 * k; tz += (hz - tz) * 0.6 * k;
     }
     if (this.leanAt) { const k = 0.75 * this.leanK; tx += (this.leanAt.x - tx) * k; tz += (this.leanAt.z - tz) * k; }
     // Indoors the window keeps to the room: the walls stay at its edges rather than sliding off into the blank page.
-    if (this.inside) {
+    if (this.inside && !visit) {
       const [x0, x1, z0, z1] = this.inside.bounds, mx = IN_EDGE[0] / this.r.zoom, mz = IN_EDGE[1] / this.r.zoom;
       tx = clamp(tx, Math.min(x0 + mx, (x0 + x1) / 2), Math.max(x1 - mx, (x0 + x1) / 2));
       tz = clamp(tz, Math.min(z0 + mz, (z0 + z1) / 2), Math.max(z1 - mz * 0.8, (z0 + z1) / 2));
@@ -1639,10 +1749,13 @@ export class World {
   // ---- painting ----
   paint(now, dt = 0) {
     const r = this.r, P = this.P, ox = this.ox, oz = this.oz, night = sky(this.hourNow).night;
-    const dyn = this.dyn.reset(ox, oz), own = this.life.draw(dyn, this.t, night, [this.cam.x, this.cam.z], P), I = this.inside;
+    const still = this.reduced.matches, detailTime = this.details ? (still ? 0 : this.t) : null;
+    const dyn = this.dyn.reset(ox, oz), own = this.life.draw(dyn, this.t, night, [this.cam.x, this.cam.z], P, detailTime), I = this.inside;
     // Indoors the couriers are out of sight on the lanes, and the room's own candles and lamps are lit whatever the hour.
     const lamps = I ? [] : this.errands.draw(dyn, this.t, night, [this.cam.x, this.cam.z]);
-    if (!I) this.air.draw(dyn, this.t, this.hourNow, night, [this.cam.x, this.cam.z], this.reduced.matches);
+    if (!I) this.air.draw(dyn, this.t, this.hourNow, night, [this.cam.x, this.cam.z], still, this.details, !!this.moments.visit);
+    this.moments.draw(dyn, this.t, night);
+    this.flight.draw(dyn, this.t, night, detailTime);
     this.markTarget(dyn);
     r.upload("dynamic", dyn);
     r.uploadBlobs(dyn.blobData, dyn.blobs);
@@ -1676,12 +1789,19 @@ export class World {
     }
     r.setLights(L);
     r.setCut(this.room, this.cutK);
-    r.reduced = this.reduced.matches;
+    r.reduced = still;
     r.wade = I ? DRY : this.wade;
-    r.frame({ target: [this.cam.x, this.cam.y, this.cam.z], hour: this.hourNow, time: this.t, now, winScale: this.winScale, wind: WIND, sway: this.reduced.matches ? 0 : 1, busy: this.busy });
+    const lift = this.details && this.flight.flying ? Math.min(this.flight.lift, P.y - this.flight.floor(P.x, P.z)) : 0;
+    r.frame({ target: [this.cam.x, this.cam.y, this.cam.z], hour: this.hourNow, time: this.t, now, winScale: this.winScale,
+      wind: WIND, sway: still ? 0 : 1, busy: this.busy, lift, beacon: this.life.beacon, coals: this.life.coals });
   }
   hud(dt, wall = dt) {
-    this.tags(dt);
+    const visiting = !!(this.target?.companion || this.moments.visit);
+    const sharing = visiting || !!this.P.seat || this.flight.flying || this.moments.greeting || this.card === "postcard";
+    this.el.stage.classList.toggle("is-sharing", sharing);
+    this.el.stage.classList.toggle("is-visiting", visiting);
+    if (!sharing) this.tags(dt);
+    this.flight.guide();
     if ((this.hintClock -= dt) <= 0) { this.hintClock = 0.2; this.hint(); }
     if ((this.placeClock -= dt) <= 0) { this.placeClock = 1; this.place(); }
     if ((this.miniClock -= dt) <= 0) { this.miniClock = 0.2; this.map.drawMini(); }
@@ -1707,23 +1827,30 @@ export class World {
     const lean = this.leanAt && this.card === workCard(this.leanAt.id) ? 1 : 0;
     this.leanK = this.reduced.matches ? lean : damp(this.leanK, lean, 2.5, dt);
     if (!lean && this.leanK < 0.002) { this.leanK = 0; this.leanAt = null; }
-    this.r.zoom = damp(this.r.zoom, this.zoomNow(), 6, dt);
+    this.r.zoom = damp(this.r.zoom, this.zoomNow(), this.moments.visit ? 2.8 : 6, dt);
     this.r.lift = this.reduced.matches ? this.liftTo : damp(this.r.lift, this.liftTo, 4, dt);
     this.r.slide = this.reduced.matches ? this.slideTo : damp(this.r.slide, this.slideTo, 4, dt);
     this.bodyList = this.life.bodies(this.P.x, this.P.z, 8, this.bodyList);
     if (!this.inside) this.errands.bodies(this.P.x, this.P.z, 8, this.bodyList);
     // Riding along, any key or click of the visitor's own takes the handlebars back.
     if (this.errands.along && (this.held.size || this.target)) this.endRide();
-    if (this.errands.along && !this.frozen) this.rideOn(dt);
-    else this.control(dt);
+    if (this.P.seat && (this.held.size || this.target)) this.moments.stand();
+    if (this.flight.flying) { if (!this.frozen) this.flight.step(dt); }
+    else if (this.errands.along && !this.frozen) this.rideOn(dt);
+    else if (!this.P.seat) {
+      this.flight.returnToGate();
+      if (this.P.mode === "walk" && this.target?.carpet && this.flight.near) this.flight.takeOff();
+      else this.control(dt);
+    }
     this.meet(dt);
     // The glen's name, over the window as the visitor arrives, lets them be once they set off or have stood a while.
-    if (this.arrival && this.ready && ((this.arrival.t += wall) > 7 || this.held.size || this.target || this.card || this.inside)) {
+    if (this.arrival && this.ready && ((this.arrival.t += wall) > 7 || this.started || this.held.size || this.target || this.card || this.inside)) {
       this.arrival.el.classList.add("is-gone");
       this.arrival = null;
       this.calmAt = performance.now() + 1400;
     }
     this.life.step(this.reduced.matches && !this.started ? 0 : dt, this.t, this.P);
+    this.moments.step(wall);
     this.errands.step(this.reduced.matches && !this.started ? 0 : dt, this.t);
     this.follow(dt);
     this.explore();
@@ -1736,18 +1863,32 @@ export class World {
   }
   // Step indoors and the room opens up around the visitor; step out and it closes again.
   stepRoom(dt) {
-    const inside = this.roomAt(this.P.x, this.P.z, 0.3, true);
+    const inside = !this.flight.flying && this.roomAt(this.P.x, this.P.z, 0.3, true);
     if (inside) this.room = inside;
     const to = inside ? 1 : 0;
     this.cutK = this.reduced.matches ? to : damp(this.cutK, to, 5, dt);
     if (this.cutK < 0.002 && !inside) { this.cutK = 0; this.room = null; }
   }
-  zoomNow() { return this.zoomTo * (1 + 0.22 * this.cutK) * (1 + 0.85 * this.leanK) * (this.inside ? IN_ZOOM : 1); }
+  zoomNow() {
+    if (this.flight.flying) {
+      const pull = clamp(0.82 - this.r.win.w / 600, 0, 0.28) * this.flight.headlandView;
+      return Math.max(0.68 - pull, this.zoomTo * (this.air.passenger ? 1.15 : 0.82 - pull));
+    }
+    if (this.moments.visit) {
+      const { w, h } = this.r.win, ppu = clamp(Math.sqrt(w * h) / 36, 18, 34);
+      return Math.min(this.zoomTo * (this.moments.visit.tall ? 3.35 : 4.25), w / (3.8 * ppu), h / (4.5 * ppu));
+    }
+    if (this.P.seat === this.moments.grep) return this.zoomTo * 3.6;
+    if (this.P.seat) return this.zoomTo * (this.P.seat.court ? 1 : 2.1);
+    if (this.cam.souk) return this.zoomTo * Math.min(1, this.r.win.w / 396, this.r.win.h / 504);
+    return this.zoomTo * (1 + 0.22 * this.cutK) * (1 + 0.85 * this.leanK) * (this.inside ? IN_ZOOM : 1);
+  }
 
   // ---- bigger on the inside ----
   // Through a house's door into the room behind it, and out over the step at its front again.
   stepInside() {
     const P = this.P, I = this.inside;
+    if (P.seat) return;
     if (I) { if (!this.frozen && P.mode === "walk" && P.z > I.front + 0.35) this.leaveInside(); return; }
     if (this.frozen || P.mode !== "walk" || !this.ready || this.errands.along) return;
     const r = this.rooms.find(r => r.st && inRoom(r, P.x, P.z, -0.15));
@@ -1848,25 +1989,34 @@ export class World {
   async boot() {
     const o = this.opts;
     this.hourNow = this.hour();
-    const st = (o.at && stationById(o.at)) || spawnStation(this.hourNow);
+    const house = o.preview && this.who(o.preview)?.station;
+    const fete = o.preview && FETES.find(f => this.gatherings[f.k]?.cast.some(a => a.id === o.preview));
+    const st = (house && stationById(house)) || (o.at && stationById(o.at)) || (o.preview ? stationById("lighthouse") : spawnStation(this.hourNow));
     const seed = o.seed ?? (Math.random() * 4294967296) >>> 0, R = rng(seed);
     this.r.clouds = makeClouds(rng(seed ^ 0x5bd1e995));
     this.r.groundAt = (x, z) => this.ground(x, z);
     const box = this.el.window?.getBoundingClientRect(), tall = box && box.width > 1 ? box.height > box.width * 1.1 : null;
-    const [sx, sz] = spawnPoint(st, R, tall);
+    const cliff = !fete && st.id === "lighthouse";
+    const [sx, sz] = fete ? [fete.x, fete.z] : cliff ? cliffStart() : spawnPoint(st, R, tall);
     this.P.x = sx; this.P.z = sz;
     this.recentre();
     await this.settle();
     const [x, z] = this.free(sx, sz);
     this.teleport(x, z, Math.atan2(st.x - x, st.z - z));
     await this.settle();
-    this.parkBike(st, R);
+    if (!o.preview) this.parkBike(st, R);
     this.layout();
-    this.lean(st);
+    if (cliff) {
+      this.el.arrival?.classList.add("is-cliff");
+      this.dismissed.add(this.moments.grep.id);
+      const [x, z] = stationLayout(st).at(2, -13.5);
+      this.lean(this.moments.hasClover ? this.moments.grep : { x, z });
+    } else this.lean(st);
     await this.settleView();
     this.place();
     this.explore();
     this.ready = true;
+    this.life.step(0, this.t, this.P);
     this.paint(performance.now());
     this.root.classList.add("is-live");
     this.listen();
@@ -1876,6 +2026,21 @@ export class World {
     this.map.sync();
     this.map.drawMini(true);
     this.wake();
+    // An isolated preview starts at the invitation, never after its reveal.
+    if (o.preview) {
+      if (house) await this.enterInside(house);
+      const a = this.agent(o.preview);
+      if (a) {
+        this.bodyList = this.life.bodies(a.x, a.z, 8, this.bodyList);
+        const [x, z] = this.free(a.x + 1.65, a.z + 0.65);
+        this.teleport(x, z, Math.atan2(a.x - x, a.z - z));
+        await this.settle();
+        this.cam.bias = 0;
+        this.life.step(0, this.t, this.P);
+        this.follow(0, true);
+        this.openCard(a);
+      }
+    }
     // The map's sheets are laid down once the glen has settled in, a few rows between frames.
     const later = window.requestIdleCallback ?? (f => setTimeout(f, 1200));
     later(() => this.alive && this.map.build(), { timeout: 4000 });
@@ -1917,6 +2082,7 @@ export class World {
     for (let k = 0; k < 10; k++) {
       const a = P.yaw + (k % 2 ? -PI / 2 : PI / 2) + (R() - 0.5) * 0.6, d = 1.6 + R() * 0.6;
       const x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d;
+      if (this.moments.hasClover && Math.hypot(x - this.moments.grep.x, z - this.moments.grep.z) < 2.8) continue;
       if (this.footing("walk", x, z) == null || this.depth(x, z, 0.6) > 1e-3) continue;
       const m = { k: "bike", id: "visitor-bike", col: BIKES[Math.floor(R() * BIKES.length)], basket: true, v: R() };
       this.life.leave(m, x, z, Math.atan2(jx - x, jz - z));
@@ -1952,7 +2118,8 @@ export class World {
     this.place();
     // Already on the way up to them as the window opens, so no one else in the yard stops the visitor first.
     this.life.step(0, this.t, this.P);
-    this.approach(a.id);
+    if (id === "lighthouse") this.moments.checkDay();
+    if (id !== "lighthouse" || !this.moments.inviting) this.approach(a.id);
     this.paused = false; this.frozen = false; this.started = true;
     this.wake();
     await this.fade(1, 0.9);
@@ -1998,13 +2165,20 @@ export class World {
     this.reveal();
     await this.fade(0, 0.45);
     this.exitInside();
-    const a = f.k === "souk" ? f.yaw : Math.atan2(this.P.x - f.x, this.P.z - f.z), d = f.k === "circuit" ? 26 : f.r + 2.5;
-    this.teleport(f.x + Math.sin(a) * d, f.z + Math.cos(a) * d);
+    const a = f.k === "souk" ? f.yaw : Math.atan2(this.P.x - f.x, this.P.z - f.z);
+    const d = f.k === "circuit" ? 26 : f.k === "souk" ? f.r - 3.2 : f.r + 2.5;
+    this.teleport(f.x + Math.sin(a) * d, f.z + Math.cos(a) * d - (f.k === "souk" ? 2.5 : 0));
     this.paused = true; this.wake();
     await this.settle();
+    if (f.k === "tennis") {
+      const d = this.agent("debounce");
+      if (d) [this.P.x, this.P.z] = local(d, -2, 3.7);
+    }
     const [x, z] = this.free(this.P.x, this.P.z);
     this.teleport(x, z, Math.atan2(f.x - x, f.z - z));
     this.cam.bias = 0;
+    this.cam.souk = f.k === "souk";
+    if (this.cam.souk) this.r.zoom = this.zoomNow();
     this.follow(0, true);
     await this.settleView();
     this.place();
@@ -2149,7 +2323,9 @@ if (root) {
   const q = new URLSearchParams(location.search);
   const num = k => { const v = q.get(k); return v != null && v !== "" && Number.isFinite(+v) ? +v : undefined; };
   const hour = num("hour"), debug = q.has("debug");
-  const opts = { hour: hour == null ? undefined : ((hour % 24) + 24) % 24, at: q.get("at") || undefined, seed: num("seed"), t: num("t"), look: q.get("look") || "storybook", fresh: q.has("fresh") };
+  const opts = { hour: hour == null ? undefined : ((hour % 24) + 24) % 24, at: q.get("at") || undefined, seed: num("seed"), t: num("t"),
+    look: q.get("look") || "storybook", fresh: q.has("fresh"), previewClover: q.get("fresh") === "clover",
+    preview: ["ping", "hotfix", "heartbeat", "memory-keeper"].find(id => id === q.get("fresh")), compare: q.has("compare") };
   start(root, opts).then(w => {
     if (!debug) return;
     window.__fleet = {

@@ -249,7 +249,7 @@ const DRAW = {
     p.seg(-0.2, 0.85, -0.3, 0.2, 0.85, -0.3, 0.03, K.steel);
     p.seg(0.05, 0.31, 0.3, 0.05, 0.31, -0.55, 0.012, K.dark);
     p.push(0, 0, -0.51); cranks(p, 0.31, -0.04, m.crank, 0.15);
-    if (b?.cycling) {
+    if (b?.cycling && !b.sharing) {
       // The stoker reads the paper. The captain does the steering; the stoker does the news.
       rider(p, b, t, { lean: 0.25, hands: [0.22, 1.12, 0.1, -0.22, 1.12, 0.1], nod: 0.3 });
       p.add(BOX, 0, 1.2, 0.16, 0.62, 0.42, 0.012, K.paper, WOOL, 0, 0, 0, -0.25);
@@ -785,7 +785,8 @@ export class Peloton extends Scene {
     const dogs = [];
     for (const m of this.ms) {
       if (!vis(m.x, m.z)) continue;
-      const a = m.riders[0], b = m.riders[1], on = !!a?.cycling;
+      const a = m.riders[0], b = m.riders[1], on = !!a?.cycling && !a.sharing;
+      if (a?.sharing && a.cycling && !b) continue;
       m.hover = 0;
       DRAW[m.kind].call(this, p, m, t, on, a, b);
       const sy = Math.sin(m.yaw), cy = Math.cos(m.yaw), mid = (m.K.nose - m.K.tail) / 2;
@@ -812,7 +813,7 @@ export class Peloton extends Scene {
       if (m.kind === "cargo") dogs.push([m.dog[0], m.dog[1], m.dog[2], m.yaw]);
     }
     for (const a of this.agents) {
-      if (a.cycling || !vis(a.x, a.z)) continue;
+      if (a.cycling || a.sharing || !vis(a.x, a.z)) continue;
       if (a.walk?.moving) {
         person(p, a.x, a.y, a.z, a.yaw, a.look, { t, night, pose: "walk", gait: a.walk.gait, amp: a.walk.amp, attend: a.attend, attendYaw: a.attendYaw });
         p.blob(a.x, a.y, a.z, 0.36, 0.36, a.yaw, 0.5);
@@ -842,6 +843,7 @@ export class Peloton extends Scene {
   // Each machine a pair of circles along it, so the visitor goes round rather than through.
   bodies(add) {
     for (const m of this.ms) {
+      if (m.riders.length === 1 && m.riders[0].sharing && m.riders[0].cycling) continue;
       const sy = Math.sin(m.yaw), cy = Math.cos(m.yaw), mid = (m.K.nose - m.K.tail) / 2, h = (m.K.nose + m.K.tail) / 4;
       add(m.x + sy * (mid + h), m.z + cy * (mid + h), 0.45);
       add(m.x + sy * (mid - h), m.z + cy * (mid - h), 0.45);

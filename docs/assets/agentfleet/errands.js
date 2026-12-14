@@ -32,7 +32,7 @@ const postie = k => ({
 // A house's band: its pale paper colour, deepened until it reads on brown paper.
 const band = hex => C(hex).map(v => clamp(1 - (1 - v) * 4, 0.06, 0.9));
 
-const dayKey = () => {
+export const dayKey = () => {
   const d = new Date(), z = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 };
