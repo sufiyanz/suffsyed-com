@@ -11,6 +11,9 @@ def play(page, url, reduced):
 
     def start(query=""):
         page.goto(url + "/aiternia/?at=lighthouse&debug&hour=21&seed=7" + query)
+        choice = page.get_by_role("button", name="No thanks", exact=True)
+        if choice.is_visible():
+            choice.tap()
         page.wait_for_function("window.__fleet?.ready")
         assert not page.evaluate("__fleet.error")
         page.evaluate("window.w = __fleet.world; __fleet.pause()")

@@ -180,12 +180,18 @@ class LoadingPaths(unittest.TestCase):
 
     def test_pages_load_only_the_modules_they_use(self):
         essay = DOCS / "futurememo" / CORPUS["essays"][0]["slug"] / "index.html"
-        self.assertEqual(self.modules(essay), ["/assets/app.js", "/assets/reader.js"])
-        self.assertEqual(self.modules(DOCS / "index.html"), ["/assets/library.js"])
-        self.assertEqual(self.modules(DOCS / "futurememo/index.html"), ["/assets/app.js", "/assets/archive.js", "/assets/library.js"])
-        self.assertEqual(self.modules(DOCS / "research/index.html"), ["/assets/app.js", "/assets/questions.js"])
+        self.assertEqual(self.modules(essay), ["/assets/app.js", "/assets/reader.js", "/assets/analytics.js"])
+        self.assertEqual(self.modules(DOCS / "index.html"), ["/assets/library.js", "/assets/analytics.js"])
+        self.assertEqual(self.modules(DOCS / "futurememo/index.html"), ["/assets/app.js", "/assets/archive.js", "/assets/library.js", "/assets/analytics.js"])
+        self.assertEqual(self.modules(DOCS / "research/index.html"), ["/assets/app.js", "/assets/questions.js", "/assets/analytics.js"])
         for quiet in ("about-me", "faqs", "methods", "lightworks", "store"):
-            self.assertEqual(self.modules(DOCS / quiet / "index.html"), ["/assets/app.js"], quiet)
+            self.assertEqual(self.modules(DOCS / quiet / "index.html"), ["/assets/app.js", "/assets/analytics.js"], quiet)
+
+    def test_analytics_controls_exist_on_every_page(self):
+        for path in pages():
+            soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+            self.assertEqual(len(soup.select('script[src="/assets/analytics.js"][defer]')), 1, str(path))
+            self.assertEqual(len(soup.select('[data-analytics-settings][hidden]')), 1, str(path))
 
     def test_app_module_has_no_static_page_imports(self):
         self.assertFalse(re.search(r"^\s*import\s", (DOCS / "assets/app.js").read_text(), re.M))

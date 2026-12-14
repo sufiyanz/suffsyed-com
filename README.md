@@ -4,7 +4,8 @@ Static site for Suff Syed's *future(memo)* essays, photographs and about page.
 Python builds plain HTML, CSS and small JavaScript modules from `content/` into `docs/`;
 GitHub Pages serves `main` / `docs` on the custom domain.
 
-- No tracking, no analytics, no runtime network calls, no server.
+- Optional Google Analytics loads only after visitor consent; the site otherwise has no analytics requests and no server.
+- Visitors can change their choice under “Elsewhere & site notes” in the footer; declining removes this site's GA cookies.
 - The home and archive showcase five curated essays with source-linked concepts.
   Three movable research papers remain the constant foreground; underneath, each
   essay has its own live environment.

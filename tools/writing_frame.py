@@ -39,6 +39,7 @@ def footer():
 <nav aria-label="Site notes"><a href="/about-the-memo/">The memo</a><a href="/research/">The unfinished</a>
 <a href="{FLEET_PATH}">AIternia</a><a href="/faqs/">FAQs</a><a href="/the-end-of-design-report/">The End of Design</a>
 <a href="/store/">A coffee, perhaps</a><a href="/methods/">How to read the data</a>
+<button type="button" class="analytics-settings" data-analytics-settings hidden>Analytics settings</button>
 <a href="https://substack.com/@suffsyed">Substack ↗</a><a href="https://x.com/suff_syed">X ↗</a>
 <a href="https://www.linkedin.com/in/suffsyed/">LinkedIn ↗</a></nav></details>
 </footer>'''

@@ -52,6 +52,7 @@ def render_foundation(rows, image, series, cover_size=None, doorway=""):
 <link rel="stylesheet" href="/assets/gallery-home.css">
 {preload_papers(lead["environment"])}
 <script type="module" src="/assets/library.js"></script>
+<script defer src="/assets/analytics.js"></script>
 </head>
 <body id="top" class="foundation">
 <a class="skip" href="#main">Skip to content</a>

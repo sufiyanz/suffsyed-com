@@ -47,6 +47,29 @@
 }
 html { scroll-padding-top: var(--nav-clearance); scroll-behavior: auto; }
 [hidden] { display: none !important; }
+.analytics-settings {
+  border: 0; padding: 8px 0; background: none; color: inherit; cursor: pointer;
+  font: inherit; text-align: left; text-decoration: underline; text-underline-offset: .3em;
+}
+.analytics-choice {
+  position: fixed; z-index: 100; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(390px, calc(100vw - 32px)); padding: 18px 20px; box-sizing: border-box;
+  background: #faf8f1; color: #292720; border: 1px solid #b6b0a1; box-shadow: 0 8px 26px #29272030;
+  font: 400 14px/1.5 var(--font-body, sans-serif);
+}
+.analytics-choice p { margin: 0; }
+.analytics-choice__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.analytics-choice button {
+  min-height: 44px; padding: 8px 12px; border: 1px solid #625e52; border-radius: 2px;
+  background: #faf8f1; color: #292720; cursor: pointer; font: inherit;
+}
+.analytics-choice button[data-choice="yes"] { background: #f6e9a8; }
+.analytics-choice a { color: inherit; text-underline-offset: .2em; }
+.analytics-choice :is(button, a):focus-visible, .analytics-settings:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.analytics-choice .analytics-choice__status:not(:empty) { margin-top: 10px; }
+@media (max-height: 400px) {
+  .analytics-choice { max-height: calc(100dvh - 32px); overflow: auto; }
+}
 main a, main button, main input, main select, main summary, .site-footer a { scroll-margin-block: 8px; }
 .site-header {
   position: absolute; inset: auto; top: 0; left: 0; z-index: 7; width: 100%;

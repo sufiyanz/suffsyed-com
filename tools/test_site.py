@@ -51,7 +51,7 @@ class JournalTests(unittest.TestCase):
                          ["/assets/foundation.css", "/assets/frame.css", "/assets/library.css", "/assets/gallery-home.css"])
         self.assertEqual(len(home.select("canvas[data-paper-canvas][hidden]")), 1)
         self.assertFalse(home.select("dialog, iframe, form"))
-        self.assertEqual([s["src"] for s in home.select("script[src]")], ["/assets/library.js"])
+        self.assertEqual([s["src"] for s in home.select("script[src]")], ["/assets/library.js", "/assets/analytics.js"])
         self.assertFalse(home.select("[data-motion-toggle]"))
         self.assertEqual(len(home.select("[data-note-next][hidden]")), 1)
         self.assertFalse(home.select("[data-note-previous], [data-note-reset]"))

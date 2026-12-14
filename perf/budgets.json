@@ -1,11 +1,11 @@
 {
-  "_comment": "Payload ceilings enforced by tools/perf.py and CI. Historical transfer limits remain. Home/archive include three paper sheets, the live-environment engine and the first essay's live program; measured 23/26 requests and about 29.5/32.6 KiB of scripts, including the scroll-segment conductor and the fixed home masthead, with roughly 8% headroom here. Other essays' programs load only when selected. Timings are informational, not budgeted.",
+  "_comment": "Payload ceilings enforced by tools/perf.py and CI. Script limits include 2,000 bytes for the consent manager, measured at about 1,800 compressed bytes including response headers. Google Analytics itself loads only after consent. Timings are informational, not budgeted.",
   "routes": {
-    "home": {"requests": 26, "transfer_bytes": 1120000, "script_bytes": 32500},
-    "archive": {"requests": 29, "transfer_bytes": 750000, "script_bytes": 36000},
-    "essay-featured": {"requests": 17, "transfer_bytes": 620000, "script_bytes": 9000},
-    "essay-longest": {"requests": 17, "transfer_bytes": 660000, "script_bytes": 9000},
-    "about": {"requests": 13, "transfer_bytes": 265000, "script_bytes": 1500},
-    "lightworks": {"requests": 19, "transfer_bytes": 780000, "script_bytes": 1500}
+    "home": {"requests": 26, "transfer_bytes": 1120000, "script_bytes": 34500},
+    "archive": {"requests": 29, "transfer_bytes": 750000, "script_bytes": 38000},
+    "essay-featured": {"requests": 17, "transfer_bytes": 620000, "script_bytes": 11000},
+    "essay-longest": {"requests": 17, "transfer_bytes": 660000, "script_bytes": 11000},
+    "about": {"requests": 13, "transfer_bytes": 265000, "script_bytes": 3500},
+    "lightworks": {"requests": 19, "transfer_bytes": 780000, "script_bytes": 3500}
   }
 }
