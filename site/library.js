@@ -30,6 +30,16 @@ if (masthead && mastheadStudy) {
   mast();
 }
 
+// Home opts in to the step into AIternia's window, and only the two of them hold up their end of it. Leaving for anywhere
+// else (an essay, About), the step is let go here, before Chromium begins it, finds no opt-in on arrival and reports it
+// skipped. Letting it go rejects its ready promise, which is expected, so it is caught.
+addEventListener("pageswap", e => {
+  const t = e.viewTransition, to = e.activation?.entry?.url;
+  if (!t || ["/", "/agentfleet/"].includes(to && new URL(to).pathname)) return;
+  t.ready.catch(() => {});
+  t.skipTransition();
+});
+
 // Without the papers, the study returns to one ordinary screen of native sheets.
 function unavailable(study, error) {
   study.removeAttribute("data-paper-segments");
@@ -114,7 +124,7 @@ async function initializeStudy(study) {
   // resumes where it was.
   let unseen = 0, hiddenAt = document.hidden ? performance.now() : null;
   const clock = (time = performance.now()) => (hiddenAt ?? time) - unseen;
-  let pointer = null, keyboardLift = false;
+  let pointer = null, pending = null, keyboardLift = false;
   let liveEnvironment = null, environmentProgram = null;
   // The conductor's phases: away (no sheets on the desk) → wait (the new room is up, its sheets held off)
   // → in (dealing) → rest → out (sweeping) → away. Scrolling only ever changes which essay is requested.
@@ -369,7 +379,7 @@ async function initializeStudy(study) {
   }
   function finish(cancel = false) {
     const captured = pointer;
-    pointer = null; keyboardLift = false;
+    pointer = pending = null; keyboardLift = false;
     for (const sheet of sheets) {
       if (sheet.model.grab || cancel && phase === "rest") { sheet.model.release(performance.now(), cancel || reduced()); keep(sheet); wake(sheet); }
       sheet.grip.setAttribute("aria-pressed", "false");
@@ -691,22 +701,46 @@ async function initializeStudy(study) {
       const outside = box.right < 0 || box.left > innerWidth || box.bottom < 0 || box.top > innerHeight;
       focusSheet(sheet, outside);
     });
+    const take = (id, x, y, time) => {
+      lift(sheet);
+      finish(true); focusSheet(sheet);
+      pointer = {sheet, id};
+      grip.setPointerCapture(id);
+      sheet.model.view = viewport(); sheet.model.pick(x, y, time);
+      grip.setAttribute("aria-pressed", "true"); wake(sheet);
+    };
+    // On a phone the sheets fill most of the screen, so a finger on one is usually scrolling through the essays.
+    // The grips leave upright pans to the browser (touch-action: pan-y): a touch takes its sheet only once it sets
+    // off sideways, and a touch that rests and lifts brings the sheet to the front.
     grip.addEventListener("pointerdown", event => {
       if (!event.isPrimary || event.button !== 0 || !still()) return;
-      lift(sheet);
-      event.preventDefault(); finish(true); focusSheet(sheet);
-      pointer = {sheet, id: event.pointerId};
-      grip.setPointerCapture(event.pointerId);
-      sheet.model.view = viewport(); sheet.model.pick(event.clientX, event.clientY, performance.now());
-      grip.setAttribute("aria-pressed", "true"); wake(sheet);
+      if (event.pointerType !== "mouse") {
+        pending = {sheet, id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now()};
+        return;
+      }
+      event.preventDefault();
+      take(event.pointerId, event.clientX, event.clientY, performance.now());
     });
     grip.addEventListener("pointermove", event => {
+      if (pending?.sheet === sheet && event.pointerId === pending.id) {
+        const start = pending, dx = event.clientX - start.x, dy = event.clientY - start.y;
+        if (Math.hypot(dx, dy) < 10) return;
+        pending = null;
+        if (Math.abs(dx) <= Math.abs(dy) || !still()) return;
+        take(start.id, start.x, start.y, start.time);
+      }
       if (!pointer || pointer.sheet !== sheet || event.pointerId !== pointer.id) return;
       sheet.model.move(event.clientX, event.clientY, performance.now()); wake(sheet);
     });
-    grip.addEventListener("pointerup", event => { if (pointer?.sheet === sheet && event.pointerId === pointer.id) finish(); });
+    grip.addEventListener("pointerup", event => {
+      if (pending?.sheet === sheet && event.pointerId === pending.id) { pending = null; focusSheet(sheet); return; }
+      if (pointer?.sheet === sheet && event.pointerId === pointer.id) finish();
+    });
     for (const name of ["pointercancel", "lostpointercapture"]) {
-      grip.addEventListener(name, event => { if (pointer?.sheet === sheet && event.pointerId === pointer.id) finish(true); });
+      grip.addEventListener(name, event => {
+        if (pending?.sheet === sheet && event.pointerId === pending.id) pending = null;
+        if (pointer?.sheet === sheet && event.pointerId === pointer.id) finish(true);
+      });
     }
     grip.addEventListener("click", event => event.preventDefault());
     grip.addEventListener("keydown", event => {

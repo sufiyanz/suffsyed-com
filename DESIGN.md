@@ -102,7 +102,11 @@ and 315–342px at 390×844. Without the script
 the sheets keep a fixed fan that stays inside the window. A released sheet's resting
 point is clamped to the visible window (`keep()`), so a thrown sheet always
 stays reachable; a held sheet no longer scrolls the page at its edge, because
-scrolling now changes essays. A considered alternative, one focused sheet with
+scrolling now changes essays. On a phone the sheets fill most of the screen, so
+a finger on one is usually scrolling: the grips leave upright pans to the
+browser (`touch-action: pan-y pinch-zoom`), a touch takes its sheet only once it
+sets off sideways (more than 10px, then it may go anywhere), and a tap brings the
+sheet to the front. The mouse lifts a sheet at once, as before. A considered alternative, one focused sheet with
 the others reduced to a stack of tabs, was set aside because it hides the
 diagram and passage behind a mode.
 
@@ -824,7 +828,11 @@ no longer morph into each other. Both pages opt in with an inline `<style>` in t
 Chromium settles a page's `@view-transition` opt-in when the parser inserts
 `<body>` and resolves the transition before its next style update, so an opt-in
 still arriving in a stylesheet counts as none and the step is skipped, which on a
-real network was most of the time. Reduced motion turns the step off.
+real network was most of the time. Reduced motion turns the step off. Only these
+two pages opt in, so leaving either for any other page (an essay, About) would
+have Chromium begin the step, find no opt-in on arrival and report an uncaught
+"Transition was skipped"; a `pageswap` handler in `library.js` and `world.js`
+skips it on the way out instead.
 `test_site.py` pins the doorway's links and heading, the stamp's sources against
 the arrival script's, the lazy postcard, the inline opt-in and the scripting-only `noscript`
 rule.

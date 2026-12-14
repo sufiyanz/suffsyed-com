@@ -2133,10 +2133,17 @@ export async function start(root, opts = {}) {
 
 const root = document.querySelector("[data-fleet]");
 if (root) {
-  // Going back to the home page, the picture and its name settle into the doorway there. Anywhere else, the glen just fades.
+  // Going back to the home page, the picture and its name settle into the doorway there; otherwise the glen just fades.
+  // Only home and the world opt in to the step, so leaving for any other page lets it go here (catching the ready promise
+  // that rejects), before Chromium begins it, finds no opt-in on arrival and reports it skipped.
   addEventListener("pageswap", e => {
-    const a = e.activation, home = a?.entry?.url && new URL(a.entry.url).pathname === "/";
-    if (e.viewTransition && !(home && a.navigationType === "traverse")) root.classList.add("is-leaving");
+    const t = e.viewTransition, a = e.activation, to = a?.entry?.url && new URL(a.entry.url).pathname;
+    if (!t) return;
+    if (to !== "/" && to !== location.pathname) {
+      t.ready.catch(() => {});
+      return t.skipTransition();
+    }
+    if (!(to === "/" && a.navigationType === "traverse")) root.classList.add("is-leaving");
   });
   addEventListener("pageshow", () => root.classList.remove("is-leaving"));
   const q = new URLSearchParams(location.search);

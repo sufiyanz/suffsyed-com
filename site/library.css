@@ -284,7 +284,7 @@ html[data-essay-environment] .site-header .signature-ink img { visibility: hidde
 .paper-shadow { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; background: #30392e; border-radius: 1px; transform-origin: center; }
 .paper-grip {
   position: fixed; z-index: 32; padding: 0; border: 0; background: transparent; cursor: grab;
-  touch-action: none; clip-path: var(--paper-hit); -webkit-tap-highlight-color: transparent; pointer-events: auto;
+  touch-action: pan-y pinch-zoom; clip-path: var(--paper-hit); -webkit-tap-highlight-color: transparent; pointer-events: auto;
 }
 .paper-grip:active { cursor: grabbing; }
 .paper-grip:focus-visible { clip-path: none; outline: 2px solid var(--environment-ink, #446443); outline-offset: 5px; }
