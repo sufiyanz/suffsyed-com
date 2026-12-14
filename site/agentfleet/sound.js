@@ -93,60 +93,100 @@ function space(ctx, secs = 2.2) {
 
 export class Sound {
   constructor(world, button) {
-    this.w = world; this.btn = button; this.on = false; this.ctx = null; this.k = 0; this.armed = null;
+    this.w = world; this.btn = button; this.on = false; this.ctx = null; this.k = 0; this.armed = false;
     this.clock = 0; this.due = {}; this.rung = new Set(); this.stepAt = NaN; this.strokeAt = NaN; this.sec = NaN;
     this.roomWas = null; this.surface = "grass"; this.homes = new WeakMap(); this.offs = []; this.tock = false;
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!button) return;
     if (!AC) { button.hidden = true; return; }
-    // Pressed shows what the visitor chose, even while the browser waits for a touch before it will play.
-    const tap = () => this.toggle(!(this.on || this.armed));
+    // A saved preference isn't playback yet. Tapping the speaker first should start sound, not turn it off.
+    this.armed = recall();
+    const tap = () => {
+      this.toggle(!this.live());
+      if (this.k > 0) this.chime(this.here(), this.ctx.currentTime + 0.08, WATER_NOTES, 0.08);
+    };
     button.addEventListener("click", tap);
     this.offs.push(() => button.removeEventListener("click", tap));
-    // Some browsers make the context asleep however it's asked for; any touch or key in the glen wakes it.
-    const stage = world.el.stage, nudge = () => { if (this.k > 0 && this.ctx?.state === "suspended") this.ctx.resume().catch(() => {}); };
-    stage.addEventListener("pointerdown", nudge);
-    stage.addEventListener("keydown", nudge);
-    this.offs.push(() => { stage.removeEventListener("pointerdown", nudge); stage.removeEventListener("keydown", nudge); });
-    if (recall()) {
-      this.sync(true);
-      const go = e => { if (!button.contains(e.target)) this.toggle(true); };
-      const off = () => { stage.removeEventListener("pointerup", go, true); stage.removeEventListener("keydown", go, true); };
-      stage.addEventListener("pointerup", go, true);
-      stage.addEventListener("keydown", go, true);
-      this.armed = off; this.offs.push(off);
+    // Touch grants activation on release, not pointerdown. WebKit can also be "interrupted" after a call.
+    const stage = world.el.stage, nudge = e => {
+      if (button.contains(e.target)) return;
+      if (this.armed) this.toggle(true);
+      else if (this.k > 0 && !this.live()) this.resume();
+    };
+    for (const event of ["pointerup", "touchend", "keydown"]) {
+      stage.addEventListener(event, nudge, { capture: true, passive: true });
+      this.offs.push(() => stage.removeEventListener(event, nudge, true));
     }
   }
-  sync(on) { this.btn?.setAttribute("aria-pressed", String(on)); }
+  sync() { this.btn?.setAttribute("aria-pressed", String(this.live())); }
   toggle(on) {
-    this.armed?.(); this.armed = null;
-    this.on = on; remember(on); this.sync(on);
-    if (on) { this.start(); this.ctx.resume().catch(() => {}); }
+    this.armed = false;
+    this.on = on; remember(on);
     this.k = NaN;
     this.w.wake();
   }
+  // On iOS the default Web Audio session follows the ringer switch rather than media volume.
+  playback(active) {
+    try {
+      const session = navigator.audioSession;
+      if (!session) return;
+      if (active && session.type === "auto" && matchMedia("(any-pointer: coarse)").matches) {
+        session.type = "playback";
+        this.ownsPlayback = true;
+      } else if (!active && this.ownsPlayback) {
+        if (session.type === "playback") session.type = "auto";
+        this.ownsPlayback = false;
+      }
+    } catch (error) { console.warn("AIternia could not change the audio session:", error); }
+  }
+  resume() {
+    const ctx = this.ctx;
+    if (ctx.state === "running" || ctx.state === "closed") return;
+    ctx.resume().catch(error => {
+      if (this.ctx !== ctx || !this.k || this.live()) return;
+      console.warn("AIternia could not resume sound:", error);
+      this.w.say("Sound paused. Tap the speaker to try again.");
+      this.playback(false);
+      this.on = false; this.k = 0; this.armed = true;
+      this.sync();
+    });
+  }
   // Called whenever the glen wakes or rests: full while it runs, low under the map, silent (and asleep) otherwise.
   rest(run, map) {
-    const k = !this.on || !this.ctx ? 0 : run ? 1 : map ? 0.35 : 0;
+    const k = !this.on ? 0 : run ? 1 : map ? 0.35 : 0;
     if (k === this.k) return;
     const up = k > (this.k || 0);
     this.k = k;
+    clearTimeout(this.sleep);
+    this.playback(k > 0);
+    if (k > 0) {
+      try { this.start(); }
+      catch (error) {
+        console.warn("AIternia could not start sound:", error);
+        this.w.say("Sound unavailable. Tap the speaker to try again.");
+        this.on = false; this.k = 0;
+        this.close();
+      }
+    }
+    this.sync();
     const ctx = this.ctx;
     if (!ctx) return;
-    clearTimeout(this.sleep);
     const t = ctx.currentTime, g = this.master.gain;
-    if (k > 0 && ctx.state !== "running") ctx.resume().catch(() => {});
     g.cancelScheduledValues(t);
     g.setValueAtTime(g.value, t);
     g.setTargetAtTime(k * VOL, t, up ? 0.5 : 0.12);
-    if (k === 0) this.sleep = setTimeout(() => { if (this.k === 0 && this.ctx) this.ctx.suspend().catch(() => {}); }, 900);
+    if (k === 0) this.sleep = setTimeout(() => {
+      if (this.k === 0 && ctx.state !== "closed") ctx.suspend().catch(error => console.warn("AIternia could not suspend sound:", error));
+    }, 900);
   }
   live() { return this.on && this.ctx?.state === "running" && this.k > 0; }
 
   // ---- building the sound ----
   start() {
-    if (this.ctx) return;
+    if (this.ctx && this.ctx.state !== "closed") return this.resume();
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext, ctx = (this.ctx = new AC());
+    ctx.onstatechange = () => this.sync();
+    this.resume();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.006; comp.release.value = 0.25;
     this.master = ctx.createGain(); this.master.gain.value = 0;
@@ -851,11 +891,17 @@ export class Sound {
     const beds = this.ctx && Object.fromEntries(Object.entries(this.beds).map(([k, b]) => [k, Array.isArray(b) ? b.map(v => +v.g.gain.value.toFixed(3)) : +b.g.gain.value.toFixed(3)]));
     return { on: this.on, armed: !!this.armed, ctx: this.ctx?.state ?? null, level: this.k, surface: this.surface, room: this.roomWas, beds, music: this.score && { played: this.score.played, level: +this.score.bus.gain.value.toFixed(3), mood: this.score.mood, w: +this.score.w.toFixed(2), voice: this.score.voice, from: this.score.from } };
   }
+  close() {
+    this.playback(false);
+    if (!this.ctx) return;
+    this.ctx.onstatechange = null;
+    if (this.ctx.state !== "closed") this.ctx.close().catch(error => console.warn("AIternia could not close sound:", error));
+    this.ctx = null;
+  }
   dispose() {
     clearTimeout(this.sleep);
     for (const off of this.offs) off();
     this.offs = [];
-    this.ctx?.close().catch(() => {});
-    this.ctx = null;
+    this.close();
   }
 }

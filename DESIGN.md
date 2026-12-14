@@ -649,9 +649,13 @@ environment, so it never weighs on the home page or the reader.
   filters and a few oscillators, so there are no recordings to fetch.
   - It is off until the visitor presses the speaker in the tools row
     (`aria-pressed`). The choice is kept in `localStorage` (`fleet:sound`).
-    When it was left on, the button shows pressed and the first tap or key in
-    the glen starts it, because browsers won't play before a gesture. It has
-    no key of its own: S walks.
+    When it was left on, the first tap or key in the glen starts it, including
+    a tap on the speaker itself. Only a running context lights the speaker.
+    Switching sound on explicitly plays a short chime while the score starts.
+    On touch devices with the Audio Session API, the game asks for media
+    playback rather than ringer volume while audible, releasing it on mute or
+    rest. A tap or key can resume a suspended or interrupted context. The
+    speaker has no key of its own: S walks.
   - Level: full while the glen runs, 35% under the map, and silent (the
     context suspended) when the glen is paused, scrolled away or hidden. Peaks
     go through a compressor.
@@ -710,7 +714,8 @@ environment, so it never weighs on the home page or the reader.
         the shakuhachi. The curiosity shop: a music box.
   - `?debug` adds `__fleet.sound(on)`, which returns the context's state, the
     level, the surface, the room, each bed's gain and the music (`played`,
-    `level`).
+    `level`). `tools/test_aiternia_sound.py` exercises mobile taps, returning
+    visits, audio output and recovery after suspension on a local preview.
 - **The glen keeps hours** (`rhythm()`, `rounds()` and `reach()` in `errands.js`).
   The work follows the visitor's clock, so the glen at breakfast isn't the glen
   at bedtime.
