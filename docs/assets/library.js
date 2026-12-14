@@ -35,7 +35,7 @@ if (masthead && mastheadStudy) {
 // skipped. Letting it go rejects its ready promise, which is expected, so it is caught.
 addEventListener("pageswap", e => {
   const t = e.viewTransition, to = e.activation?.entry?.url;
-  if (!t || ["/", "/agentfleet/"].includes(to && new URL(to).pathname)) return;
+  if (!t || ["/", "/aiternia/"].includes(to && new URL(to).pathname)) return;
   t.ready.catch(() => {});
   t.skipTransition();
 });

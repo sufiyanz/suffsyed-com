@@ -199,9 +199,9 @@ module, the no-WebGL path (the suminagashi, the typewriter and the waterline
 fall back), an
 unavailable program and asset recovery.
 
-## agent(fleet): a glen beyond the home page
+## AIternia: a glen beyond the home page
 
-`/agentfleet/` is **AIternia**, a walkable, endless haven where the agents the
+`/aiternia/` is **AIternia**, a walkable, endless haven where the agents the
 author has made go on living. He spends 20 to 30 billion tokens a month, and the
 agents and sub-agents that work spawns also end; here they live on, at peace,
 in a land that blends the Scottish countryside with rural Japan, painted in the
@@ -794,9 +794,11 @@ next. The copy lives in `content/agentfleet.json`: `doorway.context` and `deck`
 introduce the game, and `doorway.postcard` supplies `from` (a house agent),
 `note` and `postmark`. The signature, picture and destination all follow that
 agent. The picture has the house's `windowAlt` description; the note is text.
-The card and “Explore AIternia” both lead straight to `/agentfleet/?at=<id>`,
+The card and “Explore AIternia” both lead straight to `/aiternia/?at=<id>`,
 with only the latter in the tab order. The card sits beside the introduction
 above 700 px and underneath it on phones.
+Old `/agentfleet/` bookmarks redirect to `/aiternia/`, preserving the query
+and fragment for house visits. Without JavaScript they open the main postcard.
 
 The card uses two frames from the game, not a second instance of it. As the
 picture enters view, the daylight frame (`<id>-day.webp`) fades to the lamplit

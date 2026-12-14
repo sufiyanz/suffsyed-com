@@ -110,7 +110,7 @@ Newsreader because the supplied Altera pack has no italic faces.
 | `content/` | Source of truth: `corpus.json` (essays, themes, dates), `essays/`, `pages/`, `reading-guides/`, photograph and cover descriptions. |
 | `content/showcase.json` | Explicit five-essay selection, editorial rationale, source hashes and source-linked key concepts. |
 | `site/environments/` | Per-essay presentation manifest, sourced diagram and live environment program. |
-| `content/agentfleet.json`, `site/agentfleet/` | agent(fleet): the agents, the walkable glen's modules and its poster original. See DESIGN.md. |
+| `content/agentfleet.json`, `site/agentfleet/` | AIternia: the agents, the walkable glen's modules and its poster original. See DESIGN.md. |
 | `site/` | Hand-written CSS and JS copied to `docs/assets/`. |
 | `tools/` | Builder (`build_site.py`), SEO helpers (`seo.py`), date rules (`dates.py`), perf runner (`perf.py`) and tests (`test_*.py`). |
 | `docs/` | Generated site plus `CNAME`. Never hand-edit; rebuild and commit it. |
@@ -175,8 +175,8 @@ The table below records the earlier static-gallery optimization, before the
 interactive paper direction. Current payload ceilings live in
 `perf/budgets.json`; home/archive include the paper controller (with its
 scroll-segment conductor), the live-environment engine and Cowork's program.
-Other essays' programs load only when selected. agent(fleet) reaches home only as a lazy
-poster held back until the papers settle; the world's modules load on `/agentfleet/` alone.
+Other essays' programs load only when selected. AIternia reaches home only as a lazy
+postcard held back until the papers settle; the world's modules load on `/aiternia/` alone.
 
 Measured with Lighthouse 12, mobile preset with slow 4G applied in Chrome (`--throttling devtools`),
 against a local server that mimics Pages (gzip, `max-age=600`). Medians of 3 runs. Lighthouse's

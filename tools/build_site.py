@@ -278,7 +278,7 @@ def feeds(rows, pages, dated=None):
            f'<atom:link href="{DOMAIN}/futurememo/rss.xml" rel="self" type="application/rss+xml"/>{items}</channel></rss>')
     write("/rss.xml", rss)
     write("/futurememo/rss.xml", rss)
-    paths = ["/", "/futurememo/", "/lightworks/", "/agentfleet/", "/research/", "/methods/"] + [row["url"] for row in rows] + [f'/{page["slug"]}/' for page in pages]
+    paths = ["/", "/futurememo/", "/lightworks/", FLEET_PATH, "/research/", "/methods/"] + [row["url"] for row in rows] + [f'/{page["slug"]}/' for page in pages]
     write("/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(f"<url><loc>{DOMAIN}{path}</loc></url>" for path in paths) + "</urlset>")
     write("/robots.txt", f"User-agent: *\nAllow: /\nSitemap: {DOMAIN}/sitemap.xml\n")
     write("/.nojekyll", "")
@@ -399,10 +399,14 @@ def main():
     write("/assets/search-index.json", safe_json(index))
     not_found = '<header class="page-opening"><span class="label">404 / An unexpected turning</span><h1>A loose thread.</h1><div class="page-dek"><p>This address doesn’t lead to a page.<br>The collection is still here.</p><p><a href="/futurememo/">Find an essay in the complete index ↗</a><br><a href="/">Return to the opening collection ↗</a></p></div></header><section class="lost-links"><h2>Another way in.</h2>' + "".join(f'<p><a href="{row["url"]}">{esc(row["title"])}</a></p>' for row in rows[:5]) + '</section>'
     write("/404.html", layout("Not found", "Find a path back into the writing.", not_found, "/404.html", meta={"noindex": True}))
-    for src, dest in [("/home", "/"), ("/member-site-homepage-1", "/"), ("/futurememo/tag", "/futurememo/"), ("/futurememo/tag/June+2024+Edition", "/futurememo/"), *[(f"/store/p/{slug}", "/store/") for slug in ["buy-me-a-coffee", "chemex", "iced-coffee", "pour-over"]]]:
+    for src, dest in [("/agentfleet", FLEET_PATH), ("/home", "/"), ("/member-site-homepage-1", "/"), ("/futurememo/tag", "/futurememo/"), ("/futurememo/tag/June+2024+Edition", "/futurememo/"), *[(f"/store/p/{slug}", "/store/") for slug in ["buy-me-a-coffee", "chemex", "iced-coffee", "pour-over"]]]:
         body = f'<section class="page-opening"><span class="label">A change of address</span><h1>This way.</h1><p>This page has moved. <a href="{dest}">Continue to its new home ↗</a></p></section>'
         page = layout("This page has moved", "A preserved route from the original site.", body, dest, meta={"noindex": True})
-        page = page.replace("</head>", f'<meta http-equiv="refresh" content="0;url={dest}"></head>')
+        redirect = f'<meta http-equiv="refresh" content="0;url={dest}">'
+        if dest == FLEET_PATH:
+            # A static refresh alone would lose the house in a bookmarked ?at= link.
+            redirect = f'<script defer src="/assets/agentfleet/redirect.js" data-to="{dest}"></script><noscript>{redirect}</noscript>'
+        page = page.replace("</head>", redirect + "</head>")
         write(src + "/index.html", page)
     feeds(rows, data["pages"], dated)
     if args.preview_guide:

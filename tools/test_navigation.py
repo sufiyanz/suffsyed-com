@@ -144,6 +144,9 @@ def main():
         assert page.locator("#artwork-dialog").is_visible()
         page.keyboard.press("Escape")
         assert page.locator("#artwork-dialog").is_hidden()
+        page.goto(args.url + "/agentfleet/?at=lighthouse#main", wait_until="commit")
+        page.wait_for_url(args.url + "/aiternia/?at=lighthouse#main")
+        assert page.locator("[data-fleet-window]").get_attribute("src").endswith("/lighthouse.webp")
         context.close()
         for width in (320, 390, 1440):
             context = browser.new_context(java_script_enabled=False, viewport={"width": width, "height": 1000})

@@ -140,16 +140,18 @@ class JournalTests(unittest.TestCase):
 
     def test_agentfleet_doorway_and_world(self):
         home = self.pages[OUT / "index.html"]
-        world = self.pages[OUT / "agentfleet" / "index.html"]
+        world = self.pages[OUT / "aiternia" / "index.html"]
+        self.assertEqual(world.select_one('link[rel="canonical"]')["href"], "https://suffsyed.com/aiternia/")
+        self.assertEqual(world.select_one('meta[property="og:url"]')["content"], "https://suffsyed.com/aiternia/")
         doorway = home.select_one("main > .doorway")
         houses = json.loads(world.select_one("script[data-fleet-houses]").string)
         ids = [house["id"] for house in houses]
         # The world's name, a step in and a postcard from one of its agents, all leading to the writer's door. The card's
         # own cover is the same link for the pointer only, so a keyboard meets the step once.
         links = doorway.select("a")
-        at = links[0]["href"].removeprefix("/agentfleet/?at=")
+        at = links[0]["href"].removeprefix("/aiternia/?at=")
         self.assertIn(at, ids)
-        self.assertEqual({a["href"] for a in links}, {f"/agentfleet/?at={at}"})
+        self.assertEqual({a["href"] for a in links}, {f"/aiternia/?at={at}"})
         self.assertEqual([(a.get("tabindex"), a.get("aria-hidden")) for a in links], [(None, None), ("-1", "true")])
         self.assertEqual(doorway.select_one("h2").get_text(), world.select_one(".fleet-arrival__title").get_text())
         # Both views show the sender's house. The night picture grows into the world's arrival image at ?at=<id>.
@@ -254,7 +256,7 @@ class JournalTests(unittest.TestCase):
 
     def test_agentfleet_glen_keeps_hours(self):
         from agentfleet import check_errands, within
-        world = self.pages[OUT / "agentfleet" / "index.html"]
+        world = self.pages[OUT / "aiternia" / "index.html"]
         houses = json.loads(world.select_one("script[data-fleet-houses]").string)
         errands = json.loads(world.select_one("script[data-fleet-errands]").string)
         # The day's two rounds call at every house: letters at dawn, lanterns at dusk, each from a house in the glen.
@@ -348,6 +350,8 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(len(soup.select(".site-header .site-signature")), 1)
             self.assertFalse(soup.select(".site-header .site-name"))
             self.assertEqual(len(soup.select(".site-footer")), 1)
+            self.assertEqual(soup.select_one('.site-footer a[href="/aiternia/"]').get_text(), "AIternia")
+            self.assertFalse(soup.select('a[href^="/agentfleet/"]'))
             self.assertEqual([a.get_text() for a in soup.select(".site-footer > nav a")[:2]],
                              ["Future (Memo)", "About (Me)"])
             self.assertFalse(soup.select('.site-header a[href="/lightworks/"], .site-footer a[href="/lightworks/"]'))
@@ -591,6 +595,12 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(stamps, sorted(stamps, reverse=True))
         xml = ET.parse(OUT / "sitemap.xml")
         self.assertEqual(len(xml.findall("{*}url")), 31)
+        urls = {node.text for node in xml.findall("{*}url/{*}loc")}
+        self.assertIn("https://suffsyed.com/aiternia/", urls)
+        self.assertNotIn("https://suffsyed.com/agentfleet/", urls)
+        moved = self.pages[OUT / "agentfleet" / "index.html"]
+        self.assertEqual(moved.select_one('meta[name="robots"]')["content"], "noindex")
+        self.assertEqual(moved.select_one('meta[http-equiv="refresh"]')["content"], "0;url=/aiternia/")
         for route in ["home", "member-site-homepage-1", "futurememo/tag", "futurememo/tag/June+2024+Edition", "store/p/buy-me-a-coffee", "store/p/chemex", "store/p/iced-coffee", "store/p/pour-over"]:
             self.assertTrue((OUT / route / "index.html").exists())
         self.assertTrue((OUT / ".nojekyll").exists())

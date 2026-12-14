@@ -6,14 +6,14 @@ from pathlib import Path
 
 from PIL import Image
 
-PATH = "/agentfleet/"
+PATH = "/aiternia/"
 # Painted by the world's own renderer (the lighthouse at 15:00, seed 7) and kept with its sources in site/agentfleet;
 # the build copies it across and only resizes it.
 POSTER = "/assets/agentfleet/glen.webp"
 POSTER_WIDTHS = (640, 1280, 1920)
 SIZES = "100vw"
 # Each house's own corner of the glen, from 960×720 sources in site/agentfleet/houses.
-# Arriving at /agentfleet/?at=<id>, the world wears that house's picture until the glen is painted.
+# Arriving at /aiternia/?at=<id>, the world wears that house's picture until the glen is painted.
 HOUSES = "/assets/agentfleet/houses/"
 ARRIVAL = "/assets/agentfleet/arrival.js"
 HOUSE_WIDTHS = (320, 640)
