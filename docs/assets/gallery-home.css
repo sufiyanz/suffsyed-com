@@ -34,6 +34,10 @@ html.gallery-home .gallery-masthead[data-turning="instant"]::after,
 html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction { transition: none; }
 .gallery-home .skip { z-index: 50; }
 .gallery-home .note-stage { padding: calc(var(--masthead-height) + var(--stage-gap)) 0 var(--stage-foot); }
+/* A swipe just after opening #aiternia can bring the waiting sheets up from below the viewport before the deal. */
+@media screen {
+  .gallery-home [data-paper-phase="wait"] .paper-layer { visibility: hidden; }
+}
 .gallery-home .note-field { height: max(320px, calc(100svh - var(--masthead-height) - var(--stage-gap) - 56px - var(--stage-foot))); }
 .gallery-home .live-environment:is([data-live-kind="suminagashi"], [data-live-kind="network"], [data-live-kind="typewriter"], [data-live-kind="waterline"]) { top: calc(-1 * var(--stage-gap)); }
 /* The sea runs on under the toolbar to the foot of the stage. */
@@ -106,93 +110,79 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
   padding: 36px var(--page-right) 36px var(--page-left); background: var(--site-ground);
 }
 .library-colophon .cover-role { max-width: 54ch; padding: 0; font: 400 16px/1.5 var(--font-body); }
-/* agent(fleet): AIternia's door, in the home page's own ink: its name and a step in, like future(memo)'s above it, and
-   a postcard from one of the agents who lives there. Nothing of the world loads here; stepping through grows the
-   stamp, the writer's house, into the world's window, and Back carries it home. (The @view-transition opt-in rides
-   inline in the head.) */
+/* The picture on the postcard grows into the game's window. The opt-in rides inline in the head. */
 ::view-transition-group(.agentfleet) { animation-duration: .65s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
 ::view-transition-old(.agentfleet), ::view-transition-new(.agentfleet) { height: 100%; object-fit: fill; }
 .doorway {
-  display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 64px;
-  padding: 96px var(--page-right) 112px var(--page-left); background: var(--site-ground); color: var(--site-ink);
+  display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: clamp(36px, 5vw, 80px);
+  padding: 88px var(--page-right) 104px var(--page-left); background: var(--site-ground); color: var(--site-ink);
   --doorway-fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .15 0 0 0 0 .12 .22 0 0 0 -.07'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23f)'/%3E%3C/svg%3E");
 }
 /* The name in the essays' serif, so its I stands apart from an l. */
 .gallery-home .doorway .chapter-heading h2 { max-width: none; font-family: var(--font-editorial); letter-spacing: -.035em; }
+.doorway .section-deck { max-width: 39ch; margin-top: 22px; text-wrap: pretty; }
+.doorway .section-deck p + p { margin-top: 1em; }
 /* Another card beneath this one: there are more letters where it came from. */
-.doorway-post { position: relative; justify-self: center; width: min(100%, 600px); }
+.doorway-post { position: relative; justify-self: center; width: min(96%, 660px); }
 .doorway-post::before {
-  content: ""; position: absolute; inset: 0; rotate: 2.2deg; translate: 12px 10px;
+  content: ""; position: absolute; inset: 0; rotate: 2.2deg; translate: 8px 10px;
   background: var(--doorway-fibre) 0 0 / 180px 180px, #e4dac0; box-shadow: 0 1px 2px #29272026, 0 18px 36px -24px #29272059;
 }
-/* The back of a postcard: the message on the left, a rule, then the stamp and who it's for. */
 .doorway-card {
-  position: relative; box-sizing: border-box; min-height: 400px; padding: 18px 28px 30px;
-  display: grid; grid-template: "kind kind" auto "message stamped" auto "message to" 1fr / minmax(0, 1fr) minmax(190px, .74fr); column-gap: 24px;
-  background: var(--doorway-fibre) 0 0 / 180px 180px, var(--paper, #ece3cf);
+  position: relative; padding: clamp(10px, 1.15vw, 17px);
+  background: var(--doorway-fibre) 0 0 / 180px 180px, var(--site-paper);
   box-shadow: 0 1px 1px #2927201f, 0 3px 8px #29272012, 0 26px 50px -26px #29272080;
   rotate: -2deg; transition: rotate .6s cubic-bezier(.2, .7, .2, 1), translate .6s cubic-bezier(.2, .7, .2, 1), box-shadow .6s ease;
 }
-.doorway-kind {
-  grid-area: kind; margin: 0 0 16px; text-align: center;
-  font: 400 10px/1 var(--font-technical); letter-spacing: .4em; text-transform: uppercase; color: var(--site-muted);
-}
-.doorway-message { grid-area: message; padding-right: 24px; border-right: 1px solid #29272038; }
-.doorway-note { margin: 0; font: italic 400 16px/1.45 var(--font-editorial); text-wrap: pretty; }
-.doorway-note p { margin: 0 0 .6em; }
-.doorway-from { margin: 16px 0 0; font: 400 22px/1.1 var(--font-editorial); letter-spacing: -.01em; }
-.doorway-from span {
-  display: block; margin-top: 6px; font: 400 10px/1.4 var(--font-technical); letter-spacing: .06em; text-transform: uppercase; color: var(--site-muted);
-}
-.doorway-stamped { grid-area: stamped; position: relative; display: flex; align-items: start; justify-content: end; }
-/* Perforated: half-holes punched along every edge, the paper margin round the picture left standing. */
-.doorway-stamp {
-  --r: 3px; display: block; box-sizing: border-box; width: 112px; aspect-ratio: 5 / 4; padding: 7px; rotate: 2deg; background: #fbf8f0;
-  -webkit-mask: radial-gradient(var(--r), #0000 97%, #000) calc(-1.5 * var(--r)) calc(-1.5 * var(--r)) / calc(3 * var(--r)) calc(3 * var(--r)) round,
-    linear-gradient(#000 0 0) 50% / calc(100% - 3 * var(--r)) calc(100% - 3 * var(--r)) no-repeat;
-  mask: radial-gradient(var(--r), #0000 97%, #000) calc(-1.5 * var(--r)) calc(-1.5 * var(--r)) / calc(3 * var(--r)) calc(3 * var(--r)) round,
-    linear-gradient(#000 0 0) 50% / calc(100% - 3 * var(--r)) calc(100% - 3 * var(--r)) no-repeat;
+.doorway-view {
+  position: relative; aspect-ratio: 4 / 3; background: #c9c7a8;
   view-transition-name: agentfleet-window; view-transition-class: agentfleet;
 }
-.doorway-stamp img { display: block; width: 100%; max-width: none; height: 100%; object-fit: cover; background: #c9c7a8; }
-/* Until the study's script gives it its scroll, the study is one screen tall and the doorway sits close enough to the
-   fold for Chromium's wide lazy-load margin to fetch the stamp on every visit. The picture stays undisplayed, its stamp
-   held open at full size, until the study has its scroll; the doorway then lies far below and ordinary lazy loading
-   brings it in as a reader nears it. (Not content-visibility: Chromium counts a skipped box pushed down by the study as
-   a layout shift across the whole screen.) */
-@media (scripting: enabled) {
-  .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-stamp img { display: none; }
+.doorway-day { display: none; }
+/* The light comes on as the reader reaches the shore. Without a scroll timeline, show the lit scene. */
+@keyframes doorway-dusk { from { opacity: 1; } to { opacity: 0; } }
+@supports (animation-timeline: view()) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .doorway-day {
+      display: block; position: absolute; inset: 0;
+      animation: doorway-dusk auto ease-in-out both; animation-timeline: view(); animation-range: entry 25% entry 100%;
+    }
+  }
 }
+/* Hold both lazy pictures out of Chromium's fetch margin until the paper study has its full scroll height. */
+@media (scripting: enabled) {
+  .note-study:not([data-paper-segments], [data-paper-failed]) ~ .doorway .doorway-view img { display: none; }
+}
+.doorway-message { position: relative; padding: 22px 25% 8px 8px; }
+.doorway-note { margin: 0; font: 400 clamp(17px, 1.5vw, 22px)/1.24 var(--font-editorial); letter-spacing: -.012em; text-wrap: pretty; }
+.doorway-from { margin-top: 12px; font: 400 10px/1.5 var(--font-technical); text-transform: uppercase; letter-spacing: .04em; }
+.doorway-from span { display: inline-block; color: var(--site-muted); }
 .doorway-postmark {
-  position: absolute; top: 34px; right: 4px; width: 176px; height: auto; overflow: visible; rotate: -7deg; pointer-events: none;
+  position: absolute; top: 20px; right: 11%; width: 12%; height: auto; overflow: visible; rotate: -10deg; pointer-events: none;
   color: #343a66; opacity: .7; mix-blend-mode: multiply; fill: none; stroke: currentColor; stroke-width: 1.6;
 }
 .doorway-postmark text { fill: currentColor; stroke: none; font: 400 13px/1 var(--font-technical); }
 .doorway-postmark .doorway-postmark__date { font: 400 30px/1 var(--font-editorial); }
 .doorway-postmark g { stroke-width: 2.4; stroke-linecap: round; }
-.doorway-to { grid-area: to; align-self: end; margin: 0; font: italic 400 17px/1 var(--font-editorial); }
-.doorway-to span { display: block; padding: 16px 0 6px 6px; border-bottom: 1px solid #29272052; }
-/* The whole card leads in too, alongside the step in: for the pointer only, as the step is the same link. */
+/* The card and the text link go to the same place, with a single keyboard stop. */
 .doorway-go { position: absolute; inset: 0; z-index: 1; }
-.doorway:has(.doorway-go:hover, .reading-action:is(:hover, :focus-visible)) .doorway-card {
-  rotate: -.8deg; translate: 0 -6px; box-shadow: 0 1px 1px #2927201f, 0 6px 14px #29272014, 0 40px 64px -30px #29272080;
-}
 .doorway:has(.doorway-go:hover) .reading-action > [aria-hidden] { background: var(--site-ink); color: var(--site-paper); }
-@media (prefers-reduced-motion: reduce) {
-  .doorway-card { transition: none; }
-  .doorway:has(.doorway-go:hover, .reading-action:is(:hover, :focus-visible)) .doorway-card { rotate: -2deg; translate: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .doorway:has(.doorway-go:hover, .reading-action:is(:hover, :focus-visible)) .doorway-card {
+    rotate: -.8deg; translate: 0 -6px; box-shadow: 0 1px 1px #2927201f, 0 6px 14px #29272014, 0 40px 64px -30px #29272080;
+  }
 }
 @media (max-width: 1050px) {
   .gallery-home .writing { gap: 36px; grid-template-columns: .8fr 1.2fr; }
   .gallery-home .writing-plane { grid-template-columns: minmax(0, 1fr) 112px; gap: 20px; }
-  .doorway { gap: 36px; grid-template-columns: .8fr 1.2fr; }
-  .doorway-card { min-height: 0; }
-}
-/* Too narrow for the card beside the words: the card goes under them, still its full width. */
-@media (max-width: 900px) {
-  .doorway { display: block; }
-  .doorway .chapter-heading { margin-bottom: 56px; }
-  .doorway-post { margin-inline: auto; }
+  .doorway { padding-block: 64px 80px; }
+  .doorway .chapter-heading { gap: 22px; }
+  .doorway .section-context { margin-bottom: 24px; }
+  .doorway .section-deck { font-size: 16px; margin-top: 16px; }
+  .doorway-message { padding: 16px 6px 6px; }
+  .doorway-note { padding-right: 64px; }
+  .doorway-postmark { top: 14px; right: 0; width: 56px; }
+  .doorway-postmark g { display: none; }
 }
 @media (max-width: 700px) {
   .gallery-home .writing { display: block; padding-block: 48px; }
@@ -202,19 +192,13 @@ html.gallery-home .gallery-masthead[data-turning="instant"] .note-introduction {
   .gallery-home .writing-plane { grid-template-columns: minmax(0, 1fr) 88px; gap: 16px; }
   .gallery-home .writing-list h3 { font-size: 25px; }
   .library-colophon { display: block; padding-block: 28px; }
-  /* On a phone the card reads top to bottom: the stamp in the corner with the message round it, then the address. */
-  .doorway { padding-block: 56px 80px; }
-  .doorway .chapter-heading { margin-bottom: 48px; }
-  .doorway-post { width: auto; margin-right: 8px; }
-  .doorway-post::before { rotate: 2deg; translate: 8px 8px; }
-  .doorway-card { display: block; aspect-ratio: auto; padding: 16px 20px 24px; rotate: -1.2deg; }
-  .doorway-stamped { float: right; width: 140px; height: 104px; margin: 0 0 4px 14px; }
-  .doorway-stamp { width: 92px; padding: 6px; }
-  .doorway-postmark { top: 28px; right: 2px; width: 150px; }
-  .doorway-message { padding: 0; border: 0; }
-  .doorway-note { font-size: 15.5px; }
-  .doorway-to { clear: both; margin-top: 18px; font-size: 16px; }
-  .doorway:has(.doorway-go:hover, .reading-action:is(:hover, :focus-visible)) .doorway-card { rotate: -.4deg; }
+  .doorway { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 36px 56px; }
+  .gallery-home .doorway .chapter-heading { margin: 0; gap: 16px; }
+  .doorway .section-context { margin-bottom: 16px; }
+  .doorway-post { max-width: 480px; }
+  .doorway-post::before { translate: 5px 6px; }
+  .doorway-card { rotate: -1.2deg; }
+  .doorway-from { margin-top: 8px; }
   .library-colophon .text-link { margin-top: 16px; }
 }
 @media (forced-colors: active) {

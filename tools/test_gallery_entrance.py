@@ -300,6 +300,7 @@ def main():
         assert steps[2]["t"] - wait["t"] >= 600, steps
         assert steps[3]["cover"] == "on" and not steps[3]["leaving"], steps
         assert page.evaluate("scrollY") == 0
+        assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/agentfleet/'))")
         # Scrolling into the next essay's stretch sweeps the sheets up and away while the room dims; the next room
         # arrives, then its sheets are dealt in from below. Scrolling back reverses every direction.
         segments = []
@@ -328,6 +329,14 @@ def main():
         held = page.evaluate(TICKS)
         page.wait_for_timeout(1200)
         assert page.evaluate(TICKS) == held
+        # The postcard lights up as it enters the viewport, without starting the game on the homepage.
+        picture = page.locator(".doorway-view")
+        if page.locator(".doorway-day").is_visible():
+            for edge, opacity in [("top", 1), ("bottom", 0)]:
+                picture.evaluate("(el, edge) => scrollBy(0, el.getBoundingClientRect()[edge] - innerHeight)", edge)
+                page.wait_for_function("o => +getComputedStyle(document.querySelector('.doorway-day')).opacity === o", arg=opacity)
+        picture.evaluate("el => Promise.all([...el.querySelectorAll('img')].filter(i => i.offsetWidth).map(i => i.decode()))")
+        assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/agentfleet/') && r.name.endsWith('.js'))")
         scroll_to_essay(page, rows, 4)
         page.wait_for_function("!document.querySelector('[data-live-environment]').hasAttribute('data-live-paused')")
         page.wait_for_function(f"previous => {TICKS} > previous", arg=held, timeout=10000)

@@ -12,8 +12,8 @@ PATH = "/agentfleet/"
 POSTER = "/assets/agentfleet/glen.webp"
 POSTER_WIDTHS = (640, 1280, 1920)
 SIZES = "100vw"
-# Each house's own corner of the glen, painted the same way (15:00, seed 7, nobody visiting) from 960×720 sources in
-# site/agentfleet/houses. Arriving at /agentfleet/?at=<id>, the world wears that house's picture until the glen is painted.
+# Each house's own corner of the glen, from 960×720 sources in site/agentfleet/houses.
+# Arriving at /agentfleet/?at=<id>, the world wears that house's picture until the glen is painted.
 HOUSES = "/assets/agentfleet/houses/"
 ARRIVAL = "/assets/agentfleet/arrival.js"
 HOUSE_WIDTHS = (320, 640)
@@ -102,12 +102,13 @@ def check_doorway(doorway, agents):
     """The home page's postcard is written by one of the house agents, in its own voice, to whoever's reading."""
     doorway = doorway or {}
     card = doorway.get("postcard") or {}
-    if not (doorway.get("context") and doorway.get("deck")):
-        raise ValueError("agent(fleet) the home doorway needs its context and deck")
+    deck = doorway.get("deck")
+    if not (doorway.get("context") and isinstance(deck, list) and deck and all(isinstance(p, str) and p.strip() for p in deck)):
+        raise ValueError("agent(fleet) the home doorway needs its context and introductory paragraphs")
     if card.get("from") not in agents:
         raise ValueError(f'agent(fleet) the home postcard is from {card.get("from")!r}, who isn\'t one of the house agents')
-    if not (card.get("note") and card.get("to") and card.get("postmark")):
-        raise ValueError("agent(fleet) the home postcard needs its note, its address and its postmark")
+    if not (isinstance(card.get("note"), str) and card["note"].strip() and card.get("postmark")):
+        raise ValueError("agent(fleet) the home postcard needs its note and postmark")
 
 
 def check_gatherings(gatherings, taken):
@@ -377,7 +378,7 @@ def house_srcset(hid, size):
 
 
 def house_alt(house):
-    return f'{house["place"]} seen from above, its agents at work in the yard.'
+    return house.get("windowAlt") or f'{house["place"]} seen from above, its agents at work in the yard.'
 
 
 def poster(size, sizes, attrs):
@@ -521,7 +522,7 @@ def postmark(where):
     """A rubber datestamp beside the stamp, its killer bars run across it. The date is forever."""
     ring = f"AIternia · {where} · ".upper()
     bars = "".join(f'<path d="M106 {y}' + "q6-4.5 12 0t12 0" * 5 + '"/>' for y in (40, 53, 66, 79))
-    return ('<svg class="doorway-postmark" viewBox="0 0 240 120" aria-hidden="true" focusable="false">'
+    return ('<svg class="doorway-postmark" viewBox="0 0 120 120" aria-hidden="true" focusable="false">'
             '<path id="doorway-ring" d="M16 60a44 44 0 1 1 88 0a44 44 0 1 1-88 0" fill="none"/>'
             '<circle cx="60" cy="60" r="55"/><circle cx="60" cy="60" r="33"/>'
             f'<text><textPath href="#doorway-ring" textLength="268" lengthAdjust="spacing">{escape(ring)}</textPath></text>'
@@ -529,29 +530,27 @@ def postmark(where):
 
 
 def render_doorway(data, house_size):
-    """AIternia's door on the home page, in the home page's own words and ink: its name, a line, a step in, and a postcard
-    from one of the agents who lives there. The stamp is the writer's house, with the very sources the world asks for
-    when it's arrived at, so stepping through grows the stamp into the world's window, at the writer's door. No script."""
+    """Suff introduces the game; a resident sends a picture postcard. The night picture is the arrival image."""
     door, card = data["doorway"], data["doorway"]["postcard"]
     house, agent = next((h, a) for h in data["houses"] for a in h["agents"] if a["id"] == card["from"])
     href = f'{PATH}?at={house["id"]}'
-    stamp = (f'<img src="{HOUSES}{house["id"]}.webp" srcset="{house_srcset(house["id"], house_size)}" sizes="{SIZES}" '
-             f'width="{house_size[0]}" height="{house_size[1]}" alt="" loading="lazy" decoding="async">')
-    note = "".join(f"<p>{escape(line)}</p>" for line in card["note"])
-    to = "".join(f"<span>{escape(line)}</span>" for line in card["to"])
-    return f'''<section class="doorway" aria-labelledby="doorway-title">
+    size = f'width="{house_size[0]}" height="{house_size[1]}"'
+    deck = "".join(f'<p>{escape(line)}</p>' for line in door["deck"])
+    return f'''<section class="doorway" id="aiternia" aria-labelledby="doorway-title">
 <header class="chapter-heading"><div><p class="section-context">{escape(door["context"])}</p>
-<h2 id="doorway-title">{escape(data["arrival"]["title"])}</h2><p class="section-deck">{escape(door["deck"])}</p></div>
-<div class="section-actions"><a class="text-link reading-action" href="{href}">Step in <span aria-hidden="true">↗</span></a></div>
+<h2 id="doorway-title">{escape(data["arrival"]["title"])}</h2><div class="section-deck">{deck}</div></div>
+<div class="section-actions"><a class="text-link reading-action" href="{href}">Explore {escape(data["arrival"]["title"])} <span aria-hidden="true">↗</span></a></div>
 </header>
 <div class="doorway-post">
-<div class="doorway-card" style="--paper:{escape(house["paper"])}">
-<p class="doorway-kind" aria-hidden="true">Post card</p>
-<div class="doorway-stamped"><span class="doorway-stamp">{stamp}</span>{postmark(card["postmark"])}</div>
-<div class="doorway-message"><blockquote class="doorway-note">{note}</blockquote>
-<p class="doorway-from">{escape(agent["name"])}<span>{escape(house["name"])}, {escape(card["postmark"].lower())}</span></p></div>
-<p class="doorway-to">{to}</p>
+<figure class="doorway-card">
 <a class="doorway-go" href="{href}" tabindex="-1" aria-hidden="true"></a>
+<div class="doorway-view">
+<img src="{HOUSES}{house["id"]}.webp" srcset="{house_srcset(house["id"], house_size)}" sizes="{SIZES}" {size} alt="{escape(house_alt(house))}" loading="lazy" decoding="async">
+<img class="doorway-day" src="{HOUSES}{house["id"]}-day.webp" {size} alt="" loading="lazy" decoding="async">
 </div>
+<figcaption class="doorway-message"><blockquote class="doorway-note">“{escape(card["note"])}”</blockquote>
+<p class="doorway-from">{escape(agent["name"])} <span>· {escape(house["name"])}</span></p>
+{postmark(card["postmark"])}</figcaption>
+</figure>
 </div>
 </section>'''

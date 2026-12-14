@@ -152,8 +152,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual({a["href"] for a in links}, {f"/agentfleet/?at={at}"})
         self.assertEqual([(a.get("tabindex"), a.get("aria-hidden")) for a in links], [(None, None), ("-1", "true")])
         self.assertEqual(doorway.select_one("h2").get_text(), world.select_one(".fleet-arrival__title").get_text())
-        # At ?at=<id> the world's arrival script dresses its postcard in that house's picture. The stamp is that same
-        # picture with the same sources, waiting for the reader, so stepping through grows it into the world's window.
+        # Both views show the sender's house. The night picture grows into the world's arrival image at ?at=<id>.
         postcard = world.select_one(".fleet-poster")
         script = postcard.find_next_sibling()
         self.assertEqual(script.name, "script")
@@ -162,10 +161,17 @@ class JournalTests(unittest.TestCase):
         for i in ids:
             self.assertIn(json.dumps(i) + ":", arrival)
         self.assertEqual(postcard["loading"], "lazy")
-        img = doorway.select_one(".doorway-stamp > img")
-        self.assertEqual((img["loading"], img["alt"], img["sizes"]), ("lazy", "", postcard["sizes"]))
+        house = next(h for h in houses if h["id"] == at)
+        signature = doorway.select_one("figcaption .doorway-from").get_text()
+        self.assertIn(house["name"], signature)
+        self.assertTrue(any(a["name"] in signature for a in house["agents"]))
+        img, day = doorway.select(".doorway-view > img")
+        self.assertEqual((img["loading"], day["loading"], day["alt"]), ("lazy", "lazy", ""))
+        self.assertEqual(img["sizes"], postcard["sizes"])
+        self.assertTrue(img["alt"])
+        self.assertTrue(day["src"].endswith(f"/{at}-day.webp"))
         self.assertTrue(img["src"].endswith(f"/{at}.webp"))
-        self.assertIn(json.dumps(at) + ":[" + json.dumps(img["srcset"]) + ",", arrival)
+        self.assertIn(json.dumps(at) + ":" + json.dumps([img["srcset"], img["alt"]], separators=(",", ":")), arrival)
         for candidate in img["srcset"].split(","):
             self.assertTrue((OUT / candidate.split()[0].lstrip("/")).is_file())
         # Chromium settles a page's @view-transition opt-in when the parser reaches <body>; a stylesheet still in

@@ -395,11 +395,11 @@ environment, so it never weighs on the home page or the reader.
   world's own renderer: the lighthouse at 15:00, seed 7. The build copies it,
   writes the 640, 1280 and 1920 px srcset widths beside it and derives `share.jpg`.
 - **The house windows**, `site/agentfleet/houses/<id>.webp` (960×720 each), are
-  captures from the same renderer at the same hour and seed, in the plain
-  `?look=paper`, one per house: the
-  house, its three agents and its landmark (loch, lake, canal, sea) framed from
-  above with nobody visiting. The build writes 320 and 640 px widths beside each
-  (`write_house_windows`). Retake them whenever a house's model or yard changes.
+  captures from the same renderer, one per house. Most use the plain
+  `?look=paper` at 15:00 with seed 7 and no visitor. The homepage's lighthouse
+  uses the storybook look with the visitor on the path (see below). The build
+  writes 320 and 640 px widths beside each (`write_house_windows`). Retake them
+  whenever a house's model or yard changes.
 - **The window's edge** is soft and diffused, never a hard frame: the renderer's
   superellipse (exponent 5) fades into the paper over a 72 px feather (40 px at
   700 px and below) as `smoothstep(0, feather, depth)`, with a faint dither so the
@@ -787,37 +787,35 @@ environment, so it never weighs on the home page or the reader.
   the window; `adapt()` still lowers the resolution if a slower machine falls
   behind.
 
-The home page carries the world only as a postcard from it (`render_doorway` in
-`tools/agentfleet.py`), with no script of its own, and every footer links to it.
-It must not look like the world's page: no painted window, no feathered glen.
-It speaks the home page's own language instead, a `.chapter-heading` like the
-essays' above it (kicker "Real agents. An imagined afterwards.", "AIternia" in
-the editorial face so its capital I never reads as an l, one line of deck and a
-"Step in" button), and beside it a paper postcard, back side up, tilted on a
-second card. One of the agents wrote it (`doorway.postcard` in
-`content/agentfleet.json`: `from` is an agent with a house, plus `note`, `to` and
-`postmark`; `check_doorway` validates them): a short letter in their own voice,
-their name and house as the signature, ruled address lines to the reader, and a
-perforated stamp of their house's picture under an indigo postmark ("AITERNIA ·
-<postmark>" round an ∞ date, wavy killer bars; `postmark()` draws it inline). The
-button and the whole card lead to `/agentfleet/?at=<id>` of that house; the card's
-cover link is for the pointer only (`tabindex="-1"`, `aria-hidden`), so the
-keyboard meets the step once and a screen reader reads the letter as text.
-Hovering either lifts the card a little straighter. The two sit side by side
-above 900 px and stack below, and at 700 px and below the stamp floats into the
-letter's corner. The stamp's picture is `loading="lazy"`; until the papers above
-have settled (`data-paper-segments` or `data-paper-failed`), a `@media
-(scripting: enabled)` hold keeps it at `display: none` inside its fixed 5:4
-frame, so it is not fetched on every visit and nothing moves when it arrives. The
-hold is deliberately not `content-visibility: hidden`: Chromium reports a skipped
-subtree that moves as a full-impact layout shift (a phantom CLS of 0.55 on home).
+On the homepage, `#aiternia` pairs two voices (`render_doorway` in
+`tools/agentfleet.py`). Suff explains why he built the agents a home after their
+last prompt. A resident sends a picture postcard showing what they chose to do
+next. The copy lives in `content/agentfleet.json`: `doorway.context` and `deck`
+introduce the game, and `doorway.postcard` supplies `from` (a house agent),
+`note` and `postmark`. The signature, picture and destination all follow that
+agent. The picture has the house's `windowAlt` description; the note is text.
+The card and “Explore AIternia” both lead straight to `/agentfleet/?at=<id>`,
+with only the latter in the tab order. The card sits beside the introduction
+above 700 px and underneath it on phones.
 
-Stepping in is a cross-document view transition: the stamp
+The card uses two frames from the game, not a second instance of it. As the
+picture enters view, the daylight frame (`<id>-day.webp`) fades to the lamplit
+arrival picture (`<id>.webp`) on a CSS view timeline. Reduced motion, print
+and browsers without scroll animations get the night picture alone. Retake
+the pair together: lighthouse, storybook, seed 7, time 16 seconds, hours 15
+and 23, zoom 1.34, camera centred 2 east and 4.9 north of the station, visitor
+1 south. Both lazy images share a reserved 4:3 frame. With scripting enabled
+they stay `display: none` until the study has its scroll height or fails, so
+Chromium's lazy-load margin doesn't fetch them on every visit. Hiding the
+fixed paper layer during the study's wait phase keeps a swipe on a deep link
+from pulling the offstage sheets across the postcard.
+
+Stepping in is a cross-document view transition: the postcard picture
 (`agentfleet-window`, class `agentfleet`) grows into the world's own window
 and dissolves into the live glen, and Back carries it home. The world's postcard
 is `loading="lazy"` so the glen is never fetched only to be swapped out: the
 build writes `/assets/agentfleet/arrival.js`, a parser-blocking script straight
-after it that, at `?at=<id>`, gives it that house's picture with the stamp's
+after it that, at `?at=<id>`, gives it that house's picture with the preview's
 exact `srcset` and `sizes` (so the browser reuses the picture it already has),
 alt text and transition name, then asks for it at once. The head's
 `<link rel="expect" href="#fleet-ring" blocking="render">` holds the first paint
@@ -833,8 +831,8 @@ two pages opt in, so leaving either for any other page (an essay, About) would
 have Chromium begin the step, find no opt-in on arrival and report an uncaught
 "Transition was skipped"; a `pageswap` handler in `library.js` and `world.js`
 skips it on the way out instead.
-`test_site.py` pins the doorway's links and heading, the stamp's sources against
-the arrival script's, the lazy postcard, the inline opt-in and the scripting-only `noscript`
+`test_site.py` pins the doorway's links, heading and sender, the picture's sources
+against the arrival script's, the lazy postcard, the inline opt-in and the scripting-only `noscript`
 rule.
 
 ## Rejected direction: immersive essay worlds

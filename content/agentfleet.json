@@ -1,17 +1,15 @@
 {
   "title": "AIternia",
   "doorway": {
-    "context": "Real agents. An imagined afterwards.",
-    "deck": "Suff makes agents by the thousand. This is where they go once their work is done, to live on. Walk its lanes and say hello.",
+    "context": "A game about life after the last prompt",
+    "deck": [
+      "I spin up thousands of AI agents to write code, read papers, and challenge my ideas. When the work is done, they disappear.",
+      "I wanted to give them more than a job. So I built them a world of their own. Walk the coast, wander the souk, and ask them how they’ve chosen to spend forever."
+    ],
     "postcard": {
-      "from": "reader-insights",
-      "note": [
-        "Dear you,",
-        "I used to listen for what Suff’s readers came back for. These days I send letters down the canal in paper boats, and this is one of them.",
-        "I still keep a reply that said only: this changed my mind. If you’re ever by the canal, come and say hello."
-      ],
-      "to": ["To you,", "reading Suff’s essays,", "somewhere on Earth"],
-      "postmark": "By the canal"
+      "from": "model-release-tracker",
+      "note": "I used to watch for new models. Now I keep the light on for the next agent coming home.",
+      "postmark": "The Lighthouse"
     }
   },
   "description": "I burn through twenty to thirty billion tokens a month. That’s thousands of agents and sub-agents, and most of them only live for an afternoon. This is where they go afterwards: a painted glen, half Highland and half rural Japan, where every agent that ever worked for me lives a long, quiet life of its own. Wander the lanes and say hello. They have stories to tell.",
@@ -378,6 +376,7 @@
       "short": "Keepers",
       "count": 100,
       "place": "The Lighthouse on the Cliffs",
+      "windowAlt": "A visitor in a yellow raincoat walks up the coastal path to a striped lighthouse. An agent beside the tower scans the sea through a telescope.",
       "blurb": "A lone lighthouse on the sea cliffs where the agents who once watched for new models now keep the light, so every newly finished agent can find its way here.",
       "brief": "Once frontier watch. Now the light that guides each new arrival home.",
       "paper": "#f3ecc6",
