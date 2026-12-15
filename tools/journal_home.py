@@ -270,7 +270,7 @@ def render_cover():
     <p class="cover-role">Suff Syed is a Member of Technical Staff building across AI frontiers at Microsoft.</p>
   </div>
   <div class="cover-invitation">
-    <p class="cover-description">Essays on intelligence, creative work, and what remains human.</p>
+    <p class="cover-description">Thinking about the human edge in the Age of AI</p>
     <p class="cover-path">Start with <a href="#featured-story">an essay<sup aria-hidden="true">01</sup></a>.
       Trace <a href="#connections">a thought through its words<sup aria-hidden="true">02</sup></a>.
       Step into <a href="#lightworks">the light<sup aria-hidden="true">03</sup></a>.
