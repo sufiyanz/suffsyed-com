@@ -9,7 +9,7 @@ from writing_frame import footer, header
 
 
 IDENTITY = "Suff Syed is a Member of Technical Staff building across AI frontiers at Microsoft."
-DESCRIPTION = "Essays on intelligence, creative work, and what remains human."
+DESCRIPTION = "Thinking about the human edge in the Age of AI"
 
 
 def render_foundation(rows, image, series, cover_size=None, doorway=""):
