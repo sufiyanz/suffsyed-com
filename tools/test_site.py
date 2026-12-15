@@ -333,7 +333,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(cover.select_one(".cover-role").get_text(),
                          "Suff Syed is a Member of Technical Staff building across AI frontiers at Microsoft.")
         self.assertEqual(cover.select_one(".cover-description").get_text(),
-                         "Thinking about the human edge in the Age of AI")
+                         "Human edge in the Age of AI")
         self.assertEqual([a["href"] for a in cover.select(".cover-path a")],
                          ["#featured-story", "#connections", "#lightworks", "#unfinished"])
         self.assertEqual(cover.find_next_sibling().get("class"), ["mast"])

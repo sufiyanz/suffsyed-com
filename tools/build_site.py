@@ -222,7 +222,7 @@ def archive_page(rows, data):
 <div class="entry-copy"><div class="label">{esc(row["theme"])} <span>· {row["words"]:,} words</span></div><h2><a href="{row["url"]}">{esc(row["title"])}</a></h2><p>{esc(row["description"])}</p>
 <a class="entry-read text-link reading-action" href="{row["url"]}" aria-label="Read {esc(row["title"])}">Read essay <span aria-hidden="true">↗</span></a>
 <div class="entry-thread"><span class="label">A word to follow</span><a href="{row["url"]}?term={quote(row["terms"][0]["term"])}#reading-lens">{esc(row["terms"][0]["term"])} <small>{row["terms"][0]["count"]} occurrences ↗</small></a></div><div class="archive-matches"></div></div></li>'''
-    body = render_library(featured, image, "Thinking about the human edge in the Age of AI")
+    body = render_library(featured, image, "Human edge in the Age of AI")
     body += f'''<section class="archive-catalog" id="catalog" aria-labelledby="catalog-title">
 <header class="catalog-heading"><div><span class="label archive-brand">Future (Memo)</span><h2 id="catalog-title">The index.</h2></div><p>Find a question.<br>Follow it somewhere.</p></header>
 <details class="archive-discovery"><summary>Search &amp; explore the collection</summary>
