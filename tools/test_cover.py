@@ -6,7 +6,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROLE = "Suff Syed is a Member of Technical Staff building across AI frontiers at Microsoft."
-DESCRIPTION = "Thinking about the human edge in the Age of AI"
+DESCRIPTION = "Human edge in the Age of AI"
 DESTINATIONS = ["featured-story", "connections", "lightworks", "unfinished"]
 
 
